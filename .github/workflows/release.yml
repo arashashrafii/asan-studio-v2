@@ -181,6 +181,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Setup Go for embedded Hugo
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.5'
+          cache-dependency-path: apps/server_go/engine/go.sum
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -189,12 +195,17 @@ jobs:
 
       - name: Build unsigned Flutter iOS IPA
         working-directory: apps/admin_flutter
+        env:
+          CLOUDFLARE_OAUTH_CLIENT_ID: ${{ vars.CLOUDFLARE_OAUTH_CLIENT_ID || '19daf717fdf794dfcc0020abfc08dcd7' }}
+          CLOUDFLARE_OAUTH_REDIRECT_URI: ${{ vars.CLOUDFLARE_OAUTH_REDIRECT_URI || 'https://asan-studio.raynab.ir/oauth/callback' }}
+          CLOUDFLARE_OAUTH_REDIRECT_HOST: ${{ vars.CLOUDFLARE_OAUTH_REDIRECT_HOST || 'asan-studio.raynab.ir' }}
         run: |
-          if [ ! -d "ios/Runner.xcodeproj" ]; then
-            flutter create --platforms=ios --org com.asanstudio --project-name asan_studio .
-          fi
+          dart run tool/configure_runners.dart ios
           flutter pub get
-          flutter build ios --release --no-codesign
+          flutter build ios --release --no-codesign \
+            --dart-define="CLOUDFLARE_OAUTH_CLIENT_ID=$CLOUDFLARE_OAUTH_CLIENT_ID" \
+            --dart-define="CLOUDFLARE_OAUTH_REDIRECT_URI=$CLOUDFLARE_OAUTH_REDIRECT_URI"
+          bash tool/build_hugo_engine.sh ios || true
           mkdir -p ../../release-artifacts/ios-build/Payload
           cp -R build/ios/iphoneos/Runner.app ../../release-artifacts/ios-build/Payload/
           cd ../../release-artifacts/ios-build

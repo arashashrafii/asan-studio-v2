@@ -1,9 +1,12 @@
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:asan_studio/services/cloudflare_oauth.dart';
+import 'package:asan_studio/services/host_secret_store.dart';
 
 class _OAuthBridge implements CloudflareOAuthBridge {
   final Map<String, String> secrets = {};
@@ -282,6 +285,71 @@ void main() {
       expect(await auth.accessToken(), isNull);
       expect(bridge.secrets, isEmpty);
       expect(httpClient.requests, isEmpty);
+    },
+  );
+
+  test(
+    'routes iOS to MethodChannelCloudflareOAuthBridge, delivers oauth.onCallback, and uses native Keychain store',
+    () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      const channel = MethodChannel('com.asanstudio/cloudflare_oauth');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final calls = <MethodCall>[];
+      final nativeSecrets = <String, String>{};
+
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        final args = call.arguments as Map? ?? const {};
+        switch (call.method) {
+          case 'secure.write':
+            nativeSecrets[args['key'] as String] = args['value'] as String;
+            return null;
+          case 'secure.read':
+            return nativeSecrets[args['key'] as String];
+          case 'secure.delete':
+            nativeSecrets.remove(args['key'] as String);
+            return null;
+          default:
+            return null;
+        }
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+      final session = CloudflareOAuthSession();
+      expect(session.bridge, isA<MethodChannelCloudflareOAuthBridge>());
+
+      final callbacks = <String>[];
+      final sub = session.incomingCallbacks.listen(callbacks.add);
+      addTearDown(sub.cancel);
+
+      final encodedCall = const StandardMethodCodec().encodeMethodCall(
+        const MethodCall(
+          'oauth.onCallback',
+          'https://asan-studio.raynab.ir/oauth/callback?code=c1&state=s1',
+        ),
+      );
+      await messenger.handlePlatformMessage(
+        channel.name,
+        encodedCall,
+        (_) {},
+      );
+      expect(callbacks, [
+        'https://asan-studio.raynab.ir/oauth/callback?code=c1&state=s1',
+      ]);
+
+      final secretStore = PlatformHostSecretStore();
+      await secretStore.writeSecret('github.pages.token', 'ghp_ios_secret');
+      expect(await secretStore.readSecret('github.pages.token'), 'ghp_ios_secret');
+      await secretStore.deleteSecret('github.pages.token');
+      expect(await secretStore.readSecret('github.pages.token'), isNull);
+      expect(
+        calls.map((c) => c.method),
+        ['secure.write', 'secure.read', 'secure.delete', 'secure.read'],
+      );
     },
   );
 }

@@ -37,6 +37,8 @@ func NewWebRelayServer(rootDir string) http.Handler {
 	mux.HandleFunc("/sw.js", s.handleLegacyServiceWorkerCleanup)
 	mux.HandleFunc("/service-worker.js", s.handleLegacyServiceWorkerCleanup)
 	mux.HandleFunc("/registerSW.js", s.handleLegacyRegisterSWCleanup)
+	mux.HandleFunc("GET /.well-known/assetlinks.json", s.handleAndroidAssetLinks)
+	mux.HandleFunc("GET /.well-known/apple-app-site-association", s.handleAppleAppSiteAssociation)
 	mux.HandleFunc("/", s.handleFlutterWeb)
 
 	return s.withOriginGuard(mux)
@@ -209,4 +211,86 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 
 func writeJSONError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
+}
+
+func (s *Server) handleAndroidAssetLinks(w http.ResponseWriter, r *http.Request) {
+	staticPath := filepath.Join(s.rootDir, "apps", "admin_flutter", "build", "web", ".well-known", "assetlinks.json")
+	if info, err := os.Stat(staticPath); err == nil && !info.IsDir() {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		http.ServeFile(w, r, staticPath)
+		return
+	}
+	raw := strings.TrimSpace(os.Getenv("ANDROID_SHA256_FINGERPRINTS"))
+	if raw == "" {
+		writeJSONError(w, http.StatusNotFound, "ANDROID_SHA256_FINGERPRINTS تنظیم نشده است")
+		return
+	}
+	var fingerprints []string
+	for _, part := range strings.Split(raw, ",") {
+		fp := strings.ToUpper(strings.TrimSpace(part))
+		if fp != "" {
+			fingerprints = append(fingerprints, fp)
+		}
+	}
+	if len(fingerprints) == 0 {
+		writeJSONError(w, http.StatusNotFound, "اثرانگشت SHA-256 معتبری یافت نشد")
+		return
+	}
+	pkg := strings.TrimSpace(os.Getenv("ANDROID_PACKAGE_NAME"))
+	if pkg == "" {
+		pkg = "com.asanstudio.asan_studio"
+	}
+	payload := []map[string]any{
+		{
+			"relation": []string{"delegate_permission/common.handle_all_urls"},
+			"target": map[string]any{
+				"namespace":                "android_app",
+				"package_name":             pkg,
+				"sha256_cert_fingerprints": fingerprints,
+			},
+		},
+	}
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	writeJSON(w, http.StatusOK, payload)
+}
+
+func (s *Server) handleAppleAppSiteAssociation(w http.ResponseWriter, r *http.Request) {
+	staticPath := filepath.Join(s.rootDir, "apps", "admin_flutter", "build", "web", ".well-known", "apple-app-site-association")
+	if info, err := os.Stat(staticPath); err == nil && !info.IsDir() {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		http.ServeFile(w, r, staticPath)
+		return
+	}
+	raw := strings.TrimSpace(os.Getenv("APPLE_APP_IDS"))
+	if raw == "" {
+		writeJSONError(w, http.StatusNotFound, "APPLE_APP_IDS تنظیم نشده است")
+		return
+	}
+	var details []map[string]any
+	var appIDs []string
+	for _, part := range strings.Split(raw, ",") {
+		appID := strings.TrimSpace(part)
+		if appID != "" {
+			appIDs = append(appIDs, appID)
+			details = append(details, map[string]any{
+				"appID": appID,
+				"paths": []string{"/oauth/callback", "/oauth/callback/"},
+			})
+		}
+	}
+	if len(appIDs) == 0 {
+		writeJSONError(w, http.StatusNotFound, "شناسه اپلیکیشن iOS معتبری یافت نشد")
+		return
+	}
+	payload := map[string]any{
+		"applinks": map[string]any{
+			"apps":    []string{},
+			"details": details,
+		},
+		"webcredentials": map[string]any{
+			"apps": appIDs,
+		},
+	}
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	writeJSON(w, http.StatusOK, payload)
 }

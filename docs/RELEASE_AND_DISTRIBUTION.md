@@ -34,14 +34,20 @@ flutter build web --release
 ```
 
 ### کارکرد ۱۰۰٪ آفلاین روی اندروید و iOS:
-- قالب پیش‌فرض (**Atelier v1.0.0**)، ذخیرهٔ محلی پیش‌نویس‌ها (`SharedPreferences`)، مدیریت تصاویر (`OfflineMediaService`)، پیش‌نمایش زنده و تولید خروجی کامل `.zip` سایت استاتیک همگی به‌صورت بومی و آفلاین داخل اپلیکیشن Dart اجرا می‌شوند.
-- نیازی به اینترنت، ترمینال یا هیچ سرور جانبی روی گوشی نیست؛ اتصال اینترنت فقط هنگام بارگذاری خروجی نهایی روی هاست مقصد لازم می‌شود.
+- قالب پیش‌فرض (**Atelier v1.0.0**)، ذخیرهٔ محلی پیش‌نویس‌ها (`SharedPreferences`)، مدیریت تصاویر (`OfflineMediaService`)، پیش‌نمایش زنده، ساخت با موتور Hugo و تولید خروجی کامل `.zip` سایت استاتیک همگی به‌صورت بومی و آفلاین داخل اپلیکیشن اجرا می‌شوند.
+- توکن‌ها و نشست‌های OAuth روی اندروید با **Android Keystore AES-GCM** و روی iOS با **Keychain** رمزگذاری/نگهداری می‌شوند.
+- نیازی به اینترنت یا سرور جانبی روی گوشی نیست؛ اتصال اینترنت فقط هنگام بارگذاری خروجی نهایی روی هاست مقصد لازم می‌شود.
+
+### پیکربندی دامنه بازگشت OAuth (`asan-studio.raynab.ir`):
+برای فعال شدن بازگشت مستقیم App Link (اندروید) و Universal Link (iOS) روی سرور Go میزبان `asan-studio.raynab.ir`، متغیرهای محیطی زیر را تنظیم کنید تا مسیرهای `/.well-known/assetlinks.json` و `/.well-known/apple-app-site-association` به‌صورت خودکار سرو شوند:
+- `ANDROID_SHA256_FINGERPRINTS`: اثرانگشت SHA-256 گواهی امضای APK/AAB (قابل دریافت با `keytool -list -v -keystore release-keystore.jks`).
+- `APPLE_APP_IDS`: شناسه `<TEAM_ID>.com.asanstudio.asanStudio` برای امضای iOS (اختیاری در حالت `ASWebAuthenticationSession` روی iOS 17.4+ و الزامی برای Universal Links).
 
 ---
 
-## ۳. اجرای سرور محلی دسکتاپ با Go و Hugo (Windows / macOS / Linux)
+## ۳. اجرای میزبان وب و رلهٔ بدون حالت با Go و Hugo
 
-برای استفاده روی رایانه‌های رومیزی همراه با ذخیره‌سازی مستقیم روی فایل‌های سیستم (`content/content.json`) و ساخت محلی با **Hugo**:
+برای میزبانی باندل Flutter Web همراه با رلهٔ بدون‌ذخیره برای محدودیت‌های CORS/TCP مرورگر:
 
 ```bash
 cd apps/server_go
@@ -58,18 +64,15 @@ GOOS=darwin GOARCH=arm64 go build -o asan-studio-darwin-arm64 ./cmd/studio
 GOOS=windows GOARCH=amd64 go build -o asan-studio-windows-amd64.exe ./cmd/studio
 ```
 
-سپس در مرورگر نشانی `http://localhost:3000` را باز کنید. سرور Go به‌صورت خودکار باندل `apps/admin_flutter/build/web`، فایل‌های `/media/`، `/branding/`، پیش‌نمایش `/preview/`، خروجی زیپ `/api/export/zip` و ساخت سایت با Hugo را ارائه می‌دهد.
-
 ---
 
 ## ۴. انتشار خودکار در GitHub Releases
 
 ورک‌فلوهای `.github/workflows/ci.yml` و `.github/workflows/release.yml` به‌صورت کاملاً بومی (Go + Flutter/Dart + `librsvg2-bin`) اجرا می‌شوند و خروجی‌های زیر را همراه با `SHA256SUMS.txt` منتشر می‌کنند:
 
-1. **`asan-studio.apk`**: اپلیکیشن مستقل و ۱۰۰٪ آفلاین اندروید (ساخته‌شده با JDK 17، Android SDK و Flutter، همراه با آیکون‌های وکتور `asan_studio_icon.svg`).
-2. **`asan-studio-unsigned.ipa`**: خروجی iOS ساخته‌شده روی `macos-latest` با Flutter و Xcode.
-3. **`asan-studio-web-<version>.tar.gz`**: باندل نهایی Flutter Web.
-4. **`asan-studio-linux-amd64`، `asan-studio-darwin-arm64`، `asan-studio-windows-amd64.exe`**: باینری‌های بومی سرور دسکتاپ Go.
+1. **`asan-studio.apk`**: اپلیکیشن مستقل و ۱۰۰٪ آفلاین اندروید (همراه با موتور بومی Hugo با `build_hugo_engine.sh android`).
+2. **`asan-studio-unsigned.ipa`**: خروجی iOS ساخته‌شده روی `macos-latest` با Flutter، Xcode، پشتیبانی Keychain و `ASWebAuthenticationSession`.
+3. **`asan-studio-web-<version>.tar.gz`**: باندل نهایی Flutter Web همراه با `engine.wasm`.
 
 ### روش‌های ایجاد Release جدید:
 ابتدا مطمئن شوید در تنظیمات مخزن گیت‌هاب خود دسترسی زیر فعال است:
@@ -82,12 +85,9 @@ git push origin v1.0.0
 ```
 
 **روش دوم (اجرای دستی از داخل گیت‌هاب):**
-در مخزن گیت‌هاب وارد تب **Actions** شوید، روی **Asan Studio Build & Release (Flutter Web/Android/iOS, Go, Hugo)** کلیک کنید و **Run workflow** را بزنید.
-
-**روش سوم (خودکار با هر Push روی `main` یا `master`):**
-ورک‌فلو نسخه را از فایل `apps/admin_flutter/pubspec.yaml` خوانده و ریلیز متناظر را به‌صورت خودکار می‌سازد یا به‌روزرسانی می‌کند.
+در مخزن گیت‌هاب وارد تب **Actions** شوید، روی **Asan Studio Build & Release (Flutter Web/Android/iOS, Embedded Hugo)** کلیک کنید و **Run workflow** را بزنید.
 
 ### نکات امضای نهایی (Signing) موبایل:
-- **اندروید**: برای امضای رسمی گوگل‌پلی می‌توان ۴ Secret زیر را در تنظیمات مخزن گیت‌هاب تنظیم کرد:
+- **اندروید**: برای امضای رسمی، ۴ Secret زیر را در تنظیمات مخزن گیت‌هاب تنظیم کنید:
   `ANDROID_KEYSTORE_BASE64`، `ANDROID_KEYSTORE_PASSWORD`، `ANDROID_KEY_ALIAS`، `ANDROID_KEY_PASSWORD`.
-- **iOS**: به‌طور پیش‌فرض فایل `asan-studio-unsigned.ipa` بدون نیاز به حساب پولی Apple Developer ساخته می‌شود تا برای بررسی یا Sideloading با ابزارهای Xcode قابل استفاده باشد.
+- **iOS**: به‌طور پیش‌فرض فایل `asan-studio-unsigned.ipa` بدون نیاز به حساب پولی Apple Developer ساخته می‌شود تا برای بررسی یا Sideloading با Xcode قابل استفاده باشد؛ همچنین در صورت استفاده از ورود با API Token کلودفلر، هیچ وابستگی به دامنهٔ بازگشت وجود ندارد.

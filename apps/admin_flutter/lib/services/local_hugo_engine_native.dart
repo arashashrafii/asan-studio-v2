@@ -78,6 +78,7 @@ DynamicLibrary? _openLibrary() {
   final bundled = switch (Platform.operatingSystem) {
     'linux' => '$runner/lib/libasan_hugo.so',
     'macos' => '$runner/../Frameworks/libasan_hugo.dylib',
+    'ios' => '$runner/Frameworks/libasan_hugo.dylib',
     'windows' => '$runner/asan_hugo.dll',
     _ => null,
   };

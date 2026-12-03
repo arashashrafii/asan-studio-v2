@@ -695,7 +695,8 @@ class CloudflareOAuthSession implements CloudflareAuth {
 
 CloudflareOAuthBridge _defaultOAuthBridge() {
   if (kIsWeb) return WebCloudflareOAuthBridge();
-  if (defaultTargetPlatform == TargetPlatform.android) {
+  if (defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS) {
     return MethodChannelCloudflareOAuthBridge();
   }
   return LocalNativeCloudflareOAuthBridge();

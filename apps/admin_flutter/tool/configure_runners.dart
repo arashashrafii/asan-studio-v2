@@ -6,6 +6,7 @@ import 'dart:io';
 /// Usage:
 ///   dart run tool/configure_runners.dart web
 ///   dart run tool/configure_runners.dart android
+///   dart run tool/configure_runners.dart ios
 Future<void> main(List<String> args) async {
   final target = args.isNotEmpty ? args.first : '';
   final appDir = Directory.current;
@@ -17,8 +18,11 @@ Future<void> main(List<String> args) async {
     case 'android':
       await _configureAndroid(appDir);
       break;
+    case 'ios':
+      await _configureIos(appDir);
+      break;
     default:
-      stderr.writeln('Usage: dart run tool/configure_runners.dart <web|android>');
+      stderr.writeln('Usage: dart run tool/configure_runners.dart <web|android|ios>');
       exitCode = 64;
   }
 }
@@ -165,4 +169,54 @@ Future<void> _configureAndroid(Directory appDir) async {
       }
     }
   }
+}
+
+Future<void> _configureIos(Directory appDir) async {
+  final plistFile = File('${appDir.path}/ios/Runner/Info.plist');
+  if (!plistFile.existsSync()) {
+    final result = await Process.run(
+      'flutter',
+      ['create', '--platforms=ios', '--org', 'com.asanstudio', '--project-name', 'asan_studio', '.'],
+      workingDirectory: appDir.path,
+    );
+    stdout.write(result.stdout);
+    stderr.write(result.stderr);
+    if (result.exitCode != 0) {
+      throw ProcessException('flutter', ['create'], 'Exit ${result.exitCode}', result.exitCode);
+    }
+  }
+
+  final rawHost = (Platform.environment['CLOUDFLARE_OAUTH_REDIRECT_HOST'] ?? '').trim();
+  final redirectHost = rawHost.isNotEmpty ? rawHost : 'asan-studio.raynab.ir';
+
+  var plist = await plistFile.readAsString();
+  plist = plist.replaceFirstMapped(
+    RegExp(r'(<key>CFBundleDisplayName</key>\s*<string>)[^<]*(</string>)'),
+    (m) => '${m.group(1)}Asan Studio${m.group(2)}',
+  );
+  if (plist.contains('<key>CloudflareOAuthRedirectHost</key>')) {
+    plist = plist.replaceFirstMapped(
+      RegExp(r'(<key>CloudflareOAuthRedirectHost</key>\s*<string>)[^<]*(</string>)'),
+      (m) => '${m.group(1)}$redirectHost${m.group(2)}',
+    );
+  } else {
+    plist = plist.replaceFirst(
+      '</dict>',
+      '\t<key>CloudflareOAuthRedirectHost</key>\n\t<string>$redirectHost</string>\n</dict>',
+    );
+  }
+  await plistFile.writeAsString(plist);
+
+  final entitlementsFile = File('${appDir.path}/ios/Runner/Runner.entitlements');
+  await entitlementsFile.writeAsString('''<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+\t<key>com.apple.developer.associated-domains</key>
+\t<array>
+\t\t<string>applinks:$redirectHost</string>
+\t</array>
+</dict>
+</plist>
+''');
 }

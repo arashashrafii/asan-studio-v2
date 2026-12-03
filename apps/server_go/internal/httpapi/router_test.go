@@ -155,3 +155,46 @@ func TestHandleFlutterWebServesPrecompressedWasm(t *testing.T) {
 		t.Fatalf("expected raw-wasm body without gzip header, got %q", plainRec.Body.String())
 	}
 }
+
+func TestWellKnownAppLinksAndAppleAppSiteAssociation(t *testing.T) {
+	root := t.TempDir()
+	srv := NewWebRelayServer(root)
+
+	// Unconfigured returns 404.
+	for _, path := range []string{
+		"/.well-known/assetlinks.json",
+		"/.well-known/apple-app-site-association",
+	} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("expected 404 for unconfigured %s, got %d", path, rec.Code)
+		}
+	}
+
+	t.Setenv("ANDROID_SHA256_FINGERPRINTS", "aa:bb:cc")
+	t.Setenv("APPLE_APP_IDS", "TEAM123.com.asanstudio.asanStudio")
+
+	androidReq := httptest.NewRequest(http.MethodGet, "/.well-known/assetlinks.json", nil)
+	androidRec := httptest.NewRecorder()
+	srv.ServeHTTP(androidRec, androidReq)
+	if androidRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for assetlinks.json, got %d", androidRec.Code)
+	}
+	body := androidRec.Body.String()
+	if !strings.Contains(body, "com.asanstudio.asan_studio") || !strings.Contains(body, "AA:BB:CC") {
+		t.Fatalf("unexpected assetlinks payload: %s", body)
+	}
+
+	iosReq := httptest.NewRequest(http.MethodGet, "/.well-known/apple-app-site-association", nil)
+	iosRec := httptest.NewRecorder()
+	srv.ServeHTTP(iosRec, iosReq)
+	if iosRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for apple-app-site-association, got %d", iosRec.Code)
+	}
+	iosBody := iosRec.Body.String()
+	if !strings.Contains(iosBody, "TEAM123.com.asanstudio.asanStudio") || !strings.Contains(iosBody, "/oauth/callback") {
+		t.Fatalf("unexpected AASA payload: %s", iosBody)
+	}
+}

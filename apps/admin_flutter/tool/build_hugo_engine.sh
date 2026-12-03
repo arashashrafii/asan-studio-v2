@@ -58,5 +58,16 @@ case "${1:-}" in
     build_library "$jni/x86_64/libasan_hugo.so" GOOS=android GOARCH=amd64 CC="$compiler_dir/x86_64-linux-android21-clang"
     build_library "$jni/armeabi-v7a/libasan_hugo.so" GOOS=android GOARCH=arm GOARM=7 CC="$compiler_dir/armv7a-linux-androideabi21-clang"
     ;;
-  *) echo 'Usage: build_hugo_engine.sh <web|android|desktop>' >&2; exit 64 ;;
+  ios)
+    if [[ "$(uname -s)" != "Darwin" ]]; then
+      echo 'Building the native iOS Hugo library requires macOS + Xcode.' >&2
+      exit 64
+    fi
+    sdk_path="$(xcrun --sdk iphoneos --show-sdk-path)"
+    cc_bin="$(xcrun --sdk iphoneos --find clang)"
+    output="$app_dir/build/ios/iphoneos/Runner.app/Frameworks/libasan_hugo.dylib"
+    build_library "$output" GOOS=ios GOARCH=arm64 CC="$cc_bin" CGO_CFLAGS="-isysroot $sdk_path -miphoneos-version-min=13.0" CGO_LDFLAGS="-isysroot $sdk_path -miphoneos-version-min=13.0 -Wl,-install_name,@rpath/libasan_hugo.dylib"
+    printf '%s\n' "$output"
+    ;;
+  *) echo 'Usage: build_hugo_engine.sh <web|android|desktop|ios>' >&2; exit 64 ;;
 esac
