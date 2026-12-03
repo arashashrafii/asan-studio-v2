@@ -1,0 +1,215 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:asan_studio/services/api_client.dart';
+import 'package:asan_studio/services/cloudflare_oauth.dart';
+
+const _apiPrefix = kIsWeb ? '/api/cloudflare-pages' : '/client/v4';
+
+class _FakeCloudflareAuth implements CloudflareAuth {
+  String? token;
+  bool pending = false;
+  final Map<String, String> preferences = {};
+
+  @override
+  bool get configured => true;
+
+  @override
+  Future<String?> accessToken() async => token;
+
+  @override
+  Future<bool> hasPendingAuthorization() async => pending;
+
+  @override
+  Future<void> clearLocalSession() async {
+    token = null;
+    pending = false;
+    preferences.clear();
+  }
+
+  @override
+  Future<void> completePendingAuthorization() async {}
+
+  @override
+  Future<void> completeAuthorizationWithCallback(String callbackUrl) async {
+    pending = false;
+    token = 'oauth-access-token';
+  }
+
+  @override
+  Future<void> cancelPendingAuthorization() async {
+    pending = false;
+  }
+
+  @override
+  Future<void> connect() async {
+    pending = false;
+    token = 'oauth-access-token';
+  }
+
+  @override
+  Future<void> disconnect() async => clearLocalSession();
+
+  @override
+  Future<String?> readPreference(String key) async => preferences[key];
+
+  @override
+  Future<void> writePreference(String key, String value) async {
+    preferences[key] = value;
+  }
+}
+
+class _CloudflareMockClient extends http.BaseClient {
+  final List<String> calls = [];
+  final List<String?> authorizationHeaders = [];
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    expect(
+      request.url.origin,
+      kIsWeb ? Uri.base.origin : 'https://api.cloudflare.com',
+    );
+    final path = request.url.path;
+    calls.add('${request.method} $path');
+    authorizationHeaders.add(request.headers['Authorization']);
+    Object result;
+    if (path == '$_apiPrefix/user/tokens/verify') {
+      result = {'status': 'active'};
+    } else if (path == '$_apiPrefix/accounts') {
+      result = [
+        {'id': 'account-1', 'name': 'Test account'},
+      ];
+    } else if (path.endsWith('/pages/projects') && request.method == 'GET') {
+      expect(request.url.query, isEmpty);
+      result = [
+        {'name': 'demo-site', 'production_branch': 'main'},
+      ];
+    } else if (path.endsWith('/pages/projects/demo-site') &&
+        request.method == 'GET') {
+      result = {'name': 'demo-site', 'production_branch': 'main'};
+    } else if (path.endsWith('/pages/projects/demo-site/upload-token')) {
+      result = {'jwt': 'short-lived-upload-jwt'};
+    } else if (path == '$_apiPrefix/pages/assets/check-missing') {
+      final body =
+          jsonDecode((request as http.Request).body) as Map<String, dynamic>;
+      result = body['hashes'];
+    } else if (path == '$_apiPrefix/pages/assets/upload' ||
+        path == '$_apiPrefix/pages/assets/upsert-hashes') {
+      result = {};
+    } else if (path.endsWith('/pages/projects/demo-site/deployments')) {
+      result = {
+        'url': 'https://demo-site.pages.dev',
+        'created_on': '2026-11-23T12:00:00Z',
+        'latest_stage': {'name': 'deploy', 'status': 'success'},
+      };
+    } else {
+      throw StateError(
+        'Unexpected Cloudflare request: ${request.method} $path',
+      );
+    }
+
+    final payload = jsonEncode({'success': true, 'result': result});
+    return http.StreamedResponse(
+      Stream.value(utf8.encode(payload)),
+      200,
+      headers: {'content-type': 'application/json'},
+    );
+  }
+}
+
+void main() {
+  test(
+    'connects, lists accounts and projects, uploads assets, and deploys',
+    () async {
+      final client = _CloudflareMockClient();
+      final auth = _FakeCloudflareAuth();
+      final api = StudioApiClient(httpClient: client, cloudflareAuth: auth);
+      await api.connectCloudflare();
+      final status = await api.getCloudflareStatus();
+      expect(status.authenticated, isTrue);
+      expect(status.accountId, 'account-1');
+
+      final projects = await api.getCloudflareProjects();
+      expect(projects.single.name, 'demo-site');
+      await api.selectCloudflareProject('demo-site');
+      api.setCloudflareBuildFiles({
+        'index.html': Uint8List.fromList(utf8.encode('<h1>Hello</h1>')),
+        'assets/site.css': Uint8List.fromList(utf8.encode('body{}')),
+      });
+
+      final progressMessages = <String>[];
+      final result = await api.publishCloudflare(
+        'production',
+        onProgress: progressMessages.add,
+      );
+      expect(result.url, 'https://demo-site.pages.dev');
+      expect(result.verified, isTrue);
+      expect(result.projectName, 'demo-site');
+      expect((await api.findCloudflareProject('demo-site'))?.name, 'demo-site');
+      expect(client.calls, contains('POST $_apiPrefix/pages/assets/upload'));
+      expect(
+        client.calls,
+        contains('POST $_apiPrefix/pages/assets/upsert-hashes'),
+      );
+      expect(
+        client.calls,
+        contains(
+          'POST $_apiPrefix/accounts/account-1/pages/projects/demo-site/deployments',
+        ),
+      );
+      expect(
+        client.authorizationHeaders,
+        contains('Bearer oauth-access-token'),
+      );
+      expect(
+        client.authorizationHeaders,
+        contains('Bearer short-lived-upload-jwt'),
+      );
+      expect(progressMessages, contains('بارگذاری فایل‌ها: 100٪'));
+
+      final restoredApi = StudioApiClient(
+        httpClient: client,
+        cloudflareAuth: auth,
+      );
+      final restoredStatus = await restoredApi.getCloudflareStatus();
+      expect(restoredStatus.accountId, 'account-1');
+      await restoredApi.getCloudflareProjects();
+      expect(
+        (await restoredApi.getCloudflareStatus()).projectName,
+        'demo-site',
+      );
+
+      await restoredApi.disconnectCloudflare();
+      expect((await restoredApi.getCloudflareStatus()).authenticated, isFalse);
+    },
+  );
+
+  test('rejects unsafe output paths before making an upload request', () async {
+    final client = _CloudflareMockClient();
+    final api = StudioApiClient(
+      httpClient: client,
+      cloudflareAuth: _FakeCloudflareAuth()..token = 'oauth-access-token',
+    );
+    await api.getCloudflareProjects();
+    await api.selectCloudflareProject('demo-site');
+    api.setCloudflareBuildFiles({
+      '../outside.html': Uint8List.fromList(utf8.encode('bad')),
+    });
+
+    await expectLater(
+      api.publishCloudflare('preview'),
+      throwsA(isA<ArgumentError>()),
+    );
+    expect(
+      client.calls,
+      isNot(
+        contains(
+          'GET $_apiPrefix/accounts/account-1/pages/projects/demo-site/upload-token',
+        ),
+      ),
+    );
+  });
+}

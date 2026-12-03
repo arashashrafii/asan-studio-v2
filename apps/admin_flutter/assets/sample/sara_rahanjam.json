@@ -1,0 +1,2809 @@
+{
+  "site": {
+    "name": "Sara Rahanjam",
+    "tagline": "The main theme in my work is women’s social identity and position in traditional societies.",
+    "email": "sara.rahanjam@gmail.com",
+    "phone": "",
+    "language": "en",
+    "direction": "ltr"
+  },
+  "pages": [
+    {
+      "id": "6afc28fe-f388-5380-a649-5f1e612d0cf8",
+      "slug": "about",
+      "title": "About",
+      "published": true,
+      "description": {
+        "source": "manual",
+        "value": "Sara Born in 1984, Lahijan, Iran  2007 BA of sculpture From Fine Art, Tehran University, Tehran, Iran Participation in 5 solo exhibition and 50 group exhibition in Iran and paris and USA The main theme in my works is about women and their social identity and position in traditional societies. As a woman who was"
+      },
+      "blocks": [
+        {
+          "type": "gallery",
+          "placementId": "09c7d179-a38c-85bc-a8df-3870e854fe80",
+          "images": [
+            {
+              "src": "/media/fb07ae96a5511572c9d87816586963a4.webp",
+              "alt": "Lumii_20220918_120959624 (1)"
+            }
+          ],
+          "layout": "grid"
+        },
+        {
+          "type": "richText",
+          "placementId": "7b672e15-2c5f-8de9-be1d-33733964d2aa",
+          "document": {
+            "type": "document",
+            "blocks": [
+              {
+                "type": "paragraph",
+                "size": "normal",
+                "align": "start",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "Sara\n\nBorn in 1984, Lahijan, Iran  2007 BA of sculpture From Fine Art, Tehran University, Tehran, Iran\n\nParticipation in 5 solo exhibition and 50 group exhibition in Iran and paris and USA\n\nThe main theme in my works is about women and their social identity and position in traditional societies. As a woman who was borned and grew up in Iran I have experienced lots  of problems, limitations problems and difficulties which are rooted in cultural and traditional believes in eastern countries specially in Iran as my home country.\nI believe that art is a chance to protest against inequalities and can be and opportunity  to make change in society through bringing up neglected problems to public attention.\nthat's why I have tried to show a kind of protest and disagreement with this situation in my works  and reflect the Iranian society's asks and  expectations for a identical revolution. The subject of my works are based on my personal experiences and all the things I have found out in socializing with other people’s. I have tried to reflects our shared thinks, needs and pains.\n\nSolo Exhibition:\n\n2024 .”Srtanger” Xhoma gallery, Tehran, Iran\n\n2018 “ At the border of blue and gray sky” saless gallery , Tehran , Iran\n\n2015 “mania” etemad gallery, Tehran .Iran\n\n2013 “Blue Sky “Seyhoun gallery .Tehran .Iran\n\n2012 “women + I “Seyhoun gallery .Tehran .Iran\n\nGroup  Exhibition:\n\n2024. Group exhibition at Artibition gallery. Tehran. Iran\n\n2024. Group exhibition at Iranian artists forum. Tehran, Iran\n\n2024. Group exhibition “Narrative & Material” at Artibition gallery, Tehran, Iran\n\n2024. Group exhibition “Boostan” at Meghsi gallery. Karaj, Iran\n\n2024. Group exhibition “Contemporary portrait” at Xhoma galleryTehran, Iran\n\n2024. Group exhibition  “ phoenix” at Javid gallery. Tehran. Iran\n\n2024. Group exhibiyion at Gunnersbury in london.UK\n\n2024. Group exhibition at NicolasFelamer gallery in Paris. FR\n\n2023. Group exhibition at the Leon Event Hall Grand in Sanfransisco .US\n\n2023. Group exhiition ar South Asia Institute in Chicago.US\n\n2023. Online group exhibition Rural Revolt.Srarving Artist. London.UK\n\n2023. Group show at Affordable art fair in New Your.US\n\n2023. Publish my work in the NNC Magazine,London.UK\n\n2023. Publish my work in the Suboart Magazine.AU\n\n2023. Publish my work in Artworkgallery Magazine.Ukrain\n\n2023. Group exhibition .Xhoma gallery. Made in heaven. Iran\n\n2023. published in the Isuue III of woman united art magazine. Czech\n\n2023. The online group exhibition, Illuminating the beauty of science.subo art magazine.AU\n\n2023The online contemporary exhibion revelution (society of north American         Goldsmiths)snagmetalsmith.US\n\n2021The group exhibition at the Den gallery, Kuwait\n\n2021The Redemption group exhibition, Cama gallery, Iran\n\n2021The 3th patternitecture exhibition , Niyavaran gallery, Iran\n\n2021The discourse of persian and contemprary Iranian art, china\n\n2020. The group exhibition, What the pop , Sales gallery,Tehran, Iran\n\n2020. The group exhibition.” Gorgomish”,. Niyavaran gallery.Tehran. Iran\n\n2020. The group exhibition. Surface. Iranshahr gallery.Tehran. Iran\n\n2020. The group exhibition, Randevou,Tehran, Iran\n\n2020. The 3nd Sculpture Expo, Tarahi Honar Gallery, Tehran ,Iran\n\n2019. 7th exhibition of the international event Art For Peace Festival. Barouq gallery, Tehran, Iran\n\n2018. group exhibition “Den gallery”, Kuwait\n\n2018. group exhibition, 4th Va life style, Art & Fashion. Avaartlevels gallery ,Tehran ,Iran\n\n2018. 6th exhibition of the international event Art For Peace Festival. Mellat gallery, Tehran, Iran\n\n2018. group exhibition at negar gallery Iran\n\n2018.group exhibition at Not galley ,tehran , Iran\n\n2018. group exhibition at GRK gallery , paris\n\n2017 Group exhibition 5grant festival of art for peace, Iranian artist forum-Iran\n\n2016 I have invited to InternationalArt and Architecture Festival BORDERS – Venice- Italy   \n\n2016 Group Exhibition “30 sculptures” saless Gallery ,Tehran, Iran\n\n2017 Group Exhibition “portrait” Saless Gallery, Tehran, Iran\n\n2015”Summer Group Exhibition” Etemad Gallery, Tehran, Iran\n\n2015 Group Exhibition “city of tales 2” Nicolas Felamel Gallery, Paris, France\n\n2014 Exhibition by Iranian contemporary artist, Niavaran cultural center, Tehran\n\n2014 Group exhibition “Jahan Pahlevan” Shirin Gallery, Tehran, Iran\n\n2014 The first international art collect, Tehran, Iran\n\n2014 “Few Scenes from Pardis”, Atbin Art Gallery, Tehran, Iran\n\n2013. Group exhibition “city of tales 1” Nicolas Felamel Gallery, Paris, France\n\n2012. Persbook Iranian art Exhibition, House of Artist. Tehran, Iran\n\n2012. the 5nd Beijing Biennial, Chin\n\n2012. Group Exhibition “Figurative Sculpture” Shirin Gallery, Tehran, Iran\n\n2012. Sculpture & Installation Group Exhibition, Sareban Gallery, Tehran, Iran\n\n2012. Group Exhibition, “Under 35 Years”, Fravahr Gallery, Tehran, Iran\n\n2012. Group exhibition “the second May tribute to Masoumeh Seyhoun” Seyhoun Gallery Tehran\n\n2012. 7th Group Exhibition, Small Sculptures, Farvahar Gallery, Tehran,Iran\n\n2011. The 3rd international Stone Symposium, Tehran , Iran\n\n2011. 6th Group Exhibition, Small Sculptures, Farvahar Gallery , Tehran ,Iran\n\n2011. International Sculpture Expo and Photo exhibition , Russia\n\n2011. Group Exhibition , Elahe Gallery, Tehran ,Iran\n\n2011 The 2nd Sculpture Expo, Shirin Gallery, Tehran ,Iran\n\n2011 Group Exhibition, Haftan gallery, Tehran ,Iran\n\n2011 Fine Art Exhibition, Art Center, Tehran,Iran\n\n2011 Group Exhibition ,Ivan Sepid, Karaj ,Iran\n\n2010 the 2nd international biennial Mediteran, Crosia, split\n\n2010 The 2nd Sculpture Biennial for Urban Space, Barg Gallery, Tehran\n\n2010 5th Group Exhibition, “Small Sculpture”, House of Artists, Tehran, Iran\n\n2010 Group Exhibition Under 35 years, House of Artists, Tehran, Iran\n\n2009 The 1st Sculpture Expo, House of artist, Tehran, Iran\n\n2009 Group Exhibition, “Small Sculpture”,, House of Artists, Tehran,Iran\n\nBiennial:\n\n2012  The 5nd beijing biennial- chine\n\n2010 The 2nd internayional biennial Meciteran, Crosia, Split\n\n2010 The 2nd sculpture biennial for urban space,Tehran-Iran\n\nAward :\n\n2010 – National Festival Urban Space – Mashhad(first winner)\n\n2010 – Making Martyrs Statue – Ahvaz (Second Winner)\n\n2010 – The 6th Festival visual art , Shiraz (First Winner)\n\n2009 – The 5th Festival visual art, Shiraz (Second Winner)\n\n2009 – making martyrs statue – Hamedan (First Winner)\n\n2008 – National Fine Arts Company festival Imam Reza , Shiraz (Third Winner)\n\n2008 – The 4th Visual Art Festival, Shiraz (First Winner)\n\n2007 – The 2nd Art & Sport Olympic festival, Tehran (First Winner)\n\nSymposia :\n\n2012 – 4nd Sand Sculpture Symposium, Tehran ,Iran\n\n2006 – 2nd Sand Sculpture Symposium, Babolsar, Iran",
+                    "marks": []
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "8b7d281c-6fd6-543b-b3ea-a10fbf103e90",
+      "slug": "contact",
+      "title": "Contact",
+      "published": true,
+      "description": {
+        "source": "manual",
+        "value": "Get in touch with Sara Rahanjam."
+      },
+      "blocks": [
+        {
+          "type": "richText",
+          "placementId": "94d1814a-f149-8a65-9229-da8dee6c5ba1",
+          "document": {
+            "type": "document",
+            "blocks": [
+              {
+                "type": "paragraph",
+                "size": "normal",
+                "align": "start",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "For enquiries, please contact Sara by email.",
+                    "marks": []
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "collections": [
+    {
+      "id": "835296a1-b15c-52c4-ad72-214eb93e0ca1",
+      "slug": "portfolio",
+      "name": "Portfolio",
+      "kind": "content",
+      "listLayout": "grid",
+      "loading": "show-more",
+      "pageSize": 12,
+      "presetId": "project",
+      "routeBase": "portfolio",
+      "fields": [
+        {
+          "id": "0130b09e-4443-5071-beff-c2eca68fa8f8",
+          "label": "برچسب‌ها",
+          "type": "category",
+          "categories": [
+            {
+              "id": "291b6182-6d50-55a0-b3bd-62ed01fa2849",
+              "slug": "sculpture",
+              "name": "Sculpture"
+            },
+            {
+              "id": "2799553f-bb36-5080-80a8-dfc708bf957e",
+              "slug": "conceptual-art",
+              "name": "Conceptual Art"
+            }
+          ]
+        },
+        {
+          "id": "da389a06-ddff-5dfb-8986-146208c8c0c4",
+          "label": "گالری تصاویر",
+          "type": "gallery",
+          "maxItems": 3000
+        },
+        {
+          "id": "d2f71950-62c2-52e0-9a76-5b4f8d06feaa",
+          "label": "جزئیات پروژه",
+          "type": "text",
+          "format": "rich"
+        },
+        {
+          "id": "86ffed2d-a4e9-57a0-ae0a-b2d3fec19698",
+          "label": "تاریخ اثر",
+          "type": "text",
+          "format": "plain"
+        }
+      ],
+      "excerptSourceFieldId": "d2f71950-62c2-52e0-9a76-5b4f8d06feaa"
+    }
+  ],
+  "items": [
+    {
+      "id": "bb81edc4-5d81-555d-8160-b104d85c867c",
+      "collectionId": "835296a1-b15c-52c4-ad72-214eb93e0ca1",
+      "slug": "stranger",
+      "published": true,
+      "title": "Stranger",
+      "coverImage": {
+        "src": "/media/d11aaaee4498c98a1dc2cf6d6b8749ca.webp",
+        "alt": "Stranger artwork"
+      },
+      "description": {
+        "source": "manual",
+        "value": "Stranger, Bronze & fiberglass, 25.15.39 cm, 5 edition, 2022"
+      },
+      "values": {
+        "0130b09e-4443-5071-beff-c2eca68fa8f8": [
+          "291b6182-6d50-55a0-b3bd-62ed01fa2849"
+        ],
+        "da389a06-ddff-5dfb-8986-146208c8c0c4": [
+          {
+            "src": "/media/d11aaaee4498c98a1dc2cf6d6b8749ca.webp",
+            "alt": "Stranger artwork"
+          },
+          {
+            "src": "/media/c493eb4d795ce31cc156ab51123e84fb.webp",
+            "alt": "Stranger, Bronze & fiberglass, 25.15.39 cm, 5 edition, 2022"
+          },
+          {
+            "src": "/media/df2a754ff5b32d0e07d25fb437e3c582.webp",
+            "alt": "Stranger, Bronze & fiberglass, 25.15.39 cm, 5 edition, 2022"
+          },
+          {
+            "src": "/media/a5fa15f518d062d40d1d55c9da307fa6.webp",
+            "alt": "Stranger, Bronze & fiberglass, 25.15.39 cm, 5 edition, 2022"
+          },
+          {
+            "src": "/media/5103385541d00ec04ec3ba546176c595.webp",
+            "alt": "Stranger, Bronze & fiberglass, 25.15.39 cm, 5 edition, 2022"
+          },
+          {
+            "src": "/media/7ec33f00028757ec76dfa4df97522062.webp",
+            "alt": "Stranger, Bronze & fiberglass, 54.16.30 cm, 5 edition, 2022"
+          },
+          {
+            "src": "/media/aefdc8bb658dcfab075db17ca44635df.webp",
+            "alt": "Stranger, Bronze & fiberglass, 54.16.30 cm, 5 edition, 2022"
+          },
+          {
+            "src": "/media/fbf8900a12ef83c024c1fb5ae6f9db3c.webp",
+            "alt": "Stranger, BrSranger, fiberglass, 38.38.33cm, 3 edition, 2024"
+          },
+          {
+            "src": "/media/a90a7161efb89f0b5e96ed773c2c09ae.webp",
+            "alt": "Stranger, BSranger, fiberglass, 25.25.25cm, 3 edition, 2024"
+          },
+          {
+            "src": "/media/36e07ffb2994eeca8567c82f2f42414b.webp",
+            "alt": "Sranger, fiberglass, 52.38.19cm, 3 edition, 2024"
+          },
+          {
+            "src": "/media/87e3b613c4399e94dab41aae385c2204.webp",
+            "alt": "Sranger, fiberglass, 36.16.52cm, 3 edition, 2024"
+          },
+          {
+            "src": "/media/224d97436be6ec557f8931f310441321.webp",
+            "alt": "Sranger, fiberglass, 52.38.19cm, 3 edition, 2024"
+          },
+          {
+            "src": "/media/08923aaf7da52076d800b5aea8856b87.webp",
+            "alt": "Sranger, fiberglass & bronze, 25.15.39cm, 3 edition, 2024"
+          },
+          {
+            "src": "/media/1593589eaf52b137fe2a7e14b4afaf1b.webp",
+            "alt": "Sranger, fiberglass & bronze, 25.15.39cm, 3 edition, 2024"
+          },
+          {
+            "src": "/media/25a325d9fb62156068e7a3d571948f31.webp",
+            "alt": "Sranger, fiberglass & bronze, 25.15.39cm, 3 edition, 2024"
+          },
+          {
+            "src": "/media/41cb3623e2f6d8ce0ccc5d9b051842da.webp",
+            "alt": "Sranger, fiberglass & bronze, 25.15.39cm, 3 edition, 2024"
+          },
+          {
+            "src": "/media/7a2e7e0ba3d38874f2913eab6178fcf4.webp",
+            "alt": "Sranger, fiberglass & bronze, 25.15.39cm, 3 edition, 2024"
+          },
+          {
+            "src": "/media/e5f0f48040bc0a7c3a14ac30f50a81e9.webp",
+            "alt": "Stranger, BSranger, fiberglass, 25.25.25cm, 3 edition, 2024"
+          },
+          {
+            "src": "/media/5d332265c8e447a82298f682fac34567.webp",
+            "alt": "Stranger, fiberglass & bronze, 25.15.39cm, 3 edition, 2024"
+          },
+          {
+            "src": "/media/6be9efc1594a4df5d9db1c036925b3d1.webp",
+            "alt": "Sranger, fiberglass  bronze, 25.13.30cm, 3 edition, 2024"
+          },
+          {
+            "src": "/media/e26ee83a12fa73caf389a8a1627bb380.webp",
+            "alt": "Stranger, fiberglass & bronze, 25.13.30cm, 3 edition, 2024"
+          },
+          {
+            "src": "/media/37a0faf254d2fc90dd377f5cc7fc183a.webp",
+            "alt": "Stranger, fiberglass & bronze, 25.13.30cm, 3 edition, 2024"
+          },
+          {
+            "src": "/media/46a3c2dd15485c7ad5dae666f68ffeee.webp",
+            "alt": "Stranger, fiberglass & bronze, 25.13.30cm, 3 edition, 2024"
+          },
+          {
+            "src": "/media/6c7c2ffe3636c5b1c6272eb7615bd4b2.webp",
+            "alt": "Stranger, fiberglass & bronze, 25.13.30cm, 3 edition, 2024"
+          },
+          {
+            "src": "/media/5fd322035025cff213c69380927b5663.webp",
+            "alt": "Stranger, fiberglass & bronze, 25.13.30cm, 3 edition, 2024"
+          },
+          {
+            "src": "/media/ff91acc31097fb89da00647ee3a9771a.webp",
+            "alt": "Stranger, fiberglass & bronze, 25.13.30cm, 3 edition, 2024"
+          },
+          {
+            "src": "/media/5ce8a8e9dceece58d49ec850e5db79c2.webp",
+            "alt": "Stranger, fiberglass & bronze, 25.15.39cm, 3 edition, 2024"
+          },
+          {
+            "src": "/media/5d36be77b0ae54772d13bad9834322d8.webp",
+            "alt": "IMG_20241201_103432"
+          },
+          {
+            "src": "/media/b41b075261ff4d99a2742363ffaf6b84.webp",
+            "alt": "Stranger, fiberglass & bronze, 25.13.30cm, 3 edition, 2024"
+          }
+        ],
+        "d2f71950-62c2-52e0-9a76-5b4f8d06feaa": {
+          "type": "document",
+          "blocks": [
+            {
+              "type": "gallery",
+              "images": [
+                {
+                  "src": "/media/d11aaaee4498c98a1dc2cf6d6b8749ca.webp",
+                  "alt": "Stranger artwork"
+                },
+                {
+                  "src": "/media/c493eb4d795ce31cc156ab51123e84fb.webp",
+                  "alt": "Stranger, Bronze & fiberglass, 25.15.39 cm, 5 edition, 2022"
+                },
+                {
+                  "src": "/media/df2a754ff5b32d0e07d25fb437e3c582.webp",
+                  "alt": "Stranger, Bronze & fiberglass, 25.15.39 cm, 5 edition, 2022"
+                },
+                {
+                  "src": "/media/a5fa15f518d062d40d1d55c9da307fa6.webp",
+                  "alt": "Stranger, Bronze & fiberglass, 25.15.39 cm, 5 edition, 2022"
+                },
+                {
+                  "src": "/media/5103385541d00ec04ec3ba546176c595.webp",
+                  "alt": "Stranger, Bronze & fiberglass, 25.15.39 cm, 5 edition, 2022"
+                },
+                {
+                  "src": "/media/7ec33f00028757ec76dfa4df97522062.webp",
+                  "alt": "Stranger, Bronze & fiberglass, 54.16.30 cm, 5 edition, 2022"
+                },
+                {
+                  "src": "/media/aefdc8bb658dcfab075db17ca44635df.webp",
+                  "alt": "Stranger, Bronze & fiberglass, 54.16.30 cm, 5 edition, 2022"
+                },
+                {
+                  "src": "/media/fbf8900a12ef83c024c1fb5ae6f9db3c.webp",
+                  "alt": "Stranger, BrSranger, fiberglass, 38.38.33cm, 3 edition, 2024"
+                },
+                {
+                  "src": "/media/a90a7161efb89f0b5e96ed773c2c09ae.webp",
+                  "alt": "Stranger, BSranger, fiberglass, 25.25.25cm, 3 edition, 2024"
+                },
+                {
+                  "src": "/media/36e07ffb2994eeca8567c82f2f42414b.webp",
+                  "alt": "Sranger, fiberglass, 52.38.19cm, 3 edition, 2024"
+                },
+                {
+                  "src": "/media/87e3b613c4399e94dab41aae385c2204.webp",
+                  "alt": "Sranger, fiberglass, 36.16.52cm, 3 edition, 2024"
+                },
+                {
+                  "src": "/media/224d97436be6ec557f8931f310441321.webp",
+                  "alt": "Sranger, fiberglass, 52.38.19cm, 3 edition, 2024"
+                },
+                {
+                  "src": "/media/08923aaf7da52076d800b5aea8856b87.webp",
+                  "alt": "Sranger, fiberglass & bronze, 25.15.39cm, 3 edition, 2024"
+                },
+                {
+                  "src": "/media/1593589eaf52b137fe2a7e14b4afaf1b.webp",
+                  "alt": "Sranger, fiberglass & bronze, 25.15.39cm, 3 edition, 2024"
+                },
+                {
+                  "src": "/media/25a325d9fb62156068e7a3d571948f31.webp",
+                  "alt": "Sranger, fiberglass & bronze, 25.15.39cm, 3 edition, 2024"
+                },
+                {
+                  "src": "/media/41cb3623e2f6d8ce0ccc5d9b051842da.webp",
+                  "alt": "Sranger, fiberglass & bronze, 25.15.39cm, 3 edition, 2024"
+                },
+                {
+                  "src": "/media/7a2e7e0ba3d38874f2913eab6178fcf4.webp",
+                  "alt": "Sranger, fiberglass & bronze, 25.15.39cm, 3 edition, 2024"
+                },
+                {
+                  "src": "/media/e5f0f48040bc0a7c3a14ac30f50a81e9.webp",
+                  "alt": "Stranger, BSranger, fiberglass, 25.25.25cm, 3 edition, 2024"
+                },
+                {
+                  "src": "/media/5d332265c8e447a82298f682fac34567.webp",
+                  "alt": "Stranger, fiberglass & bronze, 25.15.39cm, 3 edition, 2024"
+                },
+                {
+                  "src": "/media/6be9efc1594a4df5d9db1c036925b3d1.webp",
+                  "alt": "Sranger, fiberglass  bronze, 25.13.30cm, 3 edition, 2024"
+                },
+                {
+                  "src": "/media/e26ee83a12fa73caf389a8a1627bb380.webp",
+                  "alt": "Stranger, fiberglass & bronze, 25.13.30cm, 3 edition, 2024"
+                },
+                {
+                  "src": "/media/37a0faf254d2fc90dd377f5cc7fc183a.webp",
+                  "alt": "Stranger, fiberglass & bronze, 25.13.30cm, 3 edition, 2024"
+                },
+                {
+                  "src": "/media/46a3c2dd15485c7ad5dae666f68ffeee.webp",
+                  "alt": "Stranger, fiberglass & bronze, 25.13.30cm, 3 edition, 2024"
+                },
+                {
+                  "src": "/media/6c7c2ffe3636c5b1c6272eb7615bd4b2.webp",
+                  "alt": "Stranger, fiberglass & bronze, 25.13.30cm, 3 edition, 2024"
+                },
+                {
+                  "src": "/media/5fd322035025cff213c69380927b5663.webp",
+                  "alt": "Stranger, fiberglass & bronze, 25.13.30cm, 3 edition, 2024"
+                },
+                {
+                  "src": "/media/ff91acc31097fb89da00647ee3a9771a.webp",
+                  "alt": "Stranger, fiberglass & bronze, 25.13.30cm, 3 edition, 2024"
+                },
+                {
+                  "src": "/media/5ce8a8e9dceece58d49ec850e5db79c2.webp",
+                  "alt": "Stranger, fiberglass & bronze, 25.15.39cm, 3 edition, 2024"
+                },
+                {
+                  "src": "/media/5d36be77b0ae54772d13bad9834322d8.webp",
+                  "alt": "IMG_20241201_103432"
+                },
+                {
+                  "src": "/media/b41b075261ff4d99a2742363ffaf6b84.webp",
+                  "alt": "Stranger, fiberglass & bronze, 25.13.30cm, 3 edition, 2024"
+                }
+              ]
+            }
+          ]
+        },
+        "86ffed2d-a4e9-57a0-ae0a-b2d3fec19698": "2024"
+      }
+    },
+    {
+      "id": "69032e39-00a3-54ea-a585-c5883cba1861",
+      "collectionId": "835296a1-b15c-52c4-ad72-214eb93e0ca1",
+      "slug": "fossil",
+      "published": true,
+      "title": "Fossil",
+      "coverImage": {
+        "src": "/media/15e3beb5efc00c5daa65c84d724034a7.webp",
+        "alt": "Fossil artwork"
+      },
+      "description": {
+        "source": "manual",
+        "value": "Fossil,30.30.100cm .fiberglass.2024"
+      },
+      "values": {
+        "0130b09e-4443-5071-beff-c2eca68fa8f8": [
+          "291b6182-6d50-55a0-b3bd-62ed01fa2849"
+        ],
+        "da389a06-ddff-5dfb-8986-146208c8c0c4": [
+          {
+            "src": "/media/15e3beb5efc00c5daa65c84d724034a7.webp",
+            "alt": "Fossil artwork"
+          },
+          {
+            "src": "/media/eefe3003d159b406fc4b8fb07d308885.webp",
+            "alt": "Fossil,30.30.100cm .fiberglass.2024"
+          },
+          {
+            "src": "/media/6cef8d9b7d1b5f07812cf941dce1a7f7.webp",
+            "alt": "Fossil,30.30.100cm .fiberglass.2024"
+          },
+          {
+            "src": "/media/cbfac430d60aed4486eb6fd4710fbfdc.webp",
+            "alt": "Fossil,30.30.100cm .fiberglass.2024"
+          },
+          {
+            "src": "/media/f96fe68e6ae285558cf35068ff0712cf.webp",
+            "alt": "Fossil,30.30.100cm .fiberglass.2024"
+          }
+        ],
+        "d2f71950-62c2-52e0-9a76-5b4f8d06feaa": {
+          "type": "document",
+          "blocks": [
+            {
+              "type": "gallery",
+              "images": [
+                {
+                  "src": "/media/15e3beb5efc00c5daa65c84d724034a7.webp",
+                  "alt": "Fossil artwork"
+                },
+                {
+                  "src": "/media/eefe3003d159b406fc4b8fb07d308885.webp",
+                  "alt": "Fossil,30.30.100cm .fiberglass.2024"
+                },
+                {
+                  "src": "/media/6cef8d9b7d1b5f07812cf941dce1a7f7.webp",
+                  "alt": "Fossil,30.30.100cm .fiberglass.2024"
+                },
+                {
+                  "src": "/media/cbfac430d60aed4486eb6fd4710fbfdc.webp",
+                  "alt": "Fossil,30.30.100cm .fiberglass.2024"
+                },
+                {
+                  "src": "/media/f96fe68e6ae285558cf35068ff0712cf.webp",
+                  "alt": "Fossil,30.30.100cm .fiberglass.2024"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "1b1ba12a-9153-542e-ba31-1b1b04494449",
+      "collectionId": "835296a1-b15c-52c4-ad72-214eb93e0ca1",
+      "slug": "plate",
+      "published": true,
+      "title": "Plate",
+      "coverImage": {
+        "src": "/media/f1e92538bfb88c833c2454c20caac36f.webp",
+        "alt": "Plate artwork"
+      },
+      "description": {
+        "source": "manual",
+        "value": "Plate, Bronze and porcelain, 2020. 5 edition"
+      },
+      "values": {
+        "0130b09e-4443-5071-beff-c2eca68fa8f8": [
+          "291b6182-6d50-55a0-b3bd-62ed01fa2849"
+        ],
+        "da389a06-ddff-5dfb-8986-146208c8c0c4": [
+          {
+            "src": "/media/f1e92538bfb88c833c2454c20caac36f.webp",
+            "alt": "Plate artwork"
+          },
+          {
+            "src": "/media/c9c4fcd0391099d8865b90b97dda2703.webp",
+            "alt": "Plate, Bronze and porcelain, 2020. 5 edition"
+          },
+          {
+            "src": "/media/d6c37570c5313e6d8d500f22e13e5511.webp",
+            "alt": "Plate, Bronze and porcelain, 2020. 5 edition"
+          },
+          {
+            "src": "/media/ba1cd49b335b7979b2e7ef91e61b158f.webp",
+            "alt": "Plate, Bronze and porcelain, 2020. 5 edition"
+          },
+          {
+            "src": "/media/7d458ef8775dc1f8c7a1d5b5cf86df0a.webp",
+            "alt": "Plate, Bronze and porcelain, 2020. 5 edition"
+          },
+          {
+            "src": "/media/79bfd9c1d19c11f82ead17e8c5026e72.webp",
+            "alt": "Plate, Bronze and porcelain, 2020. 5 edition"
+          },
+          {
+            "src": "/media/2d462d6e5fc421d1fda06489df7eb66c.webp",
+            "alt": "Plate, Bronze and porcelain, 2020. 5 edition"
+          },
+          {
+            "src": "/media/494b8b57f313e84d11417399ae834605.webp",
+            "alt": "Plate, Bronze and porcelain, 2020. 5 edition"
+          },
+          {
+            "src": "/media/8e9d9345026e7be5b5949f7d06054bde.webp",
+            "alt": "Plate, Bronze and porcelain, 2020. 5 edition"
+          },
+          {
+            "src": "/media/e9bb54cbdb297f770cabdcf93933f45e.webp",
+            "alt": "Plate, Bronze and porcelain, 2020. 5 edition"
+          },
+          {
+            "src": "/media/bc77ce3cbe2cd1029ad17306a40eb838.webp",
+            "alt": "Plate, Bronze and porcelain, 2020. 5 edition"
+          },
+          {
+            "src": "/media/e402363567b5937a17ddcee0e0849a48.webp",
+            "alt": "Plate, Bronze and porcelain, 2020. 5 edition"
+          },
+          {
+            "src": "/media/705a761fd626f314eac2dbc60f3a08c5.webp",
+            "alt": "Plate, Bronze and porcelain, 2020. 5 edition"
+          },
+          {
+            "src": "/media/d98ddd491cfe3a88ac8ef206bbf027c8.webp",
+            "alt": "Plate, Bronze and porcelain, 2020. 5 edition"
+          },
+          {
+            "src": "/media/e2f3729f60cb229ed964d81f340b1c02.webp",
+            "alt": "Plate, Bronze and porcelain, 2020. 5 edition"
+          },
+          {
+            "src": "/media/456a92fe789a382c373cfc036e3c4610.webp",
+            "alt": "Plate, Bronze and porcelain, 2020. 5 edition"
+          },
+          {
+            "src": "/media/ec943945bf22bb393eb58a9846367406.webp",
+            "alt": "Plate, Bronze and porcelain, 2020. 5 edition"
+          },
+          {
+            "src": "/media/a6cf93f037b7ea72d77b5c2050131de3.webp",
+            "alt": "Plate, Bronze and porcelain, 2020. 5 edition"
+          },
+          {
+            "src": "/media/bfa6746524ad8ed5c40a23ce9da1f290.webp",
+            "alt": "Plate, Bronze and porcelain, 2020. 5 edition"
+          }
+        ],
+        "d2f71950-62c2-52e0-9a76-5b4f8d06feaa": {
+          "type": "document",
+          "blocks": [
+            {
+              "type": "gallery",
+              "images": [
+                {
+                  "src": "/media/f1e92538bfb88c833c2454c20caac36f.webp",
+                  "alt": "Plate artwork"
+                },
+                {
+                  "src": "/media/c9c4fcd0391099d8865b90b97dda2703.webp",
+                  "alt": "Plate, Bronze and porcelain, 2020. 5 edition"
+                },
+                {
+                  "src": "/media/d6c37570c5313e6d8d500f22e13e5511.webp",
+                  "alt": "Plate, Bronze and porcelain, 2020. 5 edition"
+                },
+                {
+                  "src": "/media/ba1cd49b335b7979b2e7ef91e61b158f.webp",
+                  "alt": "Plate, Bronze and porcelain, 2020. 5 edition"
+                },
+                {
+                  "src": "/media/7d458ef8775dc1f8c7a1d5b5cf86df0a.webp",
+                  "alt": "Plate, Bronze and porcelain, 2020. 5 edition"
+                },
+                {
+                  "src": "/media/79bfd9c1d19c11f82ead17e8c5026e72.webp",
+                  "alt": "Plate, Bronze and porcelain, 2020. 5 edition"
+                },
+                {
+                  "src": "/media/2d462d6e5fc421d1fda06489df7eb66c.webp",
+                  "alt": "Plate, Bronze and porcelain, 2020. 5 edition"
+                },
+                {
+                  "src": "/media/494b8b57f313e84d11417399ae834605.webp",
+                  "alt": "Plate, Bronze and porcelain, 2020. 5 edition"
+                },
+                {
+                  "src": "/media/8e9d9345026e7be5b5949f7d06054bde.webp",
+                  "alt": "Plate, Bronze and porcelain, 2020. 5 edition"
+                },
+                {
+                  "src": "/media/e9bb54cbdb297f770cabdcf93933f45e.webp",
+                  "alt": "Plate, Bronze and porcelain, 2020. 5 edition"
+                },
+                {
+                  "src": "/media/bc77ce3cbe2cd1029ad17306a40eb838.webp",
+                  "alt": "Plate, Bronze and porcelain, 2020. 5 edition"
+                },
+                {
+                  "src": "/media/e402363567b5937a17ddcee0e0849a48.webp",
+                  "alt": "Plate, Bronze and porcelain, 2020. 5 edition"
+                },
+                {
+                  "src": "/media/705a761fd626f314eac2dbc60f3a08c5.webp",
+                  "alt": "Plate, Bronze and porcelain, 2020. 5 edition"
+                },
+                {
+                  "src": "/media/d98ddd491cfe3a88ac8ef206bbf027c8.webp",
+                  "alt": "Plate, Bronze and porcelain, 2020. 5 edition"
+                },
+                {
+                  "src": "/media/e2f3729f60cb229ed964d81f340b1c02.webp",
+                  "alt": "Plate, Bronze and porcelain, 2020. 5 edition"
+                },
+                {
+                  "src": "/media/456a92fe789a382c373cfc036e3c4610.webp",
+                  "alt": "Plate, Bronze and porcelain, 2020. 5 edition"
+                },
+                {
+                  "src": "/media/ec943945bf22bb393eb58a9846367406.webp",
+                  "alt": "Plate, Bronze and porcelain, 2020. 5 edition"
+                },
+                {
+                  "src": "/media/a6cf93f037b7ea72d77b5c2050131de3.webp",
+                  "alt": "Plate, Bronze and porcelain, 2020. 5 edition"
+                },
+                {
+                  "src": "/media/bfa6746524ad8ed5c40a23ce9da1f290.webp",
+                  "alt": "Plate, Bronze and porcelain, 2020. 5 edition"
+                }
+              ]
+            }
+          ]
+        },
+        "86ffed2d-a4e9-57a0-ae0a-b2d3fec19698": "2022"
+      }
+    },
+    {
+      "id": "cd7c3817-93f0-5046-bc9e-a21bc3c3c17d",
+      "collectionId": "835296a1-b15c-52c4-ad72-214eb93e0ca1",
+      "slug": "livid-violets",
+      "published": true,
+      "title": "Bruises Violets",
+      "coverImage": {
+        "src": "/media/7ae3d0d36f30ce1cb60740587442fa1c.webp",
+        "alt": "Bruises Violets artwork"
+      },
+      "description": {
+        "source": "manual",
+        "value": "art wear, 2022, 4016"
+      },
+      "values": {
+        "0130b09e-4443-5071-beff-c2eca68fa8f8": [
+          "2799553f-bb36-5080-80a8-dfc708bf957e"
+        ],
+        "da389a06-ddff-5dfb-8986-146208c8c0c4": [
+          {
+            "src": "/media/7ae3d0d36f30ce1cb60740587442fa1c.webp",
+            "alt": "Bruises Violets artwork"
+          },
+          {
+            "src": "/media/05a14d03686a03cf6514db15928b8425.webp",
+            "alt": "art wear, 2022, 4016"
+          },
+          {
+            "src": "/media/44da50db070aa516a5aa25f4e2547bb1.webp",
+            "alt": "art wear, 2022, 4016"
+          },
+          {
+            "src": "/media/03311ee482513268793e7da91a2684b8.webp",
+            "alt": "art wear, 2022, 4016"
+          },
+          {
+            "src": "/media/9406f0359927ecf9076182c311b33171.webp",
+            "alt": "art wear, 2022, 4016"
+          },
+          {
+            "src": "/media/9b5633698529a56a0e3f635ed7cbd56a.webp",
+            "alt": "art wear, 2022,4017"
+          },
+          {
+            "src": "/media/011d4b6eb7efb9fda14340bc92081a48.webp",
+            "alt": "art wear, 2022,4017"
+          },
+          {
+            "src": "/media/2bd414271f80ceb1b0d0a6f667b58d46.webp",
+            "alt": "art wear, 2022,4017"
+          },
+          {
+            "src": "/media/a76220dba82a2a53abed88b02d04ca7b.webp",
+            "alt": "art wear, 2022"
+          },
+          {
+            "src": "/media/f50a10fa503870648ea3f5bb8dfe7374.webp",
+            "alt": "art wear, 2022,4015"
+          },
+          {
+            "src": "/media/b2883ba646fab943f12b4ff3e794090e.webp",
+            "alt": "art wear, 2022,4015"
+          },
+          {
+            "src": "/media/e31e59c8006d15bc8a567781f9968bfa.webp",
+            "alt": "art wear, 2022, 4015"
+          },
+          {
+            "src": "/media/bd5f52a2e9ad95a3bb237637f5453d03.webp",
+            "alt": "art wear, 2022,4015"
+          },
+          {
+            "src": "/media/4804d756f2ab0ac73d008fdc3d7a4b0a.webp",
+            "alt": "art wear, 2022, 4015"
+          }
+        ],
+        "d2f71950-62c2-52e0-9a76-5b4f8d06feaa": {
+          "type": "document",
+          "blocks": [
+            {
+              "type": "gallery",
+              "images": [
+                {
+                  "src": "/media/7ae3d0d36f30ce1cb60740587442fa1c.webp",
+                  "alt": "Bruises Violets artwork"
+                },
+                {
+                  "src": "/media/05a14d03686a03cf6514db15928b8425.webp",
+                  "alt": "art wear, 2022, 4016"
+                },
+                {
+                  "src": "/media/44da50db070aa516a5aa25f4e2547bb1.webp",
+                  "alt": "art wear, 2022, 4016"
+                },
+                {
+                  "src": "/media/03311ee482513268793e7da91a2684b8.webp",
+                  "alt": "art wear, 2022, 4016"
+                },
+                {
+                  "src": "/media/9406f0359927ecf9076182c311b33171.webp",
+                  "alt": "art wear, 2022, 4016"
+                },
+                {
+                  "src": "/media/9b5633698529a56a0e3f635ed7cbd56a.webp",
+                  "alt": "art wear, 2022,4017"
+                },
+                {
+                  "src": "/media/011d4b6eb7efb9fda14340bc92081a48.webp",
+                  "alt": "art wear, 2022,4017"
+                },
+                {
+                  "src": "/media/2bd414271f80ceb1b0d0a6f667b58d46.webp",
+                  "alt": "art wear, 2022,4017"
+                },
+                {
+                  "src": "/media/a76220dba82a2a53abed88b02d04ca7b.webp",
+                  "alt": "art wear, 2022"
+                },
+                {
+                  "src": "/media/f50a10fa503870648ea3f5bb8dfe7374.webp",
+                  "alt": "art wear, 2022,4015"
+                },
+                {
+                  "src": "/media/b2883ba646fab943f12b4ff3e794090e.webp",
+                  "alt": "art wear, 2022,4015"
+                },
+                {
+                  "src": "/media/e31e59c8006d15bc8a567781f9968bfa.webp",
+                  "alt": "art wear, 2022, 4015"
+                },
+                {
+                  "src": "/media/bd5f52a2e9ad95a3bb237637f5453d03.webp",
+                  "alt": "art wear, 2022,4015"
+                },
+                {
+                  "src": "/media/4804d756f2ab0ac73d008fdc3d7a4b0a.webp",
+                  "alt": "art wear, 2022, 4015"
+                }
+              ]
+            }
+          ]
+        },
+        "86ffed2d-a4e9-57a0-ae0a-b2d3fec19698": "2022"
+      }
+    },
+    {
+      "id": "0a262d0c-8ceb-5920-a92c-df6dabe24368",
+      "collectionId": "835296a1-b15c-52c4-ad72-214eb93e0ca1",
+      "slug": "border",
+      "published": true,
+      "title": "Border",
+      "coverImage": {
+        "src": "/media/ce3c6cfc93bf82cc642df00e89322a7d.webp",
+        "alt": "Border artwork"
+      },
+      "description": {
+        "source": "manual",
+        "value": "Border, fiberglass, 68.30.25 cm, 2022"
+      },
+      "values": {
+        "0130b09e-4443-5071-beff-c2eca68fa8f8": [
+          "291b6182-6d50-55a0-b3bd-62ed01fa2849"
+        ],
+        "da389a06-ddff-5dfb-8986-146208c8c0c4": [
+          {
+            "src": "/media/ce3c6cfc93bf82cc642df00e89322a7d.webp",
+            "alt": "Border artwork"
+          },
+          {
+            "src": "/media/4f3b9fe9d68547534195fe995f27d82b.webp",
+            "alt": "Border, fiberglass, 68.30.25 cm, 2022"
+          },
+          {
+            "src": "/media/094ef8a9e204b9cd3294132d42a6ba00.webp",
+            "alt": "Border, fiberglass, 68.30.25 cm, 2022"
+          },
+          {
+            "src": "/media/926de528e74fe43d938a6199b286722f.webp",
+            "alt": "Border, fiberglass, 68.30.25 cm, 2022"
+          }
+        ],
+        "d2f71950-62c2-52e0-9a76-5b4f8d06feaa": {
+          "type": "document",
+          "blocks": [
+            {
+              "type": "gallery",
+              "images": [
+                {
+                  "src": "/media/ce3c6cfc93bf82cc642df00e89322a7d.webp",
+                  "alt": "Border artwork"
+                },
+                {
+                  "src": "/media/4f3b9fe9d68547534195fe995f27d82b.webp",
+                  "alt": "Border, fiberglass, 68.30.25 cm, 2022"
+                },
+                {
+                  "src": "/media/094ef8a9e204b9cd3294132d42a6ba00.webp",
+                  "alt": "Border, fiberglass, 68.30.25 cm, 2022"
+                },
+                {
+                  "src": "/media/926de528e74fe43d938a6199b286722f.webp",
+                  "alt": "Border, fiberglass, 68.30.25 cm, 2022"
+                }
+              ]
+            }
+          ]
+        },
+        "86ffed2d-a4e9-57a0-ae0a-b2d3fec19698": "2022"
+      }
+    },
+    {
+      "id": "c2e53a92-b5c7-562e-afc6-d85b62ea87e2",
+      "collectionId": "835296a1-b15c-52c4-ad72-214eb93e0ca1",
+      "slug": "boom",
+      "published": true,
+      "title": "BOOM",
+      "coverImage": {
+        "src": "/media/15e5be2e11073ea5bbcd4864433938d7.webp",
+        "alt": "BOOM artwork"
+      },
+      "description": {
+        "source": "manual",
+        "value": "Boom, bronze & fiberglass, 1.15.15 cm, 3 edition, 2021"
+      },
+      "values": {
+        "0130b09e-4443-5071-beff-c2eca68fa8f8": [
+          "291b6182-6d50-55a0-b3bd-62ed01fa2849"
+        ],
+        "da389a06-ddff-5dfb-8986-146208c8c0c4": [
+          {
+            "src": "/media/15e5be2e11073ea5bbcd4864433938d7.webp",
+            "alt": "BOOM artwork"
+          },
+          {
+            "src": "/media/09ff4d4d43846eccc017d7338280e89b.webp",
+            "alt": "Boom, bronze & fiberglass, 1.15.15 cm, 3 edition, 2021"
+          },
+          {
+            "src": "/media/7a496394e23cb2e0fe9052a4376dc8d6.webp",
+            "alt": "Boom, bronze & fiberglass, 1.15.15 cm, 3 edition, 2021"
+          },
+          {
+            "src": "/media/9d706d2a3df324ff98325e2c2727621a.webp",
+            "alt": "Boom, bronze & fiberglass, 1.15.15 cm, 3 edition, 2021"
+          },
+          {
+            "src": "/media/f9f62bf1ac9f7f6a5e8eacb63c76c993.webp",
+            "alt": "Boom, bronze & fiberglass, 1.15.15 cm, 3 edition, 2021"
+          },
+          {
+            "src": "/media/ef95266a31a91124bd7fa7f5635efa69.webp",
+            "alt": "Boom, bronze & fiberglass, 1.15.15 cm, 3 edition, 2021"
+          },
+          {
+            "src": "/media/18beac0e5829c890233e4eb71d01c782.webp",
+            "alt": "Boom, bronze & fiberglass, 1.15.15 cm, 3 edition, 2021"
+          },
+          {
+            "src": "/media/908673b3c7a771ad2c0cdc6ce3477218.webp",
+            "alt": "Boom, bronze & fiberglass, 1.15.15 cm, 3 edition, 2021"
+          }
+        ],
+        "d2f71950-62c2-52e0-9a76-5b4f8d06feaa": {
+          "type": "document",
+          "blocks": [
+            {
+              "type": "gallery",
+              "images": [
+                {
+                  "src": "/media/15e5be2e11073ea5bbcd4864433938d7.webp",
+                  "alt": "BOOM artwork"
+                },
+                {
+                  "src": "/media/09ff4d4d43846eccc017d7338280e89b.webp",
+                  "alt": "Boom, bronze & fiberglass, 1.15.15 cm, 3 edition, 2021"
+                },
+                {
+                  "src": "/media/7a496394e23cb2e0fe9052a4376dc8d6.webp",
+                  "alt": "Boom, bronze & fiberglass, 1.15.15 cm, 3 edition, 2021"
+                },
+                {
+                  "src": "/media/9d706d2a3df324ff98325e2c2727621a.webp",
+                  "alt": "Boom, bronze & fiberglass, 1.15.15 cm, 3 edition, 2021"
+                },
+                {
+                  "src": "/media/f9f62bf1ac9f7f6a5e8eacb63c76c993.webp",
+                  "alt": "Boom, bronze & fiberglass, 1.15.15 cm, 3 edition, 2021"
+                },
+                {
+                  "src": "/media/ef95266a31a91124bd7fa7f5635efa69.webp",
+                  "alt": "Boom, bronze & fiberglass, 1.15.15 cm, 3 edition, 2021"
+                },
+                {
+                  "src": "/media/18beac0e5829c890233e4eb71d01c782.webp",
+                  "alt": "Boom, bronze & fiberglass, 1.15.15 cm, 3 edition, 2021"
+                },
+                {
+                  "src": "/media/908673b3c7a771ad2c0cdc6ce3477218.webp",
+                  "alt": "Boom, bronze & fiberglass, 1.15.15 cm, 3 edition, 2021"
+                }
+              ]
+            }
+          ]
+        },
+        "86ffed2d-a4e9-57a0-ae0a-b2d3fec19698": "2021"
+      }
+    },
+    {
+      "id": "f2802f6e-cf2d-502e-a29e-f827f49549a4",
+      "collectionId": "835296a1-b15c-52c4-ad72-214eb93e0ca1",
+      "slug": "silent-poultry",
+      "published": true,
+      "title": "Silent Poultry",
+      "coverImage": {
+        "src": "/media/972dffd66120218411e6fa7a717d7eec.webp",
+        "alt": "Silent Poultry artwork"
+      },
+      "description": {
+        "source": "manual",
+        "value": "This home is black. 18.15.12 cm, bonze & fiberglass ,2021"
+      },
+      "values": {
+        "0130b09e-4443-5071-beff-c2eca68fa8f8": [
+          "291b6182-6d50-55a0-b3bd-62ed01fa2849"
+        ],
+        "da389a06-ddff-5dfb-8986-146208c8c0c4": [
+          {
+            "src": "/media/972dffd66120218411e6fa7a717d7eec.webp",
+            "alt": "Silent Poultry artwork"
+          },
+          {
+            "src": "/media/89e9c6deae1d5ebff5148912cca1d819.webp",
+            "alt": "This home is black. 18.15.12 cm, bonze & fiberglass ,2021"
+          },
+          {
+            "src": "/media/8008027e10a5789cae4ddd229ef64e9e.webp",
+            "alt": "This home is black. 18.15.12 cm, bronze & fiberglass ,2021"
+          },
+          {
+            "src": "/media/583473138409758fce2056160da43352.webp",
+            "alt": "This home is black. 18.15.12 cm, bonze & fiberglass ,2021"
+          },
+          {
+            "src": "/media/641f59e53a0e88a31f7390d42e339c49.webp",
+            "alt": "silent poultry. 18.15.12 cm, bronze & fiberglass ,2021"
+          },
+          {
+            "src": "/media/530efe34ae3bb2c8cca317c20fa8fdfa.webp",
+            "alt": "silent poultry. 18.15.12 cm, bronze & fiberglass ,2021"
+          },
+          {
+            "src": "/media/390292cc9d7afd95ba17ca2c90bb59dd.webp",
+            "alt": "silent poultry. 18.15.12 cm, bronze & fiberglass ,2021"
+          },
+          {
+            "src": "/media/ea800193e1ec736b512e04f4dd31507a.webp",
+            "alt": "silent poultry. 18.15.12 cm, bronze & fiberglass ,2021"
+          },
+          {
+            "src": "/media/7c03abde783f42bc7f39243c21f2184d.webp",
+            "alt": "silent poultry. 18.15.12 cm, bronze & fiberglass ,2021"
+          },
+          {
+            "src": "/media/0be3d60f9e7d64806894c782c226be29.webp",
+            "alt": "silent poultry. 18.15.12 cm, bronze & fiberglass ,2021"
+          },
+          {
+            "src": "/media/b7a5596234dbe7cfc28d071dcec868e7.webp",
+            "alt": "silent poultry. 18.15.12 cm, bronze & fiberglass ,2021"
+          },
+          {
+            "src": "/media/9df3818017c3360974ed63ae2e00180f.webp",
+            "alt": "silent poultry. 18.15.12 cm, bronze & fiberglass ,2021"
+          },
+          {
+            "src": "/media/1497447a10ee8228f76c8b28500f77e3.webp",
+            "alt": "kiss, fiberglass & bronze , 20.18.12 cm ,5 edition .2022"
+          },
+          {
+            "src": "/media/44140d75d739ee3b10b4f3e369842726.webp",
+            "alt": "kiss, fiberglass & bronze , 20.18.12 cm ,5 edition .2022"
+          },
+          {
+            "src": "/media/ef023a1346f390752d3c70cd4aab7e01.webp",
+            "alt": "silent oultry, fiberglass  , 20.18.5 cm ,5 edition .2022"
+          },
+          {
+            "src": "/media/bdaaa4d135b39a11a5487250ba13e0f7.webp",
+            "alt": "kiss, bronze , 15.18.12 cm ,5 edition .2022"
+          },
+          {
+            "src": "/media/6d2e5b6f13d88f923429122d27c9ecda.webp",
+            "alt": "kiss, bronze , 15.18.12 cm ,5 edition .2022"
+          },
+          {
+            "src": "/media/1d2705bd5feca3c9c66d6489143b9a4e.webp",
+            "alt": "kiss, bronze , 20.18.12 cm ,5 edition .2022"
+          },
+          {
+            "src": "/media/07eadbb5bd765afea019ae00bed9ebca.webp",
+            "alt": "kiss, bronze , 25.18.12 cm ,5 edition .2022"
+          }
+        ],
+        "d2f71950-62c2-52e0-9a76-5b4f8d06feaa": {
+          "type": "document",
+          "blocks": [
+            {
+              "type": "gallery",
+              "images": [
+                {
+                  "src": "/media/972dffd66120218411e6fa7a717d7eec.webp",
+                  "alt": "Silent Poultry artwork"
+                },
+                {
+                  "src": "/media/89e9c6deae1d5ebff5148912cca1d819.webp",
+                  "alt": "This home is black. 18.15.12 cm, bonze & fiberglass ,2021"
+                },
+                {
+                  "src": "/media/8008027e10a5789cae4ddd229ef64e9e.webp",
+                  "alt": "This home is black. 18.15.12 cm, bronze & fiberglass ,2021"
+                },
+                {
+                  "src": "/media/583473138409758fce2056160da43352.webp",
+                  "alt": "This home is black. 18.15.12 cm, bonze & fiberglass ,2021"
+                },
+                {
+                  "src": "/media/641f59e53a0e88a31f7390d42e339c49.webp",
+                  "alt": "silent poultry. 18.15.12 cm, bronze & fiberglass ,2021"
+                },
+                {
+                  "src": "/media/530efe34ae3bb2c8cca317c20fa8fdfa.webp",
+                  "alt": "silent poultry. 18.15.12 cm, bronze & fiberglass ,2021"
+                },
+                {
+                  "src": "/media/390292cc9d7afd95ba17ca2c90bb59dd.webp",
+                  "alt": "silent poultry. 18.15.12 cm, bronze & fiberglass ,2021"
+                },
+                {
+                  "src": "/media/ea800193e1ec736b512e04f4dd31507a.webp",
+                  "alt": "silent poultry. 18.15.12 cm, bronze & fiberglass ,2021"
+                },
+                {
+                  "src": "/media/7c03abde783f42bc7f39243c21f2184d.webp",
+                  "alt": "silent poultry. 18.15.12 cm, bronze & fiberglass ,2021"
+                },
+                {
+                  "src": "/media/0be3d60f9e7d64806894c782c226be29.webp",
+                  "alt": "silent poultry. 18.15.12 cm, bronze & fiberglass ,2021"
+                },
+                {
+                  "src": "/media/b7a5596234dbe7cfc28d071dcec868e7.webp",
+                  "alt": "silent poultry. 18.15.12 cm, bronze & fiberglass ,2021"
+                },
+                {
+                  "src": "/media/9df3818017c3360974ed63ae2e00180f.webp",
+                  "alt": "silent poultry. 18.15.12 cm, bronze & fiberglass ,2021"
+                },
+                {
+                  "src": "/media/1497447a10ee8228f76c8b28500f77e3.webp",
+                  "alt": "kiss, fiberglass & bronze , 20.18.12 cm ,5 edition .2022"
+                },
+                {
+                  "src": "/media/44140d75d739ee3b10b4f3e369842726.webp",
+                  "alt": "kiss, fiberglass & bronze , 20.18.12 cm ,5 edition .2022"
+                },
+                {
+                  "src": "/media/ef023a1346f390752d3c70cd4aab7e01.webp",
+                  "alt": "silent oultry, fiberglass  , 20.18.5 cm ,5 edition .2022"
+                },
+                {
+                  "src": "/media/bdaaa4d135b39a11a5487250ba13e0f7.webp",
+                  "alt": "kiss, bronze , 15.18.12 cm ,5 edition .2022"
+                },
+                {
+                  "src": "/media/6d2e5b6f13d88f923429122d27c9ecda.webp",
+                  "alt": "kiss, bronze , 15.18.12 cm ,5 edition .2022"
+                },
+                {
+                  "src": "/media/1d2705bd5feca3c9c66d6489143b9a4e.webp",
+                  "alt": "kiss, bronze , 20.18.12 cm ,5 edition .2022"
+                },
+                {
+                  "src": "/media/07eadbb5bd765afea019ae00bed9ebca.webp",
+                  "alt": "kiss, bronze , 25.18.12 cm ,5 edition .2022"
+                }
+              ]
+            }
+          ]
+        },
+        "86ffed2d-a4e9-57a0-ae0a-b2d3fec19698": "2021-2022"
+      }
+    },
+    {
+      "id": "5feaabae-b8f5-5e52-b960-b66d1b33139b",
+      "collectionId": "835296a1-b15c-52c4-ad72-214eb93e0ca1",
+      "slug": "at-the-border-of-blue-and-gray-sky",
+      "published": true,
+      "title": "At the border of blue and gray sky",
+      "coverImage": {
+        "src": "/media/7f443a41fcc158449fe31f1fea7d5ccc.webp",
+        "alt": "At the border of blue and gray sky artwork"
+      },
+      "description": {
+        "source": "manual",
+        "value": "untitled - fiberglass & feather 67.35.35 cm 3 edition 2017"
+      },
+      "values": {
+        "0130b09e-4443-5071-beff-c2eca68fa8f8": [
+          "291b6182-6d50-55a0-b3bd-62ed01fa2849"
+        ],
+        "da389a06-ddff-5dfb-8986-146208c8c0c4": [
+          {
+            "src": "/media/7f443a41fcc158449fe31f1fea7d5ccc.webp",
+            "alt": "At the border of blue and gray sky artwork"
+          },
+          {
+            "src": "/media/65147c52a272c5c6d0ca5681a255c867.webp",
+            "alt": "untitled - fiberglass & feather 67.35.35 cm 3 edition 2017"
+          },
+          {
+            "src": "/media/2fb465eecd380d3c1cdefdf65aad9ff4.webp",
+            "alt": "untitled - fiberglass & feather 67.35.35 cm 3 edition 2017"
+          },
+          {
+            "src": "/media/f2d0bc50708c2c2ca44d787604ebb33b.webp",
+            "alt": "untitled - fiberglass & feather 67.35.35 cm 3 edition 2017"
+          },
+          {
+            "src": "/media/61aceb45319ee341c2c8ad049b9b2bd1.webp",
+            "alt": "untitled - fiberglass & video 70.70.20 cm 2018 3 edition"
+          },
+          {
+            "src": "/media/ad58f81029355a230791297dc00618d3.webp",
+            "alt": "untitled - fiberglass & feather 60.35.35 cm 3 edition 2017"
+          },
+          {
+            "src": "/media/5c01e5e7676f8c4c376f1aec85de9095.webp",
+            "alt": "untitled - fiberglass & feather 60.35.35 cm 3 edition 2017"
+          },
+          {
+            "src": "/media/ef2b1e74bdea73bb6c3df70aab28776f.webp",
+            "alt": "untitled - fiberglass & feather 60.35.35 cm 3 edition 2017"
+          },
+          {
+            "src": "/media/c939eb99b2ffeb0bc37adf5d7b83f603.webp",
+            "alt": "untiteld - fiberglass & feather 60.30.30 cm 3 edition 2017"
+          },
+          {
+            "src": "/media/5806c63f90d4bfd5d3ea194200407442.webp",
+            "alt": "untiteld - fiberglass & feather 60.30.30 cm 3 edition 2017"
+          },
+          {
+            "src": "/media/b2fa49dc633d50044cfb528fe6fb322b.webp",
+            "alt": "untiteld - fiberglass & feather 60.30.30 cm 3 edition 2017"
+          },
+          {
+            "src": "/media/363393e8bd983197241d2673ffe0a7c7.webp",
+            "alt": "untiteld - fiberglass & feather 60.30.30 cm 3 edition 2017"
+          },
+          {
+            "src": "/media/260aa3a2eeda4ae33eb05269c010d95b.webp",
+            "alt": "untitled - fiberglass & feather 65.33.33 cm 3 edition 2017"
+          },
+          {
+            "src": "/media/f8fe9dc6e64ca92e6ff6be49ad9a60a5.webp",
+            "alt": "untitled - fiberglass & feather 65.33.33 cm 3 edition 2017"
+          },
+          {
+            "src": "/media/2da0ae29cf12c8442d1347270b0d7463.webp",
+            "alt": "change situation - fiberglass & fabric 85.85.80 cm 2016"
+          },
+          {
+            "src": "/media/43681c1e5c41afc17214012a8863b04a.webp",
+            "alt": "untitle - Bronze,mirror,fiberglass & feather 30.30.35 cm 2017"
+          },
+          {
+            "src": "/media/867a5ae05c4716db62989d80b9b82055.webp",
+            "alt": "untitle - Bronze,mirror,fiberglass & feather 30.30.35 cm 2017"
+          }
+        ],
+        "d2f71950-62c2-52e0-9a76-5b4f8d06feaa": {
+          "type": "document",
+          "blocks": [
+            {
+              "type": "gallery",
+              "images": [
+                {
+                  "src": "/media/7f443a41fcc158449fe31f1fea7d5ccc.webp",
+                  "alt": "At the border of blue and gray sky artwork"
+                },
+                {
+                  "src": "/media/65147c52a272c5c6d0ca5681a255c867.webp",
+                  "alt": "untitled - fiberglass & feather 67.35.35 cm 3 edition 2017"
+                },
+                {
+                  "src": "/media/2fb465eecd380d3c1cdefdf65aad9ff4.webp",
+                  "alt": "untitled - fiberglass & feather 67.35.35 cm 3 edition 2017"
+                },
+                {
+                  "src": "/media/f2d0bc50708c2c2ca44d787604ebb33b.webp",
+                  "alt": "untitled - fiberglass & feather 67.35.35 cm 3 edition 2017"
+                },
+                {
+                  "src": "/media/61aceb45319ee341c2c8ad049b9b2bd1.webp",
+                  "alt": "untitled - fiberglass & video 70.70.20 cm 2018 3 edition"
+                },
+                {
+                  "src": "/media/ad58f81029355a230791297dc00618d3.webp",
+                  "alt": "untitled - fiberglass & feather 60.35.35 cm 3 edition 2017"
+                },
+                {
+                  "src": "/media/5c01e5e7676f8c4c376f1aec85de9095.webp",
+                  "alt": "untitled - fiberglass & feather 60.35.35 cm 3 edition 2017"
+                },
+                {
+                  "src": "/media/ef2b1e74bdea73bb6c3df70aab28776f.webp",
+                  "alt": "untitled - fiberglass & feather 60.35.35 cm 3 edition 2017"
+                },
+                {
+                  "src": "/media/c939eb99b2ffeb0bc37adf5d7b83f603.webp",
+                  "alt": "untiteld - fiberglass & feather 60.30.30 cm 3 edition 2017"
+                },
+                {
+                  "src": "/media/5806c63f90d4bfd5d3ea194200407442.webp",
+                  "alt": "untiteld - fiberglass & feather 60.30.30 cm 3 edition 2017"
+                },
+                {
+                  "src": "/media/b2fa49dc633d50044cfb528fe6fb322b.webp",
+                  "alt": "untiteld - fiberglass & feather 60.30.30 cm 3 edition 2017"
+                },
+                {
+                  "src": "/media/363393e8bd983197241d2673ffe0a7c7.webp",
+                  "alt": "untiteld - fiberglass & feather 60.30.30 cm 3 edition 2017"
+                },
+                {
+                  "src": "/media/260aa3a2eeda4ae33eb05269c010d95b.webp",
+                  "alt": "untitled - fiberglass & feather 65.33.33 cm 3 edition 2017"
+                },
+                {
+                  "src": "/media/f8fe9dc6e64ca92e6ff6be49ad9a60a5.webp",
+                  "alt": "untitled - fiberglass & feather 65.33.33 cm 3 edition 2017"
+                },
+                {
+                  "src": "/media/2da0ae29cf12c8442d1347270b0d7463.webp",
+                  "alt": "change situation - fiberglass & fabric 85.85.80 cm 2016"
+                },
+                {
+                  "src": "/media/43681c1e5c41afc17214012a8863b04a.webp",
+                  "alt": "untitle - Bronze,mirror,fiberglass & feather 30.30.35 cm 2017"
+                },
+                {
+                  "src": "/media/867a5ae05c4716db62989d80b9b82055.webp",
+                  "alt": "untitle - Bronze,mirror,fiberglass & feather 30.30.35 cm 2017"
+                }
+              ]
+            }
+          ]
+        },
+        "86ffed2d-a4e9-57a0-ae0a-b2d3fec19698": "2017-2018"
+      }
+    },
+    {
+      "id": "8022a8b2-a43d-5bd0-94d0-7f0fe7f50d84",
+      "collectionId": "835296a1-b15c-52c4-ad72-214eb93e0ca1",
+      "slug": "mania",
+      "published": true,
+      "title": "Mania",
+      "coverImage": {
+        "src": "/media/2d49b6f063b533df0b0059712a1b1031.webp",
+        "alt": "Mania artwork"
+      },
+      "description": {
+        "source": "manual",
+        "value": "Metamorphesis - Bronze & painting on fiberglass 42,45.77 cm"
+      },
+      "values": {
+        "0130b09e-4443-5071-beff-c2eca68fa8f8": [
+          "291b6182-6d50-55a0-b3bd-62ed01fa2849"
+        ],
+        "da389a06-ddff-5dfb-8986-146208c8c0c4": [
+          {
+            "src": "/media/2d49b6f063b533df0b0059712a1b1031.webp",
+            "alt": "Mania artwork"
+          },
+          {
+            "src": "/media/d5d15401f701e3510e3d7a34262851b5.webp",
+            "alt": "Joiner - 200.200.0 cm. fiberglass & fabric"
+          },
+          {
+            "src": "/media/3c4aaadd8fa9aebacd8f29fb7dfc6101.webp",
+            "alt": "Joiner - 200.200.0 cm. fiberglass & fabric"
+          },
+          {
+            "src": "/media/ef6abe262ef708b7023dff8f85b9f716.webp",
+            "alt": "Lost identity ,Bronze & fiberglass & painting ,51.26.61 cm"
+          },
+          {
+            "src": "/media/350d8527bc8d757f77a881ca5824535b.webp",
+            "alt": "Lost identity ,Bronze & fiberglass & painting ,51.26.61 cm"
+          },
+          {
+            "src": "/media/2714a8dcd83260294c3f52ce8ed780cd.webp",
+            "alt": "Lost identity ,Bronze & fiberglass & painting ,51.26.61 cm"
+          },
+          {
+            "src": "/media/5b3e0ae43794f8aa57337a71e929c0a0.webp",
+            "alt": "Drunk -3 edition ,Bronze & fiberglass & painting , 38.27.53 cm"
+          },
+          {
+            "src": "/media/dc95dd98cb2737ff34604442310fcf7e.webp",
+            "alt": "Drunk -3 edition ,Bronze & fiberglass & painting , 38.27.53 cm"
+          },
+          {
+            "src": "/media/e2e1a36e2648a4b86bac59b05e470275.webp",
+            "alt": "Screenshot_2015-12-08-15-04-12_1 (1)"
+          },
+          {
+            "src": "/media/b6f4be40f8a56ba0b90c395c9ea1040d.webp",
+            "alt": "kiss , 3edition ,Bronze , 100.15.15  cm"
+          },
+          {
+            "src": "/media/61449b215afc3eb2730ba028ed841340.webp",
+            "alt": "kiss , 3edition ,Bronze , 100.15.15  cm"
+          },
+          {
+            "src": "/media/c10891d62576a922084147ca49d28680.webp",
+            "alt": "kiss , 3edition ,Bronze , 100.15.15  cm"
+          },
+          {
+            "src": "/media/5b95291446673ce324e4de62dbf9b223.webp",
+            "alt": "kiss , 3edition ,Bronze , 100.15.15  cm"
+          },
+          {
+            "src": "/media/aad92e06cdbc896f497f2519e1e1c053.webp",
+            "alt": "contant , 3 edition , fiberglass & Bronze , 50.30.17 cm"
+          },
+          {
+            "src": "/media/3cd3af47623b59bd6ce15b4dffbe8dd2.webp",
+            "alt": "contant , 3 edition , fiberglass & Bronze , 50.30.17 cm"
+          },
+          {
+            "src": "/media/18f3bb455febe2f344d944b769382f66.webp",
+            "alt": "conduct , Bronze & fiberglass ,38.50.37 cm"
+          },
+          {
+            "src": "/media/3e25bc4a25124cb5913d620b9aacc537.webp",
+            "alt": "conduct , Bronze & fiberglass ,38.50.37 cm"
+          },
+          {
+            "src": "/media/693484edbe39883cbde67938540a6622.webp",
+            "alt": "conduct , Bronze & fiberglass ,38.50.37 cm"
+          },
+          {
+            "src": "/media/9e7c6ebbddbce553fef8bb5be616f001.webp",
+            "alt": "conduct , Bronze & fiberglass ,38.50.37 cm"
+          },
+          {
+            "src": "/media/87cfb25fb16991b2d32b0ba69c429b9f.webp",
+            "alt": "conduct , Bronze & fiberglass ,38.50.37 cm"
+          },
+          {
+            "src": "/media/89253a4f2735e486667eea4f75a01909.webp",
+            "alt": "jconduct , Bronze & fiberglass ,38.50.37 cm"
+          },
+          {
+            "src": "/media/a56692675e8d57032369a5dd61e4fa1b.webp",
+            "alt": "conduct , Bronze & fiberglass ,38.50.37 cm"
+          },
+          {
+            "src": "/media/4a9663e3182d61a1cfaf7669d5aab143.webp",
+            "alt": "S captive , 3 edition, Bronze & fiberglass & painting ,cm37.40.67"
+          },
+          {
+            "src": "/media/927649ae1f627bdd9b18d87222402f5c.webp",
+            "alt": "New love ,3 edition, Bronze & painting & wood ,48.48.15 cm"
+          },
+          {
+            "src": "/media/305f93285c8ab9fd9162eba6b3471987.webp",
+            "alt": "New love ,3 edition, Bronze & painting & wood ,48.48.15 cm"
+          },
+          {
+            "src": "/media/cd67b70156f40108e20a819155f2572f.webp",
+            "alt": "New love ,3 edition, Bronze & painting & wood ,48.48.15 cm"
+          }
+        ],
+        "d2f71950-62c2-52e0-9a76-5b4f8d06feaa": {
+          "type": "document",
+          "blocks": [
+            {
+              "type": "gallery",
+              "images": [
+                {
+                  "src": "/media/2d49b6f063b533df0b0059712a1b1031.webp",
+                  "alt": "Mania artwork"
+                },
+                {
+                  "src": "/media/d5d15401f701e3510e3d7a34262851b5.webp",
+                  "alt": "Joiner - 200.200.0 cm. fiberglass & fabric"
+                },
+                {
+                  "src": "/media/3c4aaadd8fa9aebacd8f29fb7dfc6101.webp",
+                  "alt": "Joiner - 200.200.0 cm. fiberglass & fabric"
+                },
+                {
+                  "src": "/media/ef6abe262ef708b7023dff8f85b9f716.webp",
+                  "alt": "Lost identity ,Bronze & fiberglass & painting ,51.26.61 cm"
+                },
+                {
+                  "src": "/media/350d8527bc8d757f77a881ca5824535b.webp",
+                  "alt": "Lost identity ,Bronze & fiberglass & painting ,51.26.61 cm"
+                },
+                {
+                  "src": "/media/2714a8dcd83260294c3f52ce8ed780cd.webp",
+                  "alt": "Lost identity ,Bronze & fiberglass & painting ,51.26.61 cm"
+                },
+                {
+                  "src": "/media/5b3e0ae43794f8aa57337a71e929c0a0.webp",
+                  "alt": "Drunk -3 edition ,Bronze & fiberglass & painting , 38.27.53 cm"
+                },
+                {
+                  "src": "/media/dc95dd98cb2737ff34604442310fcf7e.webp",
+                  "alt": "Drunk -3 edition ,Bronze & fiberglass & painting , 38.27.53 cm"
+                },
+                {
+                  "src": "/media/e2e1a36e2648a4b86bac59b05e470275.webp",
+                  "alt": "Screenshot_2015-12-08-15-04-12_1 (1)"
+                },
+                {
+                  "src": "/media/b6f4be40f8a56ba0b90c395c9ea1040d.webp",
+                  "alt": "kiss , 3edition ,Bronze , 100.15.15  cm"
+                },
+                {
+                  "src": "/media/61449b215afc3eb2730ba028ed841340.webp",
+                  "alt": "kiss , 3edition ,Bronze , 100.15.15  cm"
+                },
+                {
+                  "src": "/media/c10891d62576a922084147ca49d28680.webp",
+                  "alt": "kiss , 3edition ,Bronze , 100.15.15  cm"
+                },
+                {
+                  "src": "/media/5b95291446673ce324e4de62dbf9b223.webp",
+                  "alt": "kiss , 3edition ,Bronze , 100.15.15  cm"
+                },
+                {
+                  "src": "/media/aad92e06cdbc896f497f2519e1e1c053.webp",
+                  "alt": "contant , 3 edition , fiberglass & Bronze , 50.30.17 cm"
+                },
+                {
+                  "src": "/media/3cd3af47623b59bd6ce15b4dffbe8dd2.webp",
+                  "alt": "contant , 3 edition , fiberglass & Bronze , 50.30.17 cm"
+                },
+                {
+                  "src": "/media/18f3bb455febe2f344d944b769382f66.webp",
+                  "alt": "conduct , Bronze & fiberglass ,38.50.37 cm"
+                },
+                {
+                  "src": "/media/3e25bc4a25124cb5913d620b9aacc537.webp",
+                  "alt": "conduct , Bronze & fiberglass ,38.50.37 cm"
+                },
+                {
+                  "src": "/media/693484edbe39883cbde67938540a6622.webp",
+                  "alt": "conduct , Bronze & fiberglass ,38.50.37 cm"
+                },
+                {
+                  "src": "/media/9e7c6ebbddbce553fef8bb5be616f001.webp",
+                  "alt": "conduct , Bronze & fiberglass ,38.50.37 cm"
+                },
+                {
+                  "src": "/media/87cfb25fb16991b2d32b0ba69c429b9f.webp",
+                  "alt": "conduct , Bronze & fiberglass ,38.50.37 cm"
+                },
+                {
+                  "src": "/media/89253a4f2735e486667eea4f75a01909.webp",
+                  "alt": "jconduct , Bronze & fiberglass ,38.50.37 cm"
+                },
+                {
+                  "src": "/media/a56692675e8d57032369a5dd61e4fa1b.webp",
+                  "alt": "conduct , Bronze & fiberglass ,38.50.37 cm"
+                },
+                {
+                  "src": "/media/4a9663e3182d61a1cfaf7669d5aab143.webp",
+                  "alt": "S captive , 3 edition, Bronze & fiberglass & painting ,cm37.40.67"
+                },
+                {
+                  "src": "/media/927649ae1f627bdd9b18d87222402f5c.webp",
+                  "alt": "New love ,3 edition, Bronze & painting & wood ,48.48.15 cm"
+                },
+                {
+                  "src": "/media/305f93285c8ab9fd9162eba6b3471987.webp",
+                  "alt": "New love ,3 edition, Bronze & painting & wood ,48.48.15 cm"
+                },
+                {
+                  "src": "/media/cd67b70156f40108e20a819155f2572f.webp",
+                  "alt": "New love ,3 edition, Bronze & painting & wood ,48.48.15 cm"
+                }
+              ]
+            }
+          ]
+        },
+        "86ffed2d-a4e9-57a0-ae0a-b2d3fec19698": "2015"
+      }
+    },
+    {
+      "id": "ea689749-7105-510a-9f0d-8fa1b87fe31c",
+      "collectionId": "835296a1-b15c-52c4-ad72-214eb93e0ca1",
+      "slug": "dark-chocolate",
+      "published": true,
+      "title": "Dark chocolate",
+      "coverImage": {
+        "src": "/media/3fbe85b514eaa23f617f48cf88a5fac3.webp",
+        "alt": "Dark chocolate artwork"
+      },
+      "description": {
+        "source": "manual",
+        "value": "Dark chocolate - Bronze & fiberglass 54.19.13 cm 3 editions"
+      },
+      "values": {
+        "0130b09e-4443-5071-beff-c2eca68fa8f8": [
+          "291b6182-6d50-55a0-b3bd-62ed01fa2849"
+        ],
+        "da389a06-ddff-5dfb-8986-146208c8c0c4": [
+          {
+            "src": "/media/3fbe85b514eaa23f617f48cf88a5fac3.webp",
+            "alt": "Dark chocolate artwork"
+          },
+          {
+            "src": "/media/1d2705bd5feca3c9c66d6489143b9a4e.webp",
+            "alt": "kiss, bronze , 20.18.12 cm ,5 edition .2022"
+          },
+          {
+            "src": "/media/a9c04fe395399555efa1d3922b7e2a40.webp",
+            "alt": "Dark chocolate - Bronze & fiberglass 54.19.13 cm 3 editions"
+          },
+          {
+            "src": "/media/bdaaa4d135b39a11a5487250ba13e0f7.webp",
+            "alt": "kiss, bronze , 15.18.12 cm ,5 edition .2022"
+          },
+          {
+            "src": "/media/07eadbb5bd765afea019ae00bed9ebca.webp",
+            "alt": "kiss, bronze , 25.18.12 cm ,5 edition .2022"
+          },
+          {
+            "src": "/media/3d426f9b9a584d79ded4e08fef8b2046.webp",
+            "alt": "Dark chocolate - Bronze & fiberglass 54.19.13 cm 3 editions"
+          },
+          {
+            "src": "/media/91d6ddbac671e6625c81686b7a5e522e.webp",
+            "alt": "Dark chocolate - Bronze & fiberglass 54.19.13 cm 3 editions"
+          },
+          {
+            "src": "/media/6b5fcfd746d3be503e53f7a6c8a35a6b.webp",
+            "alt": "Dark chocolate - Bronze & fiberglass 54.19.13 cm 3 editions"
+          },
+          {
+            "src": "/media/7a496394e23cb2e0fe9052a4376dc8d6.webp",
+            "alt": "Boom, bronze & fiberglass, 1.15.15 cm, 3 edition, 2021"
+          },
+          {
+            "src": "/media/1497447a10ee8228f76c8b28500f77e3.webp",
+            "alt": "kiss, fiberglass & bronze , 20.18.12 cm ,5 edition .2022"
+          },
+          {
+            "src": "/media/15e5be2e11073ea5bbcd4864433938d7.webp",
+            "alt": "BOOM artwork"
+          },
+          {
+            "src": "/media/ba5d7d7b0c8b4e457057d74f2f597b66.webp",
+            "alt": "Dark chocolate - Bronze & fiberglass 54.19.13 cm 3 editions"
+          },
+          {
+            "src": "/media/ab4598092e44b340be78a6babdd778bf.webp",
+            "alt": "Dark chocolate - Bronze & fiberglass 54.19.13 cm 3 editions"
+          },
+          {
+            "src": "/media/46fecf3b9ca8bf97275cc06c72d19de1.webp",
+            "alt": "Dark chocolate - Bronze & fiberglass 54.19.13 cm 3 editions"
+          },
+          {
+            "src": "/media/c6a7fd5916652bc62356565c47b922d1.webp",
+            "alt": "Dark chocolate - Bronze & fiberglass 54.19.13 cm 3 editions"
+          },
+          {
+            "src": "/media/2297777b423ad76bb5a802cc22aecc42.webp",
+            "alt": "Dark chocolate - Bronze & fiberglass 54.19.13 cm 3 editions"
+          },
+          {
+            "src": "/media/4e656f50d995505d2d20190718a51034.webp",
+            "alt": "Dark chocolate - Bronze & fiberglass 54.19.13 cm 3 editions"
+          },
+          {
+            "src": "/media/16aaa09b280c98eb3a7d39f5cfdd2b2c.webp",
+            "alt": "Dark chocolate - Bronze & fiberglass 54.19.13 cm 3 editions"
+          },
+          {
+            "src": "/media/5794e8e0fbaa40f403e2817661852cbb.webp",
+            "alt": "Dark chocolate - Bronze & fiberglass 54.19.13 cm 3 editions"
+          }
+        ],
+        "d2f71950-62c2-52e0-9a76-5b4f8d06feaa": {
+          "type": "document",
+          "blocks": [
+            {
+              "type": "gallery",
+              "images": [
+                {
+                  "src": "/media/3fbe85b514eaa23f617f48cf88a5fac3.webp",
+                  "alt": "Dark chocolate artwork"
+                },
+                {
+                  "src": "/media/1d2705bd5feca3c9c66d6489143b9a4e.webp",
+                  "alt": "kiss, bronze , 20.18.12 cm ,5 edition .2022"
+                },
+                {
+                  "src": "/media/a9c04fe395399555efa1d3922b7e2a40.webp",
+                  "alt": "Dark chocolate - Bronze & fiberglass 54.19.13 cm 3 editions"
+                },
+                {
+                  "src": "/media/bdaaa4d135b39a11a5487250ba13e0f7.webp",
+                  "alt": "kiss, bronze , 15.18.12 cm ,5 edition .2022"
+                },
+                {
+                  "src": "/media/07eadbb5bd765afea019ae00bed9ebca.webp",
+                  "alt": "kiss, bronze , 25.18.12 cm ,5 edition .2022"
+                },
+                {
+                  "src": "/media/3d426f9b9a584d79ded4e08fef8b2046.webp",
+                  "alt": "Dark chocolate - Bronze & fiberglass 54.19.13 cm 3 editions"
+                },
+                {
+                  "src": "/media/91d6ddbac671e6625c81686b7a5e522e.webp",
+                  "alt": "Dark chocolate - Bronze & fiberglass 54.19.13 cm 3 editions"
+                },
+                {
+                  "src": "/media/6b5fcfd746d3be503e53f7a6c8a35a6b.webp",
+                  "alt": "Dark chocolate - Bronze & fiberglass 54.19.13 cm 3 editions"
+                },
+                {
+                  "src": "/media/7a496394e23cb2e0fe9052a4376dc8d6.webp",
+                  "alt": "Boom, bronze & fiberglass, 1.15.15 cm, 3 edition, 2021"
+                },
+                {
+                  "src": "/media/1497447a10ee8228f76c8b28500f77e3.webp",
+                  "alt": "kiss, fiberglass & bronze , 20.18.12 cm ,5 edition .2022"
+                },
+                {
+                  "src": "/media/15e5be2e11073ea5bbcd4864433938d7.webp",
+                  "alt": "BOOM artwork"
+                },
+                {
+                  "src": "/media/ba5d7d7b0c8b4e457057d74f2f597b66.webp",
+                  "alt": "Dark chocolate - Bronze & fiberglass 54.19.13 cm 3 editions"
+                },
+                {
+                  "src": "/media/ab4598092e44b340be78a6babdd778bf.webp",
+                  "alt": "Dark chocolate - Bronze & fiberglass 54.19.13 cm 3 editions"
+                },
+                {
+                  "src": "/media/46fecf3b9ca8bf97275cc06c72d19de1.webp",
+                  "alt": "Dark chocolate - Bronze & fiberglass 54.19.13 cm 3 editions"
+                },
+                {
+                  "src": "/media/c6a7fd5916652bc62356565c47b922d1.webp",
+                  "alt": "Dark chocolate - Bronze & fiberglass 54.19.13 cm 3 editions"
+                },
+                {
+                  "src": "/media/2297777b423ad76bb5a802cc22aecc42.webp",
+                  "alt": "Dark chocolate - Bronze & fiberglass 54.19.13 cm 3 editions"
+                },
+                {
+                  "src": "/media/4e656f50d995505d2d20190718a51034.webp",
+                  "alt": "Dark chocolate - Bronze & fiberglass 54.19.13 cm 3 editions"
+                },
+                {
+                  "src": "/media/16aaa09b280c98eb3a7d39f5cfdd2b2c.webp",
+                  "alt": "Dark chocolate - Bronze & fiberglass 54.19.13 cm 3 editions"
+                },
+                {
+                  "src": "/media/5794e8e0fbaa40f403e2817661852cbb.webp",
+                  "alt": "Dark chocolate - Bronze & fiberglass 54.19.13 cm 3 editions"
+                }
+              ]
+            }
+          ]
+        },
+        "86ffed2d-a4e9-57a0-ae0a-b2d3fec19698": "2015"
+      }
+    },
+    {
+      "id": "141bf460-f8d8-5208-b68a-9d4d75fed099",
+      "collectionId": "835296a1-b15c-52c4-ad72-214eb93e0ca1",
+      "slug": "carrousels",
+      "published": true,
+      "title": "carrousels",
+      "coverImage": {
+        "src": "/media/f997392ee123650f2c4a70792fcfe8ef.webp",
+        "alt": "carrousels artwork"
+      },
+      "description": {
+        "source": "manual",
+        "value": "carrousels - Bronze  - 30.30.25 cm  - 3 edition"
+      },
+      "values": {
+        "0130b09e-4443-5071-beff-c2eca68fa8f8": [
+          "291b6182-6d50-55a0-b3bd-62ed01fa2849"
+        ],
+        "da389a06-ddff-5dfb-8986-146208c8c0c4": [
+          {
+            "src": "/media/f997392ee123650f2c4a70792fcfe8ef.webp",
+            "alt": "carrousels artwork"
+          },
+          {
+            "src": "/media/7caa5023fa24c515740c9f8001e86033.webp",
+            "alt": "carrousels - Bronze  - 30.30.25 cm  - 3 edition"
+          },
+          {
+            "src": "/media/cc5e1e1a1adeda40409e38fbc59ce7dd.webp",
+            "alt": "carrousels - Bronze  - 30.30.25 cm  - 3 edition"
+          }
+        ],
+        "d2f71950-62c2-52e0-9a76-5b4f8d06feaa": {
+          "type": "document",
+          "blocks": [
+            {
+              "type": "gallery",
+              "images": [
+                {
+                  "src": "/media/f997392ee123650f2c4a70792fcfe8ef.webp",
+                  "alt": "carrousels artwork"
+                },
+                {
+                  "src": "/media/7caa5023fa24c515740c9f8001e86033.webp",
+                  "alt": "carrousels - Bronze  - 30.30.25 cm  - 3 edition"
+                },
+                {
+                  "src": "/media/cc5e1e1a1adeda40409e38fbc59ce7dd.webp",
+                  "alt": "carrousels - Bronze  - 30.30.25 cm  - 3 edition"
+                }
+              ]
+            }
+          ]
+        },
+        "86ffed2d-a4e9-57a0-ae0a-b2d3fec19698": "2015"
+      }
+    },
+    {
+      "id": "d99074f6-3f28-578e-828b-ef90211440f4",
+      "collectionId": "835296a1-b15c-52c4-ad72-214eb93e0ca1",
+      "slug": "takhti",
+      "published": true,
+      "title": "Takhti",
+      "coverImage": {
+        "src": "/media/11f5f1778880f19af5fe734265ae277b.webp",
+        "alt": "Takhti artwork"
+      },
+      "description": {
+        "source": "manual",
+        "value": "Untitle - Bronze - 40.30.50 cm - 3 editin"
+      },
+      "values": {
+        "0130b09e-4443-5071-beff-c2eca68fa8f8": [
+          "291b6182-6d50-55a0-b3bd-62ed01fa2849"
+        ],
+        "da389a06-ddff-5dfb-8986-146208c8c0c4": [
+          {
+            "src": "/media/11f5f1778880f19af5fe734265ae277b.webp",
+            "alt": "Takhti artwork"
+          },
+          {
+            "src": "/media/7b07e59a176612898e15fd3324cfccc5.webp",
+            "alt": "Untitle - Bronze - 40.30.50 cm - 3 editin"
+          },
+          {
+            "src": "/media/19aa4b59ac9fea7e4f87dbd7009d7d41.webp",
+            "alt": "Untitle - Bronze - 40.30.50 cm - 3 editin"
+          },
+          {
+            "src": "/media/07b37add42e2c6a7d63b6029251d4383.webp",
+            "alt": "Untitle - Bronze - 40.30.50 cm - 3 editin"
+          },
+          {
+            "src": "/media/ca502691fc2fc11078207a7541b18a6a.webp",
+            "alt": "Untitle - Bronze - 40.30.50 cm - 3 editin"
+          }
+        ],
+        "d2f71950-62c2-52e0-9a76-5b4f8d06feaa": {
+          "type": "document",
+          "blocks": [
+            {
+              "type": "gallery",
+              "images": [
+                {
+                  "src": "/media/11f5f1778880f19af5fe734265ae277b.webp",
+                  "alt": "Takhti artwork"
+                },
+                {
+                  "src": "/media/7b07e59a176612898e15fd3324cfccc5.webp",
+                  "alt": "Untitle - Bronze - 40.30.50 cm - 3 editin"
+                },
+                {
+                  "src": "/media/19aa4b59ac9fea7e4f87dbd7009d7d41.webp",
+                  "alt": "Untitle - Bronze - 40.30.50 cm - 3 editin"
+                },
+                {
+                  "src": "/media/07b37add42e2c6a7d63b6029251d4383.webp",
+                  "alt": "Untitle - Bronze - 40.30.50 cm - 3 editin"
+                },
+                {
+                  "src": "/media/ca502691fc2fc11078207a7541b18a6a.webp",
+                  "alt": "Untitle - Bronze - 40.30.50 cm - 3 editin"
+                }
+              ]
+            }
+          ]
+        },
+        "86ffed2d-a4e9-57a0-ae0a-b2d3fec19698": "2014"
+      }
+    },
+    {
+      "id": "b59595e2-f9f6-5df0-a566-6ee012e53f5a",
+      "collectionId": "835296a1-b15c-52c4-ad72-214eb93e0ca1",
+      "slug": "blue-sky",
+      "published": true,
+      "title": "Blue Sky",
+      "coverImage": {
+        "src": "/media/50d0709353b1ee8f6683633269d28f10.webp",
+        "alt": "Blue Sky artwork"
+      },
+      "description": {
+        "source": "manual",
+        "value": "Blue Sky series - Bronze & Fiberglass 40 x 40 x 70 cm"
+      },
+      "values": {
+        "0130b09e-4443-5071-beff-c2eca68fa8f8": [
+          "291b6182-6d50-55a0-b3bd-62ed01fa2849"
+        ],
+        "da389a06-ddff-5dfb-8986-146208c8c0c4": [
+          {
+            "src": "/media/50d0709353b1ee8f6683633269d28f10.webp",
+            "alt": "Blue Sky artwork"
+          },
+          {
+            "src": "/media/8c818ba3359c40ff8d2cccf669060180.webp",
+            "alt": "Blue Sky series - Bronze & Fiberglass 40 x 40 x 70 cm"
+          },
+          {
+            "src": "/media/33e301b4a34962cb3cf03e677b4e2eb6.webp",
+            "alt": "Blue Sky series - Bronze & Fiberglass 40 x 40 x 70 cm"
+          },
+          {
+            "src": "/media/9df3818017c3360974ed63ae2e00180f.webp",
+            "alt": "silent poultry. 18.15.12 cm, bronze & fiberglass ,2021"
+          },
+          {
+            "src": "/media/d992e0cd7af17dd2d92743b622fb4ed9.webp",
+            "alt": "Blue Sky series - Bronze & Fiberglass 40 x 40 x 70 cm"
+          },
+          {
+            "src": "/media/b1ff99ca1cd1871a87da16771fd2a137.webp",
+            "alt": "Blue Sky series - Bronze & Fiberglass 40 x 40 x 70 cm"
+          },
+          {
+            "src": "/media/637d84f3474c145931e04a07af604d3c.webp",
+            "alt": "Blue Sky series - Bronze & Fiberglass 40 x 40 x 70 cm"
+          },
+          {
+            "src": "/media/ef06c8ada08632ac2ecd94a283f527bc.webp",
+            "alt": "Blue Sky series - Bronze & Fiberglass 40 x 40 x 70 cm"
+          },
+          {
+            "src": "/media/dd127010189adc1a3cc549aa0dda3b57.webp",
+            "alt": "Blue Sky series - Bronze & Fiberglass 40 x 40 x 70 cm"
+          },
+          {
+            "src": "/media/12f893c181fcddfb334485dea3d5aee6.webp",
+            "alt": "Blue Sky series - Bronze & Fiberglass 40 x 40 x 70 cm"
+          },
+          {
+            "src": "/media/e62d4ac32c74bd2e3e8e32547b091bd3.webp",
+            "alt": "Blue Sky series - Bronze & Fiberglass 40 x 40 x 70 cm"
+          },
+          {
+            "src": "/media/7002e2de706052b78d6f509e9ffc14ce.webp",
+            "alt": "Blue Sky series - Bronze & Fiberglass 40 x 40 x 70 cm"
+          },
+          {
+            "src": "/media/db1955648f4f0f1f803895048011e747.webp",
+            "alt": "Blue Sky series - Bronze & Fiberglass 40 x 40 x 70 cm"
+          }
+        ],
+        "d2f71950-62c2-52e0-9a76-5b4f8d06feaa": {
+          "type": "document",
+          "blocks": [
+            {
+              "type": "gallery",
+              "images": [
+                {
+                  "src": "/media/50d0709353b1ee8f6683633269d28f10.webp",
+                  "alt": "Blue Sky artwork"
+                },
+                {
+                  "src": "/media/8c818ba3359c40ff8d2cccf669060180.webp",
+                  "alt": "Blue Sky series - Bronze & Fiberglass 40 x 40 x 70 cm"
+                },
+                {
+                  "src": "/media/33e301b4a34962cb3cf03e677b4e2eb6.webp",
+                  "alt": "Blue Sky series - Bronze & Fiberglass 40 x 40 x 70 cm"
+                },
+                {
+                  "src": "/media/9df3818017c3360974ed63ae2e00180f.webp",
+                  "alt": "silent poultry. 18.15.12 cm, bronze & fiberglass ,2021"
+                },
+                {
+                  "src": "/media/d992e0cd7af17dd2d92743b622fb4ed9.webp",
+                  "alt": "Blue Sky series - Bronze & Fiberglass 40 x 40 x 70 cm"
+                },
+                {
+                  "src": "/media/b1ff99ca1cd1871a87da16771fd2a137.webp",
+                  "alt": "Blue Sky series - Bronze & Fiberglass 40 x 40 x 70 cm"
+                },
+                {
+                  "src": "/media/637d84f3474c145931e04a07af604d3c.webp",
+                  "alt": "Blue Sky series - Bronze & Fiberglass 40 x 40 x 70 cm"
+                },
+                {
+                  "src": "/media/ef06c8ada08632ac2ecd94a283f527bc.webp",
+                  "alt": "Blue Sky series - Bronze & Fiberglass 40 x 40 x 70 cm"
+                },
+                {
+                  "src": "/media/dd127010189adc1a3cc549aa0dda3b57.webp",
+                  "alt": "Blue Sky series - Bronze & Fiberglass 40 x 40 x 70 cm"
+                },
+                {
+                  "src": "/media/12f893c181fcddfb334485dea3d5aee6.webp",
+                  "alt": "Blue Sky series - Bronze & Fiberglass 40 x 40 x 70 cm"
+                },
+                {
+                  "src": "/media/e62d4ac32c74bd2e3e8e32547b091bd3.webp",
+                  "alt": "Blue Sky series - Bronze & Fiberglass 40 x 40 x 70 cm"
+                },
+                {
+                  "src": "/media/7002e2de706052b78d6f509e9ffc14ce.webp",
+                  "alt": "Blue Sky series - Bronze & Fiberglass 40 x 40 x 70 cm"
+                },
+                {
+                  "src": "/media/db1955648f4f0f1f803895048011e747.webp",
+                  "alt": "Blue Sky series - Bronze & Fiberglass 40 x 40 x 70 cm"
+                }
+              ]
+            }
+          ]
+        },
+        "86ffed2d-a4e9-57a0-ae0a-b2d3fec19698": "2013"
+      }
+    },
+    {
+      "id": "110a93cb-3c8a-5cb8-869a-662e036d1c52",
+      "collectionId": "835296a1-b15c-52c4-ad72-214eb93e0ca1",
+      "slug": "grenade",
+      "published": true,
+      "title": "Spring",
+      "coverImage": {
+        "src": "/media/45549edf91e00b5d2b6e3b35cc797e00.webp",
+        "alt": "Grenade"
+      },
+      "description": {
+        "source": "manual",
+        "value": "Spring - fiberglass - 40.40.70 cm -  - 3 editin"
+      },
+      "values": {
+        "0130b09e-4443-5071-beff-c2eca68fa8f8": [
+          "291b6182-6d50-55a0-b3bd-62ed01fa2849"
+        ],
+        "da389a06-ddff-5dfb-8986-146208c8c0c4": [
+          {
+            "src": "/media/45549edf91e00b5d2b6e3b35cc797e00.webp",
+            "alt": "Grenade"
+          },
+          {
+            "src": "/media/d85b19f3bb03eb35b85bd3c956c28b09.webp",
+            "alt": "Spring - fiberglass - 40.40.70 cm -  - 3 editin"
+          },
+          {
+            "src": "/media/3a814e4a5a56a51de7b0254ee53e99a3.webp",
+            "alt": "Spring - fiberglass - 40.40.70 cm - 3 editin"
+          },
+          {
+            "src": "/media/44b3de0070154157b63127691bca2d30.webp",
+            "alt": "Spring -  Bronze & fiberglass - 30.30.cm - 3 editin"
+          },
+          {
+            "src": "/media/943ef384502364872cdac6a72605682d.webp",
+            "alt": "Spring - fiberglass - 30.30.cm - 3 editin"
+          },
+          {
+            "src": "/media/29ff95cf4c372907499d68e2b6160a5e.webp",
+            "alt": "Spring - fiberglass - 30.30.cm - 3 editin"
+          },
+          {
+            "src": "/media/51094870114d91123a24356817403d2b.webp",
+            "alt": "Spring - fiberglass - 30.30.cm - 3 editin"
+          },
+          {
+            "src": "/media/b46f60592dd954fbeffa8b19c92aa771.webp",
+            "alt": "Spring - fiberglass - 30.30.cm - 3 editin"
+          }
+        ],
+        "d2f71950-62c2-52e0-9a76-5b4f8d06feaa": {
+          "type": "document",
+          "blocks": [
+            {
+              "type": "gallery",
+              "images": [
+                {
+                  "src": "/media/45549edf91e00b5d2b6e3b35cc797e00.webp",
+                  "alt": "Grenade"
+                },
+                {
+                  "src": "/media/d85b19f3bb03eb35b85bd3c956c28b09.webp",
+                  "alt": "Spring - fiberglass - 40.40.70 cm -  - 3 editin"
+                },
+                {
+                  "src": "/media/3a814e4a5a56a51de7b0254ee53e99a3.webp",
+                  "alt": "Spring - fiberglass - 40.40.70 cm - 3 editin"
+                },
+                {
+                  "src": "/media/44b3de0070154157b63127691bca2d30.webp",
+                  "alt": "Spring -  Bronze & fiberglass - 30.30.cm - 3 editin"
+                },
+                {
+                  "src": "/media/943ef384502364872cdac6a72605682d.webp",
+                  "alt": "Spring - fiberglass - 30.30.cm - 3 editin"
+                },
+                {
+                  "src": "/media/29ff95cf4c372907499d68e2b6160a5e.webp",
+                  "alt": "Spring - fiberglass - 30.30.cm - 3 editin"
+                },
+                {
+                  "src": "/media/51094870114d91123a24356817403d2b.webp",
+                  "alt": "Spring - fiberglass - 30.30.cm - 3 editin"
+                },
+                {
+                  "src": "/media/b46f60592dd954fbeffa8b19c92aa771.webp",
+                  "alt": "Spring - fiberglass - 30.30.cm - 3 editin"
+                }
+              ]
+            }
+          ]
+        },
+        "86ffed2d-a4e9-57a0-ae0a-b2d3fec19698": "2013-2014"
+      }
+    },
+    {
+      "id": "dca54d0b-167e-5835-92d6-be3832c43346",
+      "collectionId": "835296a1-b15c-52c4-ad72-214eb93e0ca1",
+      "slug": "urban-biennial",
+      "published": true,
+      "title": "Urban Biennial",
+      "coverImage": {
+        "src": "/media/01bf0481cacd249d0d684d045b17b037.webp",
+        "alt": "Urban Biennial artwork"
+      },
+      "description": {
+        "source": "manual",
+        "value": "Untitle - 300.300.300 cm -Iron -2015"
+      },
+      "values": {
+        "0130b09e-4443-5071-beff-c2eca68fa8f8": [
+          "291b6182-6d50-55a0-b3bd-62ed01fa2849"
+        ],
+        "da389a06-ddff-5dfb-8986-146208c8c0c4": [
+          {
+            "src": "/media/01bf0481cacd249d0d684d045b17b037.webp",
+            "alt": "Urban Biennial artwork"
+          },
+          {
+            "src": "/media/7397ce350e00c66de907ca0b96b6f1c6.webp",
+            "alt": "sarve noghreei -  bronze & wood 16*8*23 cm 2011"
+          },
+          {
+            "src": "/media/ee487016473bbf8c6bd26aa2f56d06c1.webp",
+            "alt": "sarve noghreei -  bronze & wood 16*8*23 cm 2011"
+          },
+          {
+            "src": "/media/7e70f356fcbdef07ae9d217ebad14c2d.webp",
+            "alt": "ranginkaman"
+          },
+          {
+            "src": "/media/f02b9f23771b8ed4fe9a422f09c1dbdc.webp",
+            "alt": "Ferris wheel - brass & chrome 35*35*30 cm 2011"
+          },
+          {
+            "src": "/media/47d5226c45315af4346f0dc0582df767.webp",
+            "alt": "Ferris wheel - brass & chrome 35*35*30 cm 2011"
+          },
+          {
+            "src": "/media/d018c314e7f11c7f502b901b24c331c0.webp",
+            "alt": "cube - stone & brass 16*16*30 cm 2011"
+          },
+          {
+            "src": "/media/820e2e825e0d3855dd8a20375d706c5d.webp",
+            "alt": "Untitle - Brass & plaxi 35.20.30 cm 2010"
+          },
+          {
+            "src": "/media/e18afcae5084d146ebaeb09cf14930f6.webp",
+            "alt": "black & white - Bronze & plexi 44*30*60 cm 2009"
+          },
+          {
+            "src": "/media/12d6c12766d012e6edc03c2794061c5d.webp",
+            "alt": "Peace - Brass 40*25*40 cm 2010"
+          },
+          {
+            "src": "/media/bd963cde9ad1fb317f3246b83ef08ba4.webp",
+            "alt": "Untitle - 300.300.300 cm -Iron -2015"
+          },
+          {
+            "src": "/media/e02704c1474bc42d27de9a55279edcf0.webp",
+            "alt": "Ferris wheel - 500,400,35 cm - fiberglass - 2015"
+          },
+          {
+            "src": "/media/be9cc82ecd88db109aeda8c3e7aff890.webp",
+            "alt": "Ferris wheel - 500,400,35 cm - fiberglass - 2015"
+          }
+        ],
+        "d2f71950-62c2-52e0-9a76-5b4f8d06feaa": {
+          "type": "document",
+          "blocks": [
+            {
+              "type": "gallery",
+              "images": [
+                {
+                  "src": "/media/01bf0481cacd249d0d684d045b17b037.webp",
+                  "alt": "Urban Biennial artwork"
+                },
+                {
+                  "src": "/media/7397ce350e00c66de907ca0b96b6f1c6.webp",
+                  "alt": "sarve noghreei -  bronze & wood 16*8*23 cm 2011"
+                },
+                {
+                  "src": "/media/ee487016473bbf8c6bd26aa2f56d06c1.webp",
+                  "alt": "sarve noghreei -  bronze & wood 16*8*23 cm 2011"
+                },
+                {
+                  "src": "/media/7e70f356fcbdef07ae9d217ebad14c2d.webp",
+                  "alt": "ranginkaman"
+                },
+                {
+                  "src": "/media/f02b9f23771b8ed4fe9a422f09c1dbdc.webp",
+                  "alt": "Ferris wheel - brass & chrome 35*35*30 cm 2011"
+                },
+                {
+                  "src": "/media/47d5226c45315af4346f0dc0582df767.webp",
+                  "alt": "Ferris wheel - brass & chrome 35*35*30 cm 2011"
+                },
+                {
+                  "src": "/media/d018c314e7f11c7f502b901b24c331c0.webp",
+                  "alt": "cube - stone & brass 16*16*30 cm 2011"
+                },
+                {
+                  "src": "/media/820e2e825e0d3855dd8a20375d706c5d.webp",
+                  "alt": "Untitle - Brass & plaxi 35.20.30 cm 2010"
+                },
+                {
+                  "src": "/media/e18afcae5084d146ebaeb09cf14930f6.webp",
+                  "alt": "black & white - Bronze & plexi 44*30*60 cm 2009"
+                },
+                {
+                  "src": "/media/12d6c12766d012e6edc03c2794061c5d.webp",
+                  "alt": "Peace - Brass 40*25*40 cm 2010"
+                },
+                {
+                  "src": "/media/bd963cde9ad1fb317f3246b83ef08ba4.webp",
+                  "alt": "Untitle - 300.300.300 cm -Iron -2015"
+                },
+                {
+                  "src": "/media/e02704c1474bc42d27de9a55279edcf0.webp",
+                  "alt": "Ferris wheel - 500,400,35 cm - fiberglass - 2015"
+                },
+                {
+                  "src": "/media/be9cc82ecd88db109aeda8c3e7aff890.webp",
+                  "alt": "Ferris wheel - 500,400,35 cm - fiberglass - 2015"
+                }
+              ]
+            }
+          ]
+        },
+        "86ffed2d-a4e9-57a0-ae0a-b2d3fec19698": "2011-2013"
+      }
+    },
+    {
+      "id": "eff5f811-198a-5b47-b273-e251c3381a9e",
+      "collectionId": "835296a1-b15c-52c4-ad72-214eb93e0ca1",
+      "slug": "symposium",
+      "published": true,
+      "title": "symposium",
+      "coverImage": {
+        "src": "/media/6bf6d40661c11af923bb667d7716b99c.webp",
+        "alt": "symposium artwork"
+      },
+      "description": {
+        "source": "manual",
+        "value": "windows - 2012 – 4nd Sand Sculpture Symposium, Tehran ,Iran"
+      },
+      "values": {
+        "0130b09e-4443-5071-beff-c2eca68fa8f8": [
+          "291b6182-6d50-55a0-b3bd-62ed01fa2849"
+        ],
+        "da389a06-ddff-5dfb-8986-146208c8c0c4": [
+          {
+            "src": "/media/6bf6d40661c11af923bb667d7716b99c.webp",
+            "alt": "symposium artwork"
+          },
+          {
+            "src": "/media/1a69ea62444a8f3e5f12654a72e8a170.webp",
+            "alt": "windows - 2012 – 4nd Sand Sculpture Symposium, Tehran ,Iran"
+          },
+          {
+            "src": "/media/614977f57e322bb413d497c4fe0ab569.webp",
+            "alt": "windows - 2012 – 4nd Sand Sculpture Symposium, Tehran ,Iran"
+          },
+          {
+            "src": "/media/9e06dea260c2ace0035873bfbafeead4.webp",
+            "alt": "untitle - 2006 – 2nd Sand Sculpture Symposium, Babolsar, Iran"
+          },
+          {
+            "src": "/media/c07021d3e5a55af9159d73a2b7d29018.webp",
+            "alt": "untitle - 2006 – 2nd Sand Sculpture Symposium, Babolsar, Iran"
+          }
+        ],
+        "d2f71950-62c2-52e0-9a76-5b4f8d06feaa": {
+          "type": "document",
+          "blocks": [
+            {
+              "type": "gallery",
+              "images": [
+                {
+                  "src": "/media/6bf6d40661c11af923bb667d7716b99c.webp",
+                  "alt": "symposium artwork"
+                },
+                {
+                  "src": "/media/1a69ea62444a8f3e5f12654a72e8a170.webp",
+                  "alt": "windows - 2012 – 4nd Sand Sculpture Symposium, Tehran ,Iran"
+                },
+                {
+                  "src": "/media/614977f57e322bb413d497c4fe0ab569.webp",
+                  "alt": "windows - 2012 – 4nd Sand Sculpture Symposium, Tehran ,Iran"
+                },
+                {
+                  "src": "/media/9e06dea260c2ace0035873bfbafeead4.webp",
+                  "alt": "untitle - 2006 – 2nd Sand Sculpture Symposium, Babolsar, Iran"
+                },
+                {
+                  "src": "/media/c07021d3e5a55af9159d73a2b7d29018.webp",
+                  "alt": "untitle - 2006 – 2nd Sand Sculpture Symposium, Babolsar, Iran"
+                }
+              ]
+            }
+          ]
+        },
+        "86ffed2d-a4e9-57a0-ae0a-b2d3fec19698": "2006-2013"
+      }
+    },
+    {
+      "id": "5f90efea-a9fe-54a7-a183-7405e345fb5d",
+      "collectionId": "835296a1-b15c-52c4-ad72-214eb93e0ca1",
+      "slug": "the-horses",
+      "published": true,
+      "title": "The Horses",
+      "coverImage": {
+        "src": "/media/4b494064f94ceca40711ef9bbb2028f2.webp",
+        "alt": "The Horses artwork"
+      },
+      "description": {
+        "source": "manual",
+        "value": "The Horses artwork"
+      },
+      "values": {
+        "0130b09e-4443-5071-beff-c2eca68fa8f8": [
+          "291b6182-6d50-55a0-b3bd-62ed01fa2849"
+        ],
+        "da389a06-ddff-5dfb-8986-146208c8c0c4": [
+          {
+            "src": "/media/4b494064f94ceca40711ef9bbb2028f2.webp",
+            "alt": "The Horses artwork"
+          }
+        ],
+        "d2f71950-62c2-52e0-9a76-5b4f8d06feaa": {
+          "type": "document",
+          "blocks": [
+            {
+              "type": "gallery",
+              "images": [
+                {
+                  "src": "/media/4b494064f94ceca40711ef9bbb2028f2.webp",
+                  "alt": "The Horses artwork"
+                }
+              ]
+            }
+          ]
+        },
+        "86ffed2d-a4e9-57a0-ae0a-b2d3fec19698": "2010"
+      }
+    },
+    {
+      "id": "aa819c68-b2fe-5728-ba1a-11f220360578",
+      "collectionId": "835296a1-b15c-52c4-ad72-214eb93e0ca1",
+      "slug": "are-there-any-seats-for-me",
+      "published": true,
+      "title": "Are there any seats for me?!",
+      "coverImage": {
+        "src": "/media/ee086935232f6c6975f493537055a925.webp",
+        "alt": "Are there any seats for me?! artwork"
+      },
+      "description": {
+        "source": "manual",
+        "value": "Fiberglass & cloth 12.12.27 cm 3 editions"
+      },
+      "values": {
+        "0130b09e-4443-5071-beff-c2eca68fa8f8": [
+          "291b6182-6d50-55a0-b3bd-62ed01fa2849"
+        ],
+        "da389a06-ddff-5dfb-8986-146208c8c0c4": [
+          {
+            "src": "/media/ee086935232f6c6975f493537055a925.webp",
+            "alt": "Are there any seats for me?! artwork"
+          },
+          {
+            "src": "/media/41e2e8b4994d7d288f862291b6cba588.webp",
+            "alt": "Fiberglass & cloth 12.12.27 cm 3 editions"
+          },
+          {
+            "src": "/media/c04ed8a03c81b50809c1f567e35f81aa.webp",
+            "alt": "Fiberglass & cloth 12.12.27 cm 3 editions"
+          },
+          {
+            "src": "/media/026ae3b916e885dffe1c53b50f5fef56.webp",
+            "alt": "Fiberglass & cloth 12.12.27 cm 3 editions"
+          },
+          {
+            "src": "/media/9bbbef422823650e9fe0701d1ab00a17.webp",
+            "alt": "Fiberglass & cloth 12.12.27 cm 3 editions"
+          },
+          {
+            "src": "/media/9dbfb65846c212d10b7d3dda5585386d.webp",
+            "alt": "Fiberglass & cloth 12.12.27 cm 3 editions"
+          },
+          {
+            "src": "/media/b395b0173cfd2e57ae30a296e311ebe7.webp",
+            "alt": "Fiberglass & cloth 12.12.27 cm 3 editions"
+          },
+          {
+            "src": "/media/038b4a5f52cb9a67b4407aca3f10059a.webp",
+            "alt": "Fiberglass & cloth 12.12.27 cm 3 editions"
+          },
+          {
+            "src": "/media/a6e22c1ba576be4e852f7d0248f700ea.webp",
+            "alt": "Fiberglass & cloth 12.12.27 cm 3 editions"
+          },
+          {
+            "src": "/media/5e7792186dca1f652b63036474bc329d.webp",
+            "alt": "Bronze .12.12.27 cm 3 editions"
+          },
+          {
+            "src": "/media/71d64514711210f363e28af24731ce19.webp",
+            "alt": "Bronze .12.12.27 cm 3 editions"
+          },
+          {
+            "src": "/media/1d76ff6548ffa4d721eba7be05dab357.webp",
+            "alt": "Fiberglass & cloth 12.12.27 cm 3 editions"
+          }
+        ],
+        "d2f71950-62c2-52e0-9a76-5b4f8d06feaa": {
+          "type": "document",
+          "blocks": [
+            {
+              "type": "gallery",
+              "images": [
+                {
+                  "src": "/media/ee086935232f6c6975f493537055a925.webp",
+                  "alt": "Are there any seats for me?! artwork"
+                },
+                {
+                  "src": "/media/41e2e8b4994d7d288f862291b6cba588.webp",
+                  "alt": "Fiberglass & cloth 12.12.27 cm 3 editions"
+                },
+                {
+                  "src": "/media/c04ed8a03c81b50809c1f567e35f81aa.webp",
+                  "alt": "Fiberglass & cloth 12.12.27 cm 3 editions"
+                },
+                {
+                  "src": "/media/026ae3b916e885dffe1c53b50f5fef56.webp",
+                  "alt": "Fiberglass & cloth 12.12.27 cm 3 editions"
+                },
+                {
+                  "src": "/media/9bbbef422823650e9fe0701d1ab00a17.webp",
+                  "alt": "Fiberglass & cloth 12.12.27 cm 3 editions"
+                },
+                {
+                  "src": "/media/9dbfb65846c212d10b7d3dda5585386d.webp",
+                  "alt": "Fiberglass & cloth 12.12.27 cm 3 editions"
+                },
+                {
+                  "src": "/media/b395b0173cfd2e57ae30a296e311ebe7.webp",
+                  "alt": "Fiberglass & cloth 12.12.27 cm 3 editions"
+                },
+                {
+                  "src": "/media/038b4a5f52cb9a67b4407aca3f10059a.webp",
+                  "alt": "Fiberglass & cloth 12.12.27 cm 3 editions"
+                },
+                {
+                  "src": "/media/a6e22c1ba576be4e852f7d0248f700ea.webp",
+                  "alt": "Fiberglass & cloth 12.12.27 cm 3 editions"
+                },
+                {
+                  "src": "/media/5e7792186dca1f652b63036474bc329d.webp",
+                  "alt": "Bronze .12.12.27 cm 3 editions"
+                },
+                {
+                  "src": "/media/71d64514711210f363e28af24731ce19.webp",
+                  "alt": "Bronze .12.12.27 cm 3 editions"
+                },
+                {
+                  "src": "/media/1d76ff6548ffa4d721eba7be05dab357.webp",
+                  "alt": "Fiberglass & cloth 12.12.27 cm 3 editions"
+                }
+              ]
+            }
+          ]
+        },
+        "86ffed2d-a4e9-57a0-ae0a-b2d3fec19698": "2012"
+      }
+    },
+    {
+      "id": "2cee85a1-da92-590c-9df6-aaf399b8ad94",
+      "collectionId": "835296a1-b15c-52c4-ad72-214eb93e0ca1",
+      "slug": "my-silence",
+      "published": true,
+      "title": "My silence",
+      "coverImage": {
+        "src": "/media/9d79b1fccb37af04e9955d0264f2e136.webp",
+        "alt": "My silence artwork"
+      },
+      "description": {
+        "source": "manual",
+        "value": "untitle - Brass& chrome 35*35*40 cm 2011"
+      },
+      "values": {
+        "0130b09e-4443-5071-beff-c2eca68fa8f8": [
+          "291b6182-6d50-55a0-b3bd-62ed01fa2849"
+        ],
+        "da389a06-ddff-5dfb-8986-146208c8c0c4": [
+          {
+            "src": "/media/9d79b1fccb37af04e9955d0264f2e136.webp",
+            "alt": "My silence artwork"
+          },
+          {
+            "src": "/media/9b56950707a2cf585384438f65c96c91.webp",
+            "alt": "untitle - Brass& chrome 35*35*40 cm 2011"
+          },
+          {
+            "src": "/media/eea7bf85dea7c85817fa322a762fac24.webp",
+            "alt": "untitle - Brass 40*2*27 cm 2009"
+          },
+          {
+            "src": "/media/3481d4fd62e8282829b47c5abcd91693.webp",
+            "alt": "untitle - Brass 40*2*27 cm 2009"
+          },
+          {
+            "src": "/media/41a6112bbe6d926efbde29ad6a59f4c9.webp",
+            "alt": "untitle - Brass & chrome 22*27*17 cm 2010"
+          },
+          {
+            "src": "/media/0f7390c11eec4b714cde252ea417f489.webp",
+            "alt": "untitle - Brass 16*8*6 cm 2010"
+          },
+          {
+            "src": "/media/df5dad11d9fedb4a708b55186998b915.webp",
+            "alt": "untitle - Bronze 35*30*17 cm 2010"
+          },
+          {
+            "src": "/media/c7a843a50df8ba299e909c97a930a360.webp",
+            "alt": "untitle - Brass & chrome 35*30*17 cm 2011"
+          },
+          {
+            "src": "/media/da160d44db4ced9fe38f02f6bfbdc077.webp",
+            "alt": "untitle - Brass & chrome 35*30*17 cm 2011"
+          },
+          {
+            "src": "/media/fde423acc1614517063773fcc604e744.webp",
+            "alt": "untitle - Bronze 35*30*17 cm 2010"
+          },
+          {
+            "src": "/media/ce9f7146310d86862ec522cd00be5f65.webp",
+            "alt": "untitle - Bronze 35*30*17 cm 2010"
+          },
+          {
+            "src": "/media/90bdbdd34c7a39866f58030556ceba89.webp",
+            "alt": "untitle - Brass 40*22*27 cm 2010"
+          },
+          {
+            "src": "/media/c9061182a24d2af71500c0ca56fcc907.webp",
+            "alt": "untitle - Brass 40*22*27 cm 2010"
+          },
+          {
+            "src": "/media/8008027e10a5789cae4ddd229ef64e9e.webp",
+            "alt": "This home is black. 18.15.12 cm, bronze & fiberglass ,2021"
+          },
+          {
+            "src": "/media/908673b3c7a771ad2c0cdc6ce3477218.webp",
+            "alt": "Boom, bronze & fiberglass, 1.15.15 cm, 3 edition, 2021"
+          },
+          {
+            "src": "/media/f9f62bf1ac9f7f6a5e8eacb63c76c993.webp",
+            "alt": "Boom, bronze & fiberglass, 1.15.15 cm, 3 edition, 2021"
+          }
+        ],
+        "d2f71950-62c2-52e0-9a76-5b4f8d06feaa": {
+          "type": "document",
+          "blocks": [
+            {
+              "type": "gallery",
+              "images": [
+                {
+                  "src": "/media/9d79b1fccb37af04e9955d0264f2e136.webp",
+                  "alt": "My silence artwork"
+                },
+                {
+                  "src": "/media/9b56950707a2cf585384438f65c96c91.webp",
+                  "alt": "untitle - Brass& chrome 35*35*40 cm 2011"
+                },
+                {
+                  "src": "/media/eea7bf85dea7c85817fa322a762fac24.webp",
+                  "alt": "untitle - Brass 40*2*27 cm 2009"
+                },
+                {
+                  "src": "/media/3481d4fd62e8282829b47c5abcd91693.webp",
+                  "alt": "untitle - Brass 40*2*27 cm 2009"
+                },
+                {
+                  "src": "/media/41a6112bbe6d926efbde29ad6a59f4c9.webp",
+                  "alt": "untitle - Brass & chrome 22*27*17 cm 2010"
+                },
+                {
+                  "src": "/media/0f7390c11eec4b714cde252ea417f489.webp",
+                  "alt": "untitle - Brass 16*8*6 cm 2010"
+                },
+                {
+                  "src": "/media/df5dad11d9fedb4a708b55186998b915.webp",
+                  "alt": "untitle - Bronze 35*30*17 cm 2010"
+                },
+                {
+                  "src": "/media/c7a843a50df8ba299e909c97a930a360.webp",
+                  "alt": "untitle - Brass & chrome 35*30*17 cm 2011"
+                },
+                {
+                  "src": "/media/da160d44db4ced9fe38f02f6bfbdc077.webp",
+                  "alt": "untitle - Brass & chrome 35*30*17 cm 2011"
+                },
+                {
+                  "src": "/media/fde423acc1614517063773fcc604e744.webp",
+                  "alt": "untitle - Bronze 35*30*17 cm 2010"
+                },
+                {
+                  "src": "/media/ce9f7146310d86862ec522cd00be5f65.webp",
+                  "alt": "untitle - Bronze 35*30*17 cm 2010"
+                },
+                {
+                  "src": "/media/90bdbdd34c7a39866f58030556ceba89.webp",
+                  "alt": "untitle - Brass 40*22*27 cm 2010"
+                },
+                {
+                  "src": "/media/c9061182a24d2af71500c0ca56fcc907.webp",
+                  "alt": "untitle - Brass 40*22*27 cm 2010"
+                },
+                {
+                  "src": "/media/8008027e10a5789cae4ddd229ef64e9e.webp",
+                  "alt": "This home is black. 18.15.12 cm, bronze & fiberglass ,2021"
+                },
+                {
+                  "src": "/media/908673b3c7a771ad2c0cdc6ce3477218.webp",
+                  "alt": "Boom, bronze & fiberglass, 1.15.15 cm, 3 edition, 2021"
+                },
+                {
+                  "src": "/media/f9f62bf1ac9f7f6a5e8eacb63c76c993.webp",
+                  "alt": "Boom, bronze & fiberglass, 1.15.15 cm, 3 edition, 2021"
+                }
+              ]
+            }
+          ]
+        },
+        "86ffed2d-a4e9-57a0-ae0a-b2d3fec19698": "2012"
+      }
+    },
+    {
+      "id": "1e8aad5d-e5d5-553c-ad52-0564a118b66d",
+      "collectionId": "835296a1-b15c-52c4-ad72-214eb93e0ca1",
+      "slug": "woman-i",
+      "published": true,
+      "title": "Woman + I",
+      "coverImage": {
+        "src": "/media/7c03abde783f42bc7f39243c21f2184d.webp",
+        "alt": "silent poultry. 18.15.12 cm, bronze & fiberglass ,2021"
+      },
+      "description": {
+        "source": "manual",
+        "value": "Of memorial series - Bronze & cloth & wood 20.25.5 cm"
+      },
+      "values": {
+        "0130b09e-4443-5071-beff-c2eca68fa8f8": [
+          "291b6182-6d50-55a0-b3bd-62ed01fa2849"
+        ],
+        "da389a06-ddff-5dfb-8986-146208c8c0c4": [
+          {
+            "src": "/media/7c03abde783f42bc7f39243c21f2184d.webp",
+            "alt": "silent poultry. 18.15.12 cm, bronze & fiberglass ,2021"
+          },
+          {
+            "src": "/media/c00d0568602ced8be079db4d819e5c3f.webp",
+            "alt": "Of memorial series - Bronze & cloth & wood 20.25.5 cm"
+          },
+          {
+            "src": "/media/44140d75d739ee3b10b4f3e369842726.webp",
+            "alt": "kiss, fiberglass & bronze , 20.18.12 cm ,5 edition .2022"
+          },
+          {
+            "src": "/media/18beac0e5829c890233e4eb71d01c782.webp",
+            "alt": "Boom, bronze & fiberglass, 1.15.15 cm, 3 edition, 2021"
+          },
+          {
+            "src": "/media/ef95266a31a91124bd7fa7f5635efa69.webp",
+            "alt": "Boom, bronze & fiberglass, 1.15.15 cm, 3 edition, 2021"
+          },
+          {
+            "src": "/media/4bb29c3c1deea73de590d0f709c3c74a.webp",
+            "alt": "Nine Months - Fiberglass & Bronze & cloth 21.21.14 cm 3 editions 2013"
+          },
+          {
+            "src": "/media/3ea3b3977e505f103b9e095936ba5af8.webp",
+            "alt": "Nine Months - Bronze & cloth 21.21.14 cm 3 editions"
+          },
+          {
+            "src": "/media/2624c1873f66d6b0e73343daf6ba9dee.webp",
+            "alt": "Bronze & cloth 21.21.14 cm 3 editions -"
+          },
+          {
+            "src": "/media/583473138409758fce2056160da43352.webp",
+            "alt": "This home is black. 18.15.12 cm, bonze & fiberglass ,2021"
+          },
+          {
+            "src": "/media/ff7b8060db1241106c3c21bb34c114a1.webp",
+            "alt": "Shout - Fiberglass & cloth 42.21.14 cm 3 editions"
+          },
+          {
+            "src": "/media/2736a502ff3eef1c3ff47314e930a1f1.webp",
+            "alt": "Shout - Fiberglass & cloth 42.21.14 cm 3 editions"
+          },
+          {
+            "src": "/media/5568f77aa43ed7c1f4995ad75ea70b0a.webp",
+            "alt": "Shout - Bronze & cloth 42.21.14 cm 3 editions"
+          },
+          {
+            "src": "/media/0cc8a5b19c1b88bc7801e1a275b99e9d.webp",
+            "alt": "Shout - Bronze & cloth 42.21.14 cm 3 editions"
+          },
+          {
+            "src": "/media/2235b4f1d3e68a61274de60199e88ce5.webp",
+            "alt": "Chaye ghand pahlo - Bronze & cloth 21.21.15 cm 3 editions"
+          },
+          {
+            "src": "/media/ea800193e1ec736b512e04f4dd31507a.webp",
+            "alt": "silent poultry. 18.15.12 cm, bronze & fiberglass ,2021"
+          }
+        ],
+        "d2f71950-62c2-52e0-9a76-5b4f8d06feaa": {
+          "type": "document",
+          "blocks": [
+            {
+              "type": "gallery",
+              "images": [
+                {
+                  "src": "/media/7c03abde783f42bc7f39243c21f2184d.webp",
+                  "alt": "silent poultry. 18.15.12 cm, bronze & fiberglass ,2021"
+                },
+                {
+                  "src": "/media/c00d0568602ced8be079db4d819e5c3f.webp",
+                  "alt": "Of memorial series - Bronze & cloth & wood 20.25.5 cm"
+                },
+                {
+                  "src": "/media/44140d75d739ee3b10b4f3e369842726.webp",
+                  "alt": "kiss, fiberglass & bronze , 20.18.12 cm ,5 edition .2022"
+                },
+                {
+                  "src": "/media/18beac0e5829c890233e4eb71d01c782.webp",
+                  "alt": "Boom, bronze & fiberglass, 1.15.15 cm, 3 edition, 2021"
+                },
+                {
+                  "src": "/media/ef95266a31a91124bd7fa7f5635efa69.webp",
+                  "alt": "Boom, bronze & fiberglass, 1.15.15 cm, 3 edition, 2021"
+                },
+                {
+                  "src": "/media/4bb29c3c1deea73de590d0f709c3c74a.webp",
+                  "alt": "Nine Months - Fiberglass & Bronze & cloth 21.21.14 cm 3 editions 2013"
+                },
+                {
+                  "src": "/media/3ea3b3977e505f103b9e095936ba5af8.webp",
+                  "alt": "Nine Months - Bronze & cloth 21.21.14 cm 3 editions"
+                },
+                {
+                  "src": "/media/2624c1873f66d6b0e73343daf6ba9dee.webp",
+                  "alt": "Bronze & cloth 21.21.14 cm 3 editions -"
+                },
+                {
+                  "src": "/media/583473138409758fce2056160da43352.webp",
+                  "alt": "This home is black. 18.15.12 cm, bonze & fiberglass ,2021"
+                },
+                {
+                  "src": "/media/ff7b8060db1241106c3c21bb34c114a1.webp",
+                  "alt": "Shout - Fiberglass & cloth 42.21.14 cm 3 editions"
+                },
+                {
+                  "src": "/media/2736a502ff3eef1c3ff47314e930a1f1.webp",
+                  "alt": "Shout - Fiberglass & cloth 42.21.14 cm 3 editions"
+                },
+                {
+                  "src": "/media/5568f77aa43ed7c1f4995ad75ea70b0a.webp",
+                  "alt": "Shout - Bronze & cloth 42.21.14 cm 3 editions"
+                },
+                {
+                  "src": "/media/0cc8a5b19c1b88bc7801e1a275b99e9d.webp",
+                  "alt": "Shout - Bronze & cloth 42.21.14 cm 3 editions"
+                },
+                {
+                  "src": "/media/2235b4f1d3e68a61274de60199e88ce5.webp",
+                  "alt": "Chaye ghand pahlo - Bronze & cloth 21.21.15 cm 3 editions"
+                },
+                {
+                  "src": "/media/ea800193e1ec736b512e04f4dd31507a.webp",
+                  "alt": "silent poultry. 18.15.12 cm, bronze & fiberglass ,2021"
+                }
+              ]
+            }
+          ]
+        },
+        "86ffed2d-a4e9-57a0-ae0a-b2d3fec19698": "2012"
+      }
+    }
+  ]
+}

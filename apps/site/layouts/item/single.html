@@ -1,0 +1,52 @@
+{{- define "main" -}}
+{{- $studio := partialCached "studio-data.html" . -}}
+{{- $isFa := eq $studio.site.language "fa" -}}
+{{- $route := index $studio.routes .Params.routeKey -}}
+<span class="eyebrow">{{ $route.eyebrow }}</span>
+{{- if $route.showH1 -}}
+  <h1>{{ $route.heading }}</h1>
+{{- end -}}
+{{- if $route.isGallery -}}
+  <nav class="gallery-item-navigation" aria-label="{{ if $isFa }}پیمایش تصاویر{{ else }}Image navigation{{ end }}">
+    {{- if $route.prevItemHref -}}
+      <a href="{{ $route.prevItemHref }}"><span aria-hidden="true">{{ $route.prevArrow }}</span> {{ if $isFa }}تصویر قبلی{{ else }}Previous{{ end }}</a>
+    {{- else -}}
+      <span></span>
+    {{- end -}}
+    <a href="{{ $route.backHref }}">{{ if $isFa }}بازگشت به گالری{{ else }}Back to gallery{{ end }}</a>
+    {{- if $route.nextItemHref -}}
+      <a href="{{ $route.nextItemHref }}">{{ if $isFa }}تصویر بعدی{{ else }}Next{{ end }} <span aria-hidden="true">{{ $route.nextArrow }}</span></a>
+    {{- else -}}
+      <span></span>
+    {{- end -}}
+  </nav>
+{{- end -}}
+{{- if $route.coverImage -}}
+  <img class="item-cover" src="{{ $route.coverImage.src }}" alt="{{ $route.coverImage.alt }}"/>
+{{- end -}}
+{{- if $route.manualDescription -}}
+  <p class="muted">{{ $route.manualDescription }}</p>
+{{- end -}}
+{{- range $route.fields -}}
+  {{- if eq .kind "richText" -}}
+    {{- partial "v2-rich-text.html" .document -}}
+  {{- else if eq .kind "gallery" -}}
+    <section class="{{ .sectionClass }}">
+      {{- range .images -}}
+        <figure>
+          <img src="{{ .src }}" alt="{{ .alt }}"/>
+          {{- with .title -}}<figcaption>{{ . }}</figcaption>{{- end -}}
+        </figure>
+      {{- end -}}
+    </section>
+  {{- else if eq .kind "category" -}}
+    <p class="category-list">{{ .joinedNames }}</p>
+  {{- else if eq .kind "link" -}}
+    <p><a href="{{ .href }}">{{ .label }}</a></p>
+  {{- else if eq .kind "date" -}}
+    <time class="item-date">{{ .value }}</time>
+  {{- else if eq .kind "plain" -}}
+    <p class="prose">{{ .value }}</p>
+  {{- end -}}
+{{- end -}}
+{{- end -}}

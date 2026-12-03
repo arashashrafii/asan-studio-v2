@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
+  <title>Return to Asan Studio</title>
+  <style>
+    body {
+      font: 15px/1.6 system-ui, -apple-system, sans-serif;
+      margin: 3rem auto;
+      max-width: 36rem;
+      padding: 0 1.25rem;
+      color: #1f2421;
+      background: #f7f5f1;
+    }
+    .card {
+      background: #ffffff;
+      border: 1px solid #d9d4cb;
+      border-radius: 14px;
+      padding: 1.5rem;
+    }
+    h1 { font-size: 1.25rem; margin: 0 0 0.5rem; }
+    p { margin: 0.5rem 0; color: #4a524d; }
+    .fallback {
+      display: none;
+      margin-top: 1rem;
+      padding-top: 1rem;
+      border-top: 1px solid #e7e2d9;
+    }
+    .fallback.visible { display: block; }
+    .actions {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      margin-top: 0.75rem;
+    }
+    button,
+    a.button-link {
+      appearance: none;
+      border: 0;
+      border-radius: 10px;
+      padding: 0.65rem 1rem;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      background: #254b3a;
+      color: #ffffff;
+      text-decoration: none;
+      display: inline-block;
+    }
+    button.secondary {
+      background: #ebe6dd;
+      color: #1f2421;
+    }
+    #copy-status {
+      font-size: 0.9rem;
+      color: #254b3a;
+      min-height: 1.25rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Return to Asan Studio</h1>
+    <p id="status">Returning to Asan Studio…</p>
+    <div id="fallback" class="fallback">
+      <p id="fallback-text">
+        If Asan Studio did not connect automatically (for example on a local or mobile build),
+        copy this callback link and paste it into the Cloudflare connection box in Asan Studio.
+      </p>
+      <div class="actions">
+        <a id="android-open-btn" class="button-link" style="display:none" href="#">Open in Asan Studio</a>
+        <button id="copy-btn" type="button">Copy Callback URL</button>
+        <button id="close-btn" type="button" class="secondary">Close Window</button>
+      </div>
+      <p id="copy-status" role="status" aria-live="polite"></p>
+    </div>
+  </div>
+  <script>
+    (() => {
+      const callbackUrl = window.location.href;
+      window.history.replaceState(null, '', window.location.pathname);
+
+      const message = JSON.stringify({
+        type: 'asan-cloudflare-oauth-callback',
+        callbackUrl,
+      });
+
+      const showFallback = (statusText) => {
+        if (statusText) {
+          document.getElementById('status').textContent = statusText;
+        }
+        document.getElementById('fallback').classList.add('visible');
+      };
+
+      const isAndroid = /Android/i.test(navigator.userAgent || '');
+      if (isAndroid) {
+        try {
+          const parsed = new URL(callbackUrl);
+          if (parsed.protocol === 'https:') {
+            const intentUrl =
+              'intent://' +
+              parsed.host +
+              parsed.pathname +
+              parsed.search +
+              '#Intent;scheme=https;package=com.asanstudio.asan_studio;end';
+            const openBtn = document.getElementById('android-open-btn');
+            openBtn.href = intentUrl;
+            openBtn.style.display = 'inline-block';
+          }
+        } catch (_) {
+          // Ignore malformed URLs.
+        }
+      }
+
+      try {
+        if (typeof BroadcastChannel !== 'undefined') {
+          const channel = new BroadcastChannel('asan-cloudflare-oauth');
+          channel.postMessage(message);
+          channel.close();
+        }
+      } catch (_) {
+        // Ignore BroadcastChannel errors in restricted contexts.
+      }
+
+      if (window.opener && !window.opener.closed) {
+        // Only matching origins can receive the callback.
+        const origins = new Set([
+          'http://localhost:3000',
+          'http://localhost:46219',
+          'https://asan-studio.raynab.ir',
+          'https://ais-dev-an3aijblyoex5byp3wntqg-609194319220.us-west2.run.app',
+          'https://ais-pre-an3aijblyoex5byp3wntqg-609194319220.us-west2.run.app',
+          'https://ais-dev-upvxsiflrdbpjtwj4jwndp-609194319220.us-west2.run.app',
+          'https://ais-pre-upvxsiflrdbpjtwj4jwndp-609194319220.us-west2.run.app',
+        ]);
+        if (window.location.origin && window.location.origin !== 'null') {
+          origins.add(window.location.origin);
+        }
+        for (const origin of origins) {
+          try {
+            window.opener.postMessage(message, origin);
+          } catch (_) {
+            // Ignore origins that reject postMessage.
+          }
+        }
+        document.getElementById('status').textContent =
+          'Authorization complete. Waiting for Asan Studio to close this window…';
+        window.setTimeout(() => {
+          showFallback(
+            'Asan Studio has not closed this window automatically. You can copy the callback URL or close this window.'
+          );
+        }, 1200);
+      } else {
+        showFallback(
+          'Return to the Asan Studio tab or app to finish connecting Cloudflare.'
+        );
+      }
+
+      document.getElementById('copy-btn').addEventListener('click', async () => {
+        const copyStatus = document.getElementById('copy-status');
+        try {
+          await navigator.clipboard.writeText(callbackUrl);
+          copyStatus.textContent = 'Callback URL copied. Paste it in Asan Studio.';
+        } catch (_) {
+          window.prompt('Copy the callback URL below:', callbackUrl);
+          copyStatus.textContent = 'Copy the URL from the prompt and paste it in Asan Studio.';
+        }
+      });
+
+      document.getElementById('close-btn').addEventListener('click', () => {
+        window.close();
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+{{- range . -}}
+  {{- if eq .type "richText" -}}
+    {{- partial "v2-rich-text.html" .document -}}
+  {{- else if eq .type "gallery" -}}
+    <section class="gallery v2-page-gallery v2-gallery-{{ .layout }}">
+      {{- range .images -}}
+        <figure>
+          <img src="{{ .src }}" alt="{{ .alt }}"/>
+          {{- with .title -}}<figcaption>{{ . }}</figcaption>{{- end -}}
+        </figure>
+      {{- end -}}
+    </section>
+  {{- else if eq .type "image" -}}
+    {{- partial "v2-image-block.html" . -}}
+  {{- else if eq .type "collectionView" -}}
+    {{- partial "v2-collection-view.html" . -}}
+  {{- end -}}
+{{- end -}}

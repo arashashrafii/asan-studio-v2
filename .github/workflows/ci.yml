@@ -1,0 +1,48 @@
+name: Asan Studio CI (Flutter, Go, Hugo)
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  verify-go:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.5'
+
+      - name: Test Go Web relay & embedded Hugo engine
+        run: |
+          (cd apps/server_go && go vet ./... && go test ./... && go build ./cmd/studio)
+          (cd apps/server_go/engine && go vet ./... && go test ./...)
+
+  verify-flutter:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: 'stable'
+
+      - name: Configure Flutter Web runner
+        working-directory: apps/admin_flutter
+        run: dart run tool/configure_runners.dart web
+
+      - name: Analyze, test, and build Flutter Web
+        working-directory: apps/admin_flutter
+        run: |
+          flutter pub get
+          flutter analyze --no-fatal-infos
+          flutter test
+          flutter build web --release

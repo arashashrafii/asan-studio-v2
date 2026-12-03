@@ -1,0 +1,60 @@
+{{- $isFa := eq (partialCached "studio-data.html" .).site.language "fa" -}}
+{{- if .selectedItem -}}
+  {{- $item := .selectedItem -}}
+  <article class="v2-collection-view v2-embedded-item">
+    <div class="v2-collection-heading">
+      <h2>{{ $item.title }}</h2>
+      <a href="{{ $item.href }}">{{ if $isFa }}مشاهدهٔ جزئیات{{ else }}View details{{ end }}</a>
+    </div>
+    {{- if $item.coverImage -}}
+      <img class="item-cover" src="{{ $item.coverImage.src }}" alt="{{ $item.coverImage.alt }}"/>
+    {{- end -}}
+    {{- if $item.manualDescription -}}
+      <p class="muted">{{ $item.manualDescription }}</p>
+    {{- end -}}
+    {{- range $item.fields -}}
+      {{- if eq .kind "richText" -}}
+        {{- partial "v2-rich-text.html" .document -}}
+      {{- else if eq .kind "gallery" -}}
+        <section class="{{ .sectionClass }}">
+          {{- range .images -}}
+            <figure>
+              <img src="{{ .src }}" alt="{{ .alt }}"/>
+              {{- with .title -}}<figcaption>{{ . }}</figcaption>{{- end -}}
+            </figure>
+          {{- end -}}
+        </section>
+      {{- else if eq .kind "category" -}}
+        <p class="category-list">{{ .joinedNames }}</p>
+      {{- else if eq .kind "link" -}}
+        <p><a href="{{ .href }}">{{ .label }}</a></p>
+      {{- else if eq .kind "date" -}}
+        <time class="item-date">{{ .value }}</time>
+      {{- else if eq .kind "plain" -}}
+        <p class="prose">{{ .value }}</p>
+      {{- end -}}
+    {{- end -}}
+  </article>
+{{- else if .hasCollection -}}
+  <section class="v2-collection-view v2-view-{{ .listLayout }}">
+    <div class="v2-collection-heading">
+      <h2>{{ .collectionName }}</h2>
+      <a href="/{{ .collectionSlug }}/">{{ if $isFa }}مشاهدهٔ همه{{ else }}View all{{ end }}</a>
+    </div>
+    {{- if .cards -}}
+      <div class="v2-collection-items v2-view-{{ .listLayout }} v2-kind-{{ .kind }}">
+        {{- range .cards -}}
+          <a class="v2-item-card" href="{{ .href }}">
+            {{- if .image -}}
+              <img src="{{ .image.src }}" alt="{{ .image.alt }}"/>
+            {{- end -}}
+            {{- with .title -}}<h3>{{ . }}</h3>{{- end -}}
+            {{- if .showExcerpt -}}<p>{{ .excerpt }}</p>{{- end -}}
+          </a>
+        {{- end -}}
+      </div>
+    {{- else -}}
+      <p class="muted">{{ if $isFa }}هنوز موردی برای نمایش وجود ندارد.{{ else }}No items available yet.{{ end }}</p>
+    {{- end -}}
+  </section>
+{{- end -}}

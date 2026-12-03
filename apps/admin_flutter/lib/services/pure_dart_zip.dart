@@ -1,0 +1,155 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+/// Zero-dependency pure-Dart standard PKZIP (STORE method 0) archive encoder.
+///
+/// Works identically across Android, iOS, macOS, Windows, Linux, and Web
+/// without `dart:io` or external plugins.
+class PureDartZip {
+  PureDartZip._();
+
+  static final List<int> _crc32Table = _buildCrc32Table();
+
+  static List<int> _buildCrc32Table() {
+    final table = List<int>.filled(256, 0);
+    for (var i = 0; i < 256; i++) {
+      var c = i;
+      for (var bit = 0; bit < 8; bit++) {
+        c = (c & 1) != 0 ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      }
+      table[i] = c;
+    }
+    return table;
+  }
+
+  /// Computes standard IEEE 802.3 CRC-32 checksum for [bytes].
+  static int crc32(Uint8List bytes) {
+    var crc = 0xFFFFFFFF;
+    for (var i = 0; i < bytes.length; i++) {
+      crc = _crc32Table[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+    }
+    return (crc ^ 0xFFFFFFFF) & 0xFFFFFFFF;
+  }
+
+  /// Normalizes and validates an archive entry path to prevent Zip Slip traversal.
+  static String validateEntryPath(String rawPath) {
+    if (rawPath.isEmpty ||
+        rawPath.startsWith('/') ||
+        rawPath.contains(r'\') ||
+        rawPath.contains('\x00')) {
+      throw ArgumentError.value(rawPath, 'rawPath', 'Invalid ZIP entry path.');
+    }
+    final segments = rawPath.split('/');
+    for (final segment in segments) {
+      if (segment.isEmpty || segment == '.' || segment == '..') {
+        throw ArgumentError.value(
+          rawPath,
+          'rawPath',
+          'ZIP entry path contains invalid segment.',
+        );
+      }
+    }
+    return rawPath;
+  }
+
+  static (int dosTime, int dosDate) _dosTimestamp(DateTime dt) {
+    final year = dt.year < 1980 ? 1980 : (dt.year > 2107 ? 2107 : dt.year);
+    final dosTime = ((dt.hour & 0x1F) << 11) |
+        ((dt.minute & 0x3F) << 5) |
+        ((dt.second ~/ 2) & 0x1F);
+    final dosDate =
+        (((year - 1980) & 0x7F) << 9) | ((dt.month & 0x0F) << 5) | (dt.day & 0x1F);
+    return (dosTime, dosDate);
+  }
+
+  /// Encodes [files] (`relativePath -> bytes`) into a valid `.zip` archive.
+  static Uint8List encode(
+    Map<String, Uint8List> files, {
+    DateTime? modifiedAt,
+  }) {
+    final timestamp = (modifiedAt ?? DateTime.now()).toUtc();
+    final (dosTime, dosDate) = _dosTimestamp(timestamp);
+
+    final sortedPaths = files.keys.map(validateEntryPath).toList()..sort();
+    final seen = <String>{};
+    for (final path in sortedPaths) {
+      if (!seen.add(path)) {
+        throw ArgumentError('Duplicate ZIP entry path: $path');
+      }
+    }
+
+    final localBuffer = BytesBuilder(copy: false);
+    final centralBuffer = BytesBuilder(copy: false);
+
+    const utf8Flag = 0x0800;
+    const versionNeeded = 20; // PKZIP 2.0
+    const versionMadeBy = (3 << 8) | 20; // UNIX + PKZIP 2.0
+    const externalAttrs = 0x81A4 << 16; // -rw-r--r--
+
+    for (final path in sortedPaths) {
+      final data = files[path]!;
+      final nameBytes = Uint8List.fromList(utf8.encode(path));
+      final checksum = crc32(data);
+      final localHeaderOffset = localBuffer.length;
+
+      // Local File Header (30 bytes + filename)
+      final localHeader = ByteData(30);
+      localHeader.setUint32(0, 0x04034B50, Endian.little);
+      localHeader.setUint16(4, versionNeeded, Endian.little);
+      localHeader.setUint16(6, utf8Flag, Endian.little);
+      localHeader.setUint16(8, 0, Endian.little); // STORE
+      localHeader.setUint16(10, dosTime, Endian.little);
+      localHeader.setUint16(12, dosDate, Endian.little);
+      localHeader.setUint32(14, checksum, Endian.little);
+      localHeader.setUint32(18, data.length, Endian.little);
+      localHeader.setUint32(22, data.length, Endian.little);
+      localHeader.setUint16(26, nameBytes.length, Endian.little);
+      localHeader.setUint16(28, 0, Endian.little); // extra length
+
+      localBuffer.add(localHeader.buffer.asUint8List());
+      localBuffer.add(nameBytes);
+      localBuffer.add(data);
+
+      // Central Directory Header (46 bytes + filename)
+      final centralHeader = ByteData(46);
+      centralHeader.setUint32(0, 0x02014B50, Endian.little);
+      centralHeader.setUint16(4, versionMadeBy, Endian.little);
+      centralHeader.setUint16(6, versionNeeded, Endian.little);
+      centralHeader.setUint16(8, utf8Flag, Endian.little);
+      centralHeader.setUint16(10, 0, Endian.little); // STORE
+      centralHeader.setUint16(12, dosTime, Endian.little);
+      centralHeader.setUint16(14, dosDate, Endian.little);
+      centralHeader.setUint32(16, checksum, Endian.little);
+      centralHeader.setUint32(20, data.length, Endian.little);
+      centralHeader.setUint32(24, data.length, Endian.little);
+      centralHeader.setUint16(28, nameBytes.length, Endian.little);
+      centralHeader.setUint16(30, 0, Endian.little); // extra length
+      centralHeader.setUint16(32, 0, Endian.little); // comment length
+      centralHeader.setUint16(34, 0, Endian.little); // disk start
+      centralHeader.setUint16(36, 0, Endian.little); // internal attrs
+      centralHeader.setUint32(38, externalAttrs, Endian.little);
+      centralHeader.setUint32(42, localHeaderOffset, Endian.little);
+
+      centralBuffer.add(centralHeader.buffer.asUint8List());
+      centralBuffer.add(nameBytes);
+    }
+
+    final centralOffset = localBuffer.length;
+    final centralBytes = centralBuffer.takeBytes();
+    final eocd = ByteData(22);
+    eocd.setUint32(0, 0x06054B50, Endian.little);
+    eocd.setUint16(4, 0, Endian.little); // disk number
+    eocd.setUint16(6, 0, Endian.little); // central dir start disk
+    eocd.setUint16(8, sortedPaths.length, Endian.little);
+    eocd.setUint16(10, sortedPaths.length, Endian.little);
+    eocd.setUint32(12, centralBytes.length, Endian.little);
+    eocd.setUint32(16, centralOffset, Endian.little);
+    eocd.setUint16(20, 0, Endian.little); // comment length
+
+    final archive = BytesBuilder(copy: false);
+    archive.add(localBuffer.takeBytes());
+    archive.add(centralBytes);
+    archive.add(eocd.buffer.asUint8List());
+    return archive.takeBytes();
+  }
+}

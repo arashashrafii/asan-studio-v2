@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="title desc">
+  <title id="title">Asan Studio icon</title>
+  <desc id="desc">Rounded light app icon with a blue, violet, cyan ribbon A without a central sparkle.</desc>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#FFFFFF"/><stop offset="1" stop-color="#EEF1FF"/></linearGradient>
+    <linearGradient id="blue" x1="0" y1="1" x2="0.7" y2="0"><stop stop-color="#0754D9"/><stop offset=".55" stop-color="#225FF3"/><stop offset="1" stop-color="#6333EC"/></linearGradient>
+    <linearGradient id="violet" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#D747FB"/><stop offset=".55" stop-color="#A63DF8"/><stop offset="1" stop-color="#6332EA"/></linearGradient>
+    <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#058DE9"/><stop offset=".55" stop-color="#07BAED"/><stop offset="1" stop-color="#09DFDB"/></linearGradient>
+  </defs>
+  <rect x="18" y="18" width="476" height="476" rx="104" fill="url(#tile)"/>
+  <g transform="translate(30 40) scale(1.36)">
+    <path d="M35 252L151 47C169 16 192 18 215 36L242 66L196 154L176 121C170 112 162 111 156 122L89 276C80 297 58 304 41 295C24 286 24 270 35 252Z" fill="url(#blue)"/>
+    <path d="M140 71L153 47C171 15 207 13 231 38C237 45 244 56 250 67L295 157C306 178 303 194 286 202C268 211 251 202 242 185L193 101C184 86 172 80 155 98Z" fill="url(#violet)"/>
+    <path d="M94 269C146 223 214 200 285 197C289 189 292 177 292 167C320 211 321 250 294 273C280 286 260 288 239 282C182 265 134 261 94 269Z" fill="url(#cyan)"/>
+  </g>
+</svg>

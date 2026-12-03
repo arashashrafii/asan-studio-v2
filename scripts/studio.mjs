@@ -1,0 +1,432 @@
+import { spawn, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT_DIR = path.resolve(__dirname, '..');
+
+function loadDotEnv() {
+  const envPath = path.join(ROOT_DIR, '.env');
+  if (!fs.existsSync(envPath)) return;
+  const raw = fs.readFileSync(envPath, 'utf8');
+  for (const line of raw.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const eqIdx = trimmed.indexOf('=');
+    if (eqIdx <= 0) continue;
+    const key = trimmed.slice(0, eqIdx).trim();
+    let val = trimmed.slice(eqIdx + 1).trim();
+    if (
+      (val.startsWith('"') && val.endsWith('"')) ||
+      (val.startsWith("'") && val.endsWith("'"))
+    ) {
+      val = val.slice(1, -1);
+    }
+    if (key && !(key in process.env)) {
+      process.env[key] = val;
+    }
+  }
+}
+
+loadDotEnv();
+
+const TOOLCHAIN_DIR = process.env.ASAN_TOOLCHAIN_DIR || path.join(ROOT_DIR, '.aistudio', 'toolchain');
+const GO_VERSION = '1.25.5';
+const FLUTTER_VERSION = '3.50.1';
+
+const GO_DIR = path.join(TOOLCHAIN_DIR, 'go');
+const FLUTTER_DIR = path.join(TOOLCHAIN_DIR, 'flutter');
+
+const SERVER_DIR = path.join(ROOT_DIR, 'apps', 'server_go');
+const SERVER_BIN = path.join(SERVER_DIR, 'build', 'studio');
+const FLUTTER_DIR_APP = path.join(ROOT_DIR, 'apps', 'admin_flutter');
+const FLUTTER_WEB_INDEX = path.join(FLUTTER_DIR_APP, 'build', 'web', 'index.html');
+const FLUTTER_WEB_HUGO = path.join(FLUTTER_DIR_APP, 'build', 'web', 'hugo', 'engine.wasm');
+
+function webBundleExists() {
+  return fs.existsSync(FLUTTER_WEB_INDEX) && fs.existsSync(FLUTTER_WEB_HUGO);
+}
+
+function log(msg) {
+  console.log(`[asan-studio] ${msg}`);
+}
+
+function findInPath(cmd) {
+  const res = spawnSync('which', [cmd], { encoding: 'utf8' });
+  if (res.status === 0) {
+    const found = (res.stdout || '').trim();
+    if (found && fs.existsSync(found)) return found;
+  }
+  return null;
+}
+
+function run(cmd, args, opts = {}) {
+  const res = spawnSync(cmd, args, {
+    stdio: 'inherit',
+    ...opts,
+  });
+  if (res.error) throw res.error;
+  if (res.status !== 0) {
+    throw new Error(`Command failed (${res.status}): ${cmd} ${args.join(' ')}`);
+  }
+}
+
+function ensureDir(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+}
+
+function sleepSync(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+function isPidAlive(pid) {
+  if (!pid || Number.isNaN(pid)) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function cleanupStaleToolchainArtifacts() {
+  if (!fs.existsSync(TOOLCHAIN_DIR)) return;
+  for (const entry of fs.readdirSync(TOOLCHAIN_DIR)) {
+    const fullPath = path.join(TOOLCHAIN_DIR, entry);
+    const stageMatch = entry.match(/^\.(?:flutter|go)-stage-(\d+)$/);
+    if (stageMatch) {
+      const pid = Number(stageMatch[1]);
+      if (!isPidAlive(pid)) {
+        fs.rmSync(fullPath, { recursive: true, force: true });
+      }
+      continue;
+    }
+    if (entry.endsWith('.part')) {
+      try {
+        const stat = fs.statSync(fullPath);
+        if (Date.now() - stat.mtimeMs > 10 * 60 * 1000) {
+          fs.rmSync(fullPath, { force: true });
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }
+}
+
+function withToolchainLock(name, fn) {
+  ensureDir(TOOLCHAIN_DIR);
+  cleanupStaleToolchainArtifacts();
+  const lockDir = path.join(TOOLCHAIN_DIR, `.${name}.lock`);
+  const deadline = Date.now() + 10 * 60 * 1000;
+  let acquired = false;
+  while (!acquired) {
+    try {
+      fs.mkdirSync(lockDir);
+      fs.writeFileSync(path.join(lockDir, 'pid'), `${process.pid}\n`);
+      acquired = true;
+    } catch (err) {
+      if (err && err.code === 'EEXIST') {
+        try {
+          const pidRaw = fs.readFileSync(path.join(lockDir, 'pid'), 'utf8').trim();
+          const pid = Number(pidRaw);
+          if (pid && pid !== process.pid && !isPidAlive(pid)) {
+            fs.rmSync(lockDir, { recursive: true, force: true });
+            continue;
+          }
+        } catch {
+          // ignore
+        }
+        if (Date.now() > deadline) {
+          throw new Error(`Timed out waiting for toolchain lock: ${lockDir}`);
+        }
+        sleepSync(500);
+      } else {
+        throw err;
+      }
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    fs.rmSync(lockDir, { recursive: true, force: true });
+  }
+}
+
+function ensureGo() {
+  const existing = findInPath('go');
+  if (existing) return existing;
+  const targetBin = path.join(GO_DIR, 'bin', 'go');
+  if (fs.existsSync(targetBin)) return targetBin;
+
+  return withToolchainLock('go', () => {
+    if (fs.existsSync(targetBin)) return targetBin;
+    log(`Installing Go ${GO_VERSION} into ${TOOLCHAIN_DIR}...`);
+    const tgz = path.join(TOOLCHAIN_DIR, `go${GO_VERSION}.linux-amd64.tar.gz.${process.pid}`);
+    run('curl', ['-fsSL', `https://dl.google.com/go/go${GO_VERSION}.linux-amd64.tar.gz`, '-o', tgz]);
+    const stage = path.join(TOOLCHAIN_DIR, `.go-stage-${process.pid}`);
+    fs.rmSync(stage, { recursive: true, force: true });
+    ensureDir(stage);
+    run('tar', ['-C', stage, '-xzf', tgz]);
+    fs.rmSync(tgz, { force: true });
+    if (!fs.existsSync(targetBin)) {
+      fs.rmSync(GO_DIR, { recursive: true, force: true });
+      fs.renameSync(path.join(stage, 'go'), GO_DIR);
+    }
+    fs.rmSync(stage, { recursive: true, force: true });
+    return targetBin;
+  });
+}
+
+function extractTarXz(archivePath, destDir) {
+  const xzBin = findInPath('xz');
+  if (xzBin) {
+    run('tar', ['--no-same-owner', '-C', destDir, '-xJf', archivePath]);
+    return;
+  }
+  const tarBin = findInPath('tar');
+  const pythonBin = findInPath('python3');
+  if (tarBin && pythonBin) {
+    const script = [
+      'import lzma, shutil, subprocess, sys',
+      'p = subprocess.Popen(["tar", "--no-same-owner", "-C", sys.argv[2], "-xf", "-"], stdin=subprocess.PIPE)',
+      'with lzma.open(sys.argv[1], "rb") as src:',
+      '    shutil.copyfileobj(src, p.stdin, 1024 * 1024)',
+      'p.stdin.close()',
+      'rc = p.wait()',
+      'sys.exit(rc)',
+    ].join('\n');
+    run(pythonBin, ['-c', script, archivePath, destDir]);
+    return;
+  }
+  run('python3', [
+    '-c',
+    `import tarfile, sys\nwith tarfile.open(sys.argv[1], 'r:xz') as tf:\n    tf.extractall(sys.argv[2])\n`,
+    archivePath,
+    destDir,
+  ]);
+}
+
+function ensureFlutter() {
+  const existing = findInPath('flutter');
+  if (existing) {
+    const dartBin = findInPath('dart') || path.join(path.dirname(existing), 'dart');
+    return { flutter: existing, dart: dartBin };
+  }
+  const targetFlutter = path.join(FLUTTER_DIR, 'bin', 'flutter');
+  const targetDart = path.join(FLUTTER_DIR, 'bin', 'dart');
+  if (fs.existsSync(targetFlutter)) {
+    return { flutter: targetFlutter, dart: targetDart };
+  }
+
+  return withToolchainLock('flutter', () => {
+    if (fs.existsSync(targetFlutter)) {
+      return { flutter: targetFlutter, dart: targetDart };
+    }
+    log(`Installing Flutter ${FLUTTER_VERSION} into ${TOOLCHAIN_DIR}...`);
+    const txz = path.join(TOOLCHAIN_DIR, `flutter_linux_${FLUTTER_VERSION}-stable.tar.xz`);
+    const txzPart = `${txz}.part`;
+    if (!fs.existsSync(txz)) {
+      run('curl', [
+        '-fSL',
+        '-C',
+        '-',
+        `https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_${FLUTTER_VERSION}-stable.tar.xz`,
+        '-o',
+        txzPart,
+      ]);
+      fs.renameSync(txzPart, txz);
+    }
+    const stage = path.join(TOOLCHAIN_DIR, `.flutter-stage-${process.pid}`);
+    fs.rmSync(stage, { recursive: true, force: true });
+    ensureDir(stage);
+    log(`Extracting Flutter ${FLUTTER_VERSION}...`);
+    extractTarXz(txz, stage);
+    fs.rmSync(txz, { force: true });
+    if (!fs.existsSync(targetFlutter)) {
+      fs.rmSync(FLUTTER_DIR, { recursive: true, force: true });
+      fs.renameSync(path.join(stage, 'flutter'), FLUTTER_DIR);
+    }
+    fs.rmSync(stage, { recursive: true, force: true });
+    try {
+      run('git', ['config', '--global', '--add', 'safe.directory', FLUTTER_DIR]);
+    } catch {
+      // Non-fatal if git config is not writable
+    }
+    return { flutter: targetFlutter, dart: targetDart };
+  });
+}
+
+function buildEnv(extras = []) {
+  const extraPaths = [
+    path.join(GO_DIR, 'bin'),
+    path.join(FLUTTER_DIR, 'bin'),
+    ...extras,
+  ].filter((p) => fs.existsSync(p));
+  return {
+    ...process.env,
+    CI: 'true',
+    PATH: [...extraPaths, process.env.PATH || ''].join(':'),
+  };
+}
+
+function buildGoServer() {
+  const goBin = ensureGo();
+  const env = buildEnv([path.dirname(goBin)]);
+  ensureDir(path.dirname(SERVER_BIN));
+  log('Building Go Web host and stateless relay...');
+  run(goBin, ['build', '-o', SERVER_BIN, './cmd/studio'], {
+    cwd: SERVER_DIR,
+    env,
+  });
+}
+
+function buildFlutterWeb() {
+  const { flutter, dart } = ensureFlutter();
+  const env = buildEnv([path.dirname(flutter), path.dirname(ensureGo())]);
+  try {
+    run('git', ['config', '--global', '--add', 'safe.directory', FLUTTER_DIR], { env });
+  } catch {
+    // ignore
+  }
+  log('Fetching Flutter packages...');
+  run(flutter, ['pub', 'get'], {
+    cwd: FLUTTER_DIR_APP,
+    env,
+  });
+  log('Configuring Flutter Web runner...');
+  run(dart, ['run', 'tool/configure_runners.dart', 'web'], {
+    cwd: FLUTTER_DIR_APP,
+    env,
+  });
+  if (!fs.existsSync(path.join(ROOT_DIR, 'node_modules', 'browserfs', 'dist', 'browserfs.min.js'))) {
+    run('npm', ['install', '--include=dev'], { cwd: ROOT_DIR, env });
+  }
+  log('Building the browser Hugo engine...');
+  run('bash', ['tool/build_hugo_engine.sh', 'web'], { cwd: FLUTTER_DIR_APP, env });
+  log('Building Flutter Web release...');
+  const cfClientId = (process.env.CLOUDFLARE_OAUTH_CLIENT_ID || '').trim() || '19daf717fdf794dfcc0020abfc08dcd7';
+  const cfRedirectUri = (process.env.CLOUDFLARE_OAUTH_REDIRECT_URI || '').trim() || 'https://asan-studio.raynab.ir/oauth/callback';
+  const dartDefines = [
+    `--dart-define=CLOUDFLARE_OAUTH_CLIENT_ID=${cfClientId}`,
+    `--dart-define=CLOUDFLARE_OAUTH_REDIRECT_URI=${cfRedirectUri}`,
+  ];
+  run(
+    flutter,
+    ['build', 'web', '--release', ...dartDefines],
+    {
+      cwd: FLUTTER_DIR_APP,
+      env,
+    },
+  );
+}
+
+function ensureWebBuilt(force = false) {
+  if (force || !webBundleExists()) {
+    withToolchainLock('flutter-build', () => {
+      if (force || !webBundleExists()) {
+        buildFlutterWeb();
+      }
+    });
+  }
+}
+
+function ensureBuilt(force = false) {
+  if (force || !fs.existsSync(SERVER_BIN)) {
+    buildGoServer();
+  }
+  ensureWebBuilt(force);
+}
+
+function startServer(defaultPort = '46219') {
+  if (!fs.existsSync(SERVER_BIN)) {
+    buildGoServer();
+  }
+  const env = {
+    ...buildEnv(),
+    PORT: process.env.PORT || defaultPort,
+  };
+
+  log(`Starting Asan Studio Web host on 0.0.0.0:${env.PORT}...`);
+  const child = spawn(SERVER_BIN, [], {
+    cwd: ROOT_DIR,
+    env,
+    stdio: 'inherit',
+  });
+
+  let webBuilder = null;
+  if (!webBundleExists()) {
+    log('Flutter Web bundle missing; compiling in background without blocking server port...');
+    webBuilder = spawn(process.execPath, [__filename, 'build-web'], {
+      cwd: ROOT_DIR,
+      env: process.env,
+      stdio: 'inherit',
+    });
+    webBuilder.on('exit', (code) => {
+      if (code === 0) {
+        log('Background Flutter Web build complete.');
+      } else if (code !== null) {
+        console.error(`[asan-studio] Background Flutter Web build exited with code ${code}`);
+      }
+      webBuilder = null;
+    });
+  }
+
+  const forwardSignal = (signal) => {
+    if (webBuilder && !webBuilder.killed) {
+      webBuilder.kill(signal);
+    }
+    if (!child.killed) {
+      child.kill(signal);
+    }
+  };
+  process.on('SIGINT', () => forwardSignal('SIGINT'));
+  process.on('SIGTERM', () => forwardSignal('SIGTERM'));
+
+  child.on('exit', (code, signal) => {
+    if (webBuilder && !webBuilder.killed) {
+      webBuilder.kill('SIGTERM');
+    }
+    if (signal) {
+      process.exit(1);
+    }
+    process.exit(code ?? 0);
+  });
+}
+
+function lintProject() {
+  run(process.execPath, ['--check', __filename]);
+  const goBin = findInPath('go') || (fs.existsSync(path.join(GO_DIR, 'bin', 'go')) ? path.join(GO_DIR, 'bin', 'go') : null);
+  if (goBin) {
+    run(goBin, ['vet', './...'], {
+      cwd: SERVER_DIR,
+      env: buildEnv([path.dirname(goBin)]),
+    });
+  }
+  log('Lint checks passed.');
+}
+
+const command = process.argv[2] || 'dev';
+
+switch (command) {
+  case 'build':
+    ensureBuilt(true);
+    break;
+  case 'build-web':
+    ensureWebBuilt(false);
+    break;
+  case 'dev':
+    startServer('3000');
+    break;
+  case 'start':
+    startServer('46219');
+    break;
+  case 'lint':
+    lintProject();
+    break;
+  default:
+    console.error(`Unknown command: ${command}`);
+    process.exit(64);
+}

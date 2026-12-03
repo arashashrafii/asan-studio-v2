@@ -1,0 +1,24 @@
+node_modules/
+**/dist/
+**/build/
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.tmp/
+.aistudio/
+content/content.json.tmp
+content/backups/
+content/media-originals/
+content/.studio-site.json
+content/cloudflare-publishing.json
+apps/.dist.staging-*
+apps/.dist.backup-*
+.DS_Store
+release-artifacts/
+*.tgz
+
+# Generated browser Hugo runtime
+/apps/admin_flutter/web/hugo/engine.wasm
+/apps/admin_flutter/web/hugo/wasm_exec.js
+/apps/admin_flutter/web/hugo/browserfs.min.js
+/apps/admin_flutter/web/hugo/*.LICENSE.txt

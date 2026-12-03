@@ -1,0 +1,6 @@
+---
+description: Shared Asan Studio architecture and contributor rules
+alwaysApply: true
+---
+
+Follow the repository-root [AGENTS.md](../../AGENTS.md) and its canonical [contributor guide](../../CONTRIBUTING.md).

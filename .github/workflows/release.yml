@@ -1,0 +1,243 @@
+name: Asan Studio Build & Release (Flutter Web/Android/iOS, Embedded Hugo)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release version tag (e.g. v1.0.0)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release version
+        id: meta
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            TAG="${{ github.ref_name }}"
+          elif [[ -n "${{ inputs.release_tag }}" ]]; then
+            TAG="${{ inputs.release_tag }}"
+          else
+            PUBSPEC_VER=$(grep -E '^version:' apps/admin_flutter/pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
+            TAG="v${PUBSPEC_VER:-1.0.0}"
+          fi
+          VERSION="${TAG#v}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+  build-flutter-web:
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: 'stable'
+
+      - name: Setup Go for browser Hugo
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.5'
+          cache-dependency-path: apps/server_go/engine/go.sum
+
+      - name: Build browser Hugo engine
+        run: |
+          npm ci
+          bash apps/admin_flutter/tool/build_hugo_engine.sh web
+
+      - name: Build Flutter Web release bundle
+        working-directory: apps/admin_flutter
+        env:
+          CLOUDFLARE_OAUTH_CLIENT_ID: ${{ vars.CLOUDFLARE_OAUTH_CLIENT_ID || '19daf717fdf794dfcc0020abfc08dcd7' }}
+          CLOUDFLARE_OAUTH_REDIRECT_URI: ${{ vars.CLOUDFLARE_OAUTH_REDIRECT_URI || 'https://asan-studio.raynab.ir/oauth/callback' }}
+        run: |
+          dart run tool/configure_runners.dart web
+          flutter pub get
+          flutter analyze --no-fatal-infos
+          flutter test
+          flutter build web --release \
+            --dart-define="CLOUDFLARE_OAUTH_CLIENT_ID=$CLOUDFLARE_OAUTH_CLIENT_ID" \
+            --dart-define="CLOUDFLARE_OAUTH_REDIRECT_URI=$CLOUDFLARE_OAUTH_REDIRECT_URI"
+          mkdir -p ../../release-artifacts
+          tar -czf ../../release-artifacts/asan-studio-web-${{ needs.prepare.outputs.version }}.tar.gz -C build/web .
+
+      - name: Upload Web bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-bundle
+          path: release-artifacts/*.tar.gz
+
+  build-flutter-android-apk:
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Setup Go for embedded Hugo
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.5'
+          cache-dependency-path: apps/server_go/engine/go.sum
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: 'stable'
+
+      - name: Configure Flutter Android runner, embedded Hugo & SVG launcher icons
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          yes | flutter doctor --android-licenses >/dev/null 2>&1 || true
+          (cd apps/admin_flutter && dart run tool/configure_runners.dart android)
+          NDK_ROOT=""
+          if [ -d "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/ndk" ]; then
+            NDK_ROOT="$(ls -1d "${ANDROID_SDK_ROOT:-$ANDROID_HOME}"/ndk/* 2>/dev/null | sort -V | tail -n 1 || true)"
+          fi
+          if [ -z "$NDK_ROOT" ] && command -v sdkmanager >/dev/null 2>&1; then
+            sdkmanager --install "ndk;27.2.12479018" >/dev/null || true
+            NDK_ROOT="$(ls -1d "${ANDROID_SDK_ROOT:-$ANDROID_HOME}"/ndk/* 2>/dev/null | sort -V | tail -n 1 || true)"
+          fi
+          if [ -n "$NDK_ROOT" ] && [ -d "$NDK_ROOT" ]; then
+            ANDROID_NDK_HOME="$NDK_ROOT" bash apps/admin_flutter/tool/build_hugo_engine.sh android
+          fi
+          sudo apt-get update && sudo apt-get install -y librsvg2-bin
+          ICON_SVG="apps/admin_flutter/assets/branding/asan_studio_icon.svg"
+          RES_DIR="apps/admin_flutter/android/app/src/main/res"
+          if [ -f "$ICON_SVG" ]; then
+            for pair in "mipmap-mdpi:48" "mipmap-hdpi:72" "mipmap-xhdpi:96" "mipmap-xxhdpi:144" "mipmap-xxxhdpi:192"; do
+              folder="${pair%%:*}"
+              size="${pair##*:}"
+              mkdir -p "$RES_DIR/$folder"
+              rsvg-convert -w "$size" -h "$size" "$ICON_SVG" -o "$RES_DIR/$folder/ic_launcher.png"
+            done
+          fi
+
+      - name: Build Flutter Android APK
+        working-directory: apps/admin_flutter
+        env:
+          CLOUDFLARE_OAUTH_CLIENT_ID: ${{ vars.CLOUDFLARE_OAUTH_CLIENT_ID || '19daf717fdf794dfcc0020abfc08dcd7' }}
+          CLOUDFLARE_OAUTH_REDIRECT_URI: ${{ vars.CLOUDFLARE_OAUTH_REDIRECT_URI || 'https://asan-studio.raynab.ir/oauth/callback' }}
+          CLOUDFLARE_OAUTH_REDIRECT_HOST: ${{ vars.CLOUDFLARE_OAUTH_REDIRECT_HOST || 'asan-studio.raynab.ir' }}
+        run: |
+          flutter pub get
+          flutter analyze --no-fatal-infos
+          flutter test
+          flutter build apk --release \
+            --dart-define="CLOUDFLARE_OAUTH_CLIENT_ID=$CLOUDFLARE_OAUTH_CLIENT_ID" \
+            --dart-define="CLOUDFLARE_OAUTH_REDIRECT_URI=$CLOUDFLARE_OAUTH_REDIRECT_URI"
+          APK_FILE="build/app/outputs/flutter-apk/app-release.apk"
+          test -f "$APK_FILE"
+          mkdir -p ../../release-artifacts
+          cp "$APK_FILE" ../../release-artifacts/asan-studio.apk
+          ls -lh ../../release-artifacts/asan-studio.apk
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: release-artifacts/asan-studio.apk
+
+  build-flutter-ios-app:
+    needs: prepare
+    continue-on-error: true
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: 'stable'
+
+      - name: Build unsigned Flutter iOS IPA
+        working-directory: apps/admin_flutter
+        run: |
+          if [ ! -d "ios/Runner.xcodeproj" ]; then
+            flutter create --platforms=ios --org com.asanstudio --project-name asan_studio .
+          fi
+          flutter pub get
+          flutter build ios --release --no-codesign
+          mkdir -p ../../release-artifacts/ios-build/Payload
+          cp -R build/ios/iphoneos/Runner.app ../../release-artifacts/ios-build/Payload/
+          cd ../../release-artifacts/ios-build
+          zip -r ../asan-studio-unsigned.ipa Payload
+          rm -rf ../ios-build
+
+      - name: Upload iOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-app
+          path: release-artifacts/*.ipa
+
+  publish-github-release:
+    needs: [prepare, build-flutter-web, build-flutter-android-apk, build-flutter-ios-app]
+    if: ${{ !cancelled() && (needs.build-flutter-android-apk.result == 'success' || needs.build-flutter-web.result == 'success') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: all-artifacts
+          merge-multiple: true
+
+      - name: Generate SHA256 checksums
+        run: |
+          mkdir -p all-artifacts
+          cd all-artifacts
+          if compgen -G "*" > /dev/null; then
+            sha256sum * > SHA256SUMS.txt
+          fi
+          ls -lh
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: Asan Studio ${{ needs.prepare.outputs.tag }}
+          generate_release_notes: true
+          files: all-artifacts/*
+          body: |
+            ### Official Asan Studio Builds (${{ needs.prepare.outputs.tag }})
+
+            - **Android (`asan-studio.apk`)**: Standalone Flutter & Dart APK (with embedded offline Hugo engine).
+            - **iOS (`asan-studio-unsigned.ipa`)**: Standalone Flutter & Dart iOS build.
+            - **Flutter Web (`asan-studio-web-*.tar.gz`)**: Standalone Flutter Web dashboard bundle (with embedded Hugo WebAssembly engine).

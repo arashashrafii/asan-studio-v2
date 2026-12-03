@@ -1,0 +1,218 @@
+import 'package:flutter/material.dart';
+import '../core/theme/studio_theme.dart';
+import '../models/content_v2.dart';
+import '../state/studio_controller.dart';
+import '../widgets/help_dialog.dart';
+import '../widgets/studio_ui.dart';
+
+class CollectionCreateScreen extends StatefulWidget {
+  final StudioController controller;
+  final bool showInlineActions;
+
+  const CollectionCreateScreen({
+    super.key,
+    required this.controller,
+    this.showInlineActions = true,
+  });
+
+  @override
+  State<CollectionCreateScreen> createState() => CollectionCreateScreenState();
+}
+
+class CollectionCreateScreenState extends State<CollectionCreateScreen> {
+  final _nameCtrl = TextEditingController();
+  final _slugCtrl = TextEditingController();
+  String _kind = 'content';
+  String _layout = 'grid';
+  String _loading = 'show-more';
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _slugCtrl.dispose();
+    super.dispose();
+  }
+
+  void submit() {
+    final name = _nameCtrl.text.trim();
+    if (name.isEmpty) {
+      widget.controller.showMessage('نام مجموعه را وارد کنید.', isError: true);
+      return;
+    }
+    final slug = _slugCtrl.text.trim().isNotEmpty
+        ? _slugCtrl.text.trim()
+        : slugify(name);
+    final created = widget.controller.createCollection(
+      name: name,
+      slug: slug,
+      kind: _kind,
+      layout: _layout,
+      loading: _loading,
+    );
+    widget.controller.goTo('collection:${created.id}');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const StudioPageHeader(
+          title: 'ساخت مجموعه جدید',
+          subtitle: 'نوع مجموعه و چیدمان نمایش موارد را در سایت مشخص کنید.',
+        ),
+        StudioSectionCard(
+          title: 'مشخصات مجموعه',
+          icon: Icons.collections_bookmark_outlined,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: _nameCtrl,
+                autofocus: true,
+                decoration: const InputDecoration(
+                  labelText: 'نام مجموعه (مثلاً مقالات یا آثار)',
+                ),
+              ),
+              const SizedBox(height: StudioSpacing.md),
+              TextField(
+                controller: _slugCtrl,
+                textDirection: TextDirection.ltr,
+                decoration: const InputDecoration(
+                  labelText: 'نشانی فهرست (Slug انگلیسی)',
+                  hintText: 'articles',
+                  suffixIcon: HelpButton(
+                    title: 'راهنمای نشانی (Slug)',
+                    description:
+                        'اگر این بخش را خالی بگذارید، نشانی به‌صورت خودکار بر اساس نام مجموعه ساخته می‌شود.',
+                  ),
+                ),
+              ),
+              const SizedBox(height: StudioSpacing.lg),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('نوع مجموعه', style: theme.textTheme.titleSmall),
+                  const SizedBox(width: StudioSpacing.xs),
+                  const HelpButton(
+                    title: 'تفاوت نوع مجموعه',
+                    description:
+                        'مجموعه محتوایی برای مقاله‌ها، آثار و نوشته‌ها با فیلد متن غنی و تصویر جلد مناسب است. گالری برای نمایش مجموعه‌عکس با چیدمان شبکه‌ای یا آجری ساخته شده است.',
+                  ),
+                ],
+              ),
+              const SizedBox(height: StudioSpacing.sm),
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(
+                    value: 'content',
+                    icon: Icon(Icons.library_books_outlined,
+                        size: StudioIconSize.sm),
+                    label: Text('محتوایی (متن و تصویر)'),
+                  ),
+                  ButtonSegment(
+                    value: 'gallery',
+                    icon: Icon(Icons.photo_library_outlined,
+                        size: StudioIconSize.sm),
+                    label: Text('گالری تصویر'),
+                  ),
+                ],
+                selected: {_kind},
+                onSelectionChanged: (sel) {
+                  setState(() {
+                    _kind = sel.first;
+                    if (_kind == 'content' && _layout == 'masonry') {
+                      _layout = 'grid';
+                    }
+                    if (_kind == 'gallery' && _layout == 'list') {
+                      _layout = 'grid';
+                    }
+                  });
+                },
+              ),
+              const SizedBox(height: StudioSpacing.lg),
+              StudioResponsiveGrid(
+                minColumnWidth: 240,
+                maxColumns: 2,
+                children: [
+                  DropdownButtonFormField<String>(
+                    value: _layout,
+                    decoration: const InputDecoration(labelText: 'چیدمان فهرست'),
+                    items: [
+                      const DropdownMenuItem(
+                        value: 'grid',
+                        child: Text('شبکه‌ای (Grid)'),
+                      ),
+                      if (_kind == 'content')
+                        const DropdownMenuItem(
+                          value: 'list',
+                          child: Text('فهرستی (List)'),
+                        ),
+                      if (_kind == 'gallery')
+                        const DropdownMenuItem(
+                          value: 'masonry',
+                          child: Text('آجری (Masonry)'),
+                        ),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) setState(() => _layout = v);
+                    },
+                  ),
+                  DropdownButtonFormField<String>(
+                    value: _loading,
+                    decoration: const InputDecoration(
+                      labelText: 'شیوه بارگذاری موارد',
+                    ),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'show-more',
+                        child: Text('دکمه نمایش بیشتر'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'pagination',
+                        child: Text('صفحه‌بندی'),
+                      ),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) setState(() => _loading = v);
+                    },
+                  ),
+                ],
+              ),
+              if (widget.showInlineActions) ...[
+                const SizedBox(height: StudioSpacing.xl),
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: StudioSpacing.sm,
+                    runSpacing: StudioSpacing.sm,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: widget.controller.goBack,
+                        icon: const Icon(
+                          Icons.close_rounded,
+                          size: StudioIconSize.md,
+                        ),
+                        label: const Text('انصراف'),
+                      ),
+                      FilledButton.icon(
+                        onPressed: submit,
+                        icon: const Icon(
+                          Icons.save_outlined,
+                          size: StudioIconSize.md,
+                        ),
+                        label: const Text('ذخیره'),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}

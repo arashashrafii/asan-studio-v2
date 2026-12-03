@@ -1,0 +1,84 @@
+package localhugo
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestLocalHugoBuild(t *testing.T) {
+	const content = `{
+		"site":{"name":"Hugo smoke test","language":"en","direction":"ltr"},
+		"pages":[
+			{"id":"p1","slug":"about","title":"Published page","published":true,"description":{"source":"manual","value":""},"blocks":[]},
+			{"id":"p2","slug":"draft","title":"Draft page","published":false,"description":{"source":"manual","value":""},"blocks":[]}
+		]
+	}`
+	// Two independent exports must work in one app process.
+	for range 2 {
+		work := t.TempDir()
+		if err := os.WriteFile(filepath.Join(work, "content.json"), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+		media := filepath.Join(work, "public", "media")
+		if err := os.MkdirAll(media, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(media, "photo.webp"), []byte("media bytes"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := Build(work); err != nil {
+			t.Fatal(err)
+		}
+		output := filepath.Join(work, "output")
+		html, err := os.ReadFile(filepath.Join(output, "about", "index.html"))
+		if err != nil || !strings.Contains(string(html), "Published page") {
+			t.Fatalf("missing rendered page: %v\n%s", err, html)
+		}
+		if _, err := os.Stat(filepath.Join(output, "draft", "index.html")); !os.IsNotExist(err) {
+			t.Fatalf("draft unexpectedly exported: %v", err)
+		}
+		if _, err := os.Stat(filepath.Join(output, "studio.json")); !os.IsNotExist(err) {
+			t.Fatalf("internal data unexpectedly exported: %v", err)
+		}
+		if media, err := os.ReadFile(filepath.Join(output, "media", "photo.webp")); err != nil || string(media) != "media bytes" {
+			t.Fatalf("missing exported media: %q, %v", media, err)
+		}
+	}
+}
+
+func TestLocalHugoBuildSaraSample(t *testing.T) {
+	samplePath := filepath.Join("..", "..", "..", "admin_flutter", "assets", "sample", "sara_rahanjam.json")
+	raw, err := os.ReadFile(samplePath)
+	if err != nil {
+		t.Fatalf("read canonical sample: %v", err)
+	}
+	work := t.TempDir()
+	if err := os.WriteFile(filepath.Join(work, "content.json"), raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(work, "public"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := Build(work); err != nil {
+		t.Fatalf("build canonical sample with embedded Hugo: %v", err)
+	}
+	output := filepath.Join(work, "output")
+	for _, rel := range []string{
+		"index.html",
+		filepath.Join("about", "index.html"),
+		filepath.Join("contact", "index.html"),
+		filepath.Join("portfolio", "index.html"),
+		filepath.Join("projects", "index.html"),
+	} {
+		data, err := os.ReadFile(filepath.Join(output, rel))
+		if err != nil {
+			t.Fatalf("expected rendered route %s: %v", rel, err)
+		}
+		if !strings.Contains(string(data), "Sara Rahanjam") {
+			t.Fatalf("route %s missing site title", rel)
+		}
+	}
+}
+

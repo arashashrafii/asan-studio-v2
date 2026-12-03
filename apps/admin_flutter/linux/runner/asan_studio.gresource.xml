@@ -1,0 +1,5 @@
+<gresources>
+  <gresource prefix="/com/asanstudio">
+    <file>asan_studio_icon.png</file>
+  </gresource>
+</gresources>

@@ -1,0 +1,17 @@
+{
+  "name": "asan-studio",
+  "private": true,
+  "version": "1.0.0",
+  "description": "AI Studio runtime wrapper for Asan Studio (Flutter Web + Embedded Hugo + Web relay).",
+  "scripts": {
+    "dev": "node scripts/studio.mjs dev",
+    "build": "node scripts/studio.mjs build",
+    "start": "node scripts/studio.mjs start",
+    "lint": "node scripts/studio.mjs lint",
+    "test:web-offline": "node --test scripts/test/browser-hugo.test.mjs"
+  },
+  "devDependencies": {
+    "browserfs": "1.4.3",
+    "playwright-core": "1.65.2"
+  }
+}

@@ -1,0 +1,12 @@
+# Asan Studio engineering rules
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before changing architecture, setup, configuration, or platform behavior. It is the shared source of project rules for contributors and agents.
+
+- Keep Flutter as the single local-first owner of CMS storage, sample initialization, editing, preview, `.zip` export, and multi-host incremental publishing on Web, Android, and iOS.
+- Do not maintain an independent Go CMS/sync server or require the `hugo` CLI binary. Go is compiled only as the embedded Hugo engine library (`apps/server_go/engine`) and, for Web deployments only, a thin stateless Web host and browser CORS/TCP relay (`apps/server_go/cmd/studio`).
+- Build with embedded Hugo (`libasan_hugo.so` on native platforms, `engine.wasm` on Web, with pure-Dart fallback). Use the same generated files for preview, `.zip` export, and publishing, and keep build, preview, and ZIP export 100% offline.
+- Keep Sara Rahanjam (`apps/admin_flutter/assets/sample/sara_rahanjam.json`) as the single canonical sample bundled with Flutter.
+- Keep Cloudflare publishing automatic: zero-config PKCE OAuth connection, automatic destination derivation from the site name, and incremental delta publishing across all supported hosts (`Cloudflare Pages`, `GitHub Pages`, `ArvanCloud`, `FTP / FTPS`).
+- Keep hosting tokens and credentials encrypted locally on native platforms (Android Keystore / Keychain), in tab memory on Web, and out of server storage and logs.
+- Keep platform differences at integration boundaries and document their impact.
+- Change a project rule only when the maintainer explicitly requests a change to that rule. Update the implementation, tests, and contributor guide together.

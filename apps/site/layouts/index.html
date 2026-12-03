@@ -1,0 +1,22 @@
+{{- define "main" -}}
+{{- $studio := partialCached "studio-data.html" . -}}
+{{- $route := index $studio.routes .Params.routeKey -}}
+{{- if $route.hasHomePage -}}
+  <section class="hero">
+    <span class="eyebrow">{{ $studio.site.name }}</span>
+    <h1>{{ $route.heroTitle }}</h1>
+    {{- if $route.hasManualDescription -}}
+      <p>{{ $route.manualDescription }}</p>
+    {{- end -}}
+  </section>
+  {{- partial "v2-page-blocks.html" $route.blocks -}}
+{{- else -}}
+  <section class="hero">
+    <span class="eyebrow">{{ $studio.site.name }}</span>
+    <h1>{{ $route.heroTitle }}</h1>
+  </section>
+  {{- if $route.fallbackCollection -}}
+    {{- partial "v2-collection-view.html" $route.fallbackCollection -}}
+  {{- end -}}
+{{- end -}}
+{{- end -}}
