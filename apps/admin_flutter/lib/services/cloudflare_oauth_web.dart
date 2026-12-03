@@ -86,6 +86,13 @@ Future<String> launchAuthorization(String url) async {
         final event = rawEvent as web.MessageEvent;
         final callbackUrl = _extractCallbackUrl(event.data);
         if (callbackUrl != null) {
+          try {
+            channel?.postMessage(
+              jsonEncode({'type': 'asan-cloudflare-oauth-ack'}).toJS,
+            );
+          } on Object {
+            // Ignore BroadcastChannel ack failures.
+          }
           completer.complete(callbackUrl);
         }
       }).toJS;

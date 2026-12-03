@@ -20,11 +20,15 @@ abstract interface class CloudflareOAuthBridge {
   Future<void> deleteSecret(String key);
   Future<String> launchAuthorization(String url);
   Future<String?> takePendingCallback();
+  Stream<String> get incomingCallbacks;
 }
 
 abstract interface class CloudflareAuth {
   bool get configured;
+  String? get authMode;
+  Stream<String> get incomingCallbacks;
   Future<void> connect();
+  Future<void> setApiToken(String token);
   Future<bool> hasPendingAuthorization();
   Future<void> completePendingAuthorization();
   Future<void> completeAuthorizationWithCallback(String callbackUrl);
@@ -38,12 +42,41 @@ abstract interface class CloudflareAuth {
 
 class MethodChannelCloudflareOAuthBridge implements CloudflareOAuthBridge {
   static const _channel = MethodChannel('com.asanstudio/cloudflare_oauth');
+  final Map<String, String> _fallbackSecrets = {};
+  final StreamController<String> _incomingController =
+      StreamController<String>.broadcast();
+  bool _handlerBound = false;
+
+  MethodChannelCloudflareOAuthBridge() {
+    _ensureHandlerBound();
+  }
+
+  void _ensureHandlerBound() {
+    if (_handlerBound) return;
+    _handlerBound = true;
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'oauth.onCallback' && call.arguments is String) {
+        final url = (call.arguments as String).trim();
+        if (url.isNotEmpty) {
+          _incomingController.add(url);
+        }
+      }
+    });
+  }
+
+  @override
+  Stream<String> get incomingCallbacks => _incomingController.stream;
 
   @override
   void prepareAuthorization() {}
 
-  void _requireAndroid() {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+  bool get _isMobileNative =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
+
+  void _requireMobileNative() {
+    if (!_isMobileNative) {
       throw const ApiException(
         'اتصال Cloudflare با OAuth در این پلتفرم از طریق این کانال پشتیبانی نمی‌شود.',
       );
@@ -52,18 +85,33 @@ class MethodChannelCloudflareOAuthBridge implements CloudflareOAuthBridge {
 
   @override
   Future<String?> readSecret(String key) async {
-    _requireAndroid();
-    return _channel.invokeMethod<String>('secure.read', {'key': key});
+    _requireMobileNative();
+    try {
+      return await _channel.invokeMethod<String>('secure.read', {'key': key});
+    } on MissingPluginException {
+      return _fallbackSecrets[key];
+    }
   }
 
   @override
   Future<String> launchAuthorization(String url) async {
-    _requireAndroid();
+    _requireMobileNative();
     late final String? callback;
     try {
       callback = await _channel
           .invokeMethod<String>('oauth.launch', {'url': url})
           .timeout(const Duration(minutes: 5));
+    } on MissingPluginException {
+      final launched = await launchUrl(
+        Uri.parse(url),
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched) {
+        throw const ApiException('مرورگر سیستم برای ورود Cloudflare باز نشد.');
+      }
+      throw const ApiException(
+        'صفحهٔ ورود Cloudflare در مرورگر باز شد. پس از تأیید دسترسی به برنامه برگردید.',
+      );
     } on TimeoutException {
       await _channel.invokeMethod<void>('oauth.cancel');
       throw const ApiException(
@@ -80,28 +128,44 @@ class MethodChannelCloudflareOAuthBridge implements CloudflareOAuthBridge {
 
   @override
   Future<void> writeSecret(String key, String value) async {
-    _requireAndroid();
-    await _channel.invokeMethod<void>('secure.write', {
-      'key': key,
-      'value': value,
-    });
+    _requireMobileNative();
+    try {
+      await _channel.invokeMethod<void>('secure.write', {
+        'key': key,
+        'value': value,
+      });
+    } on MissingPluginException {
+      _fallbackSecrets[key] = value;
+    }
   }
 
   @override
   Future<void> deleteSecret(String key) async {
-    _requireAndroid();
-    await _channel.invokeMethod<void>('secure.delete', {'key': key});
+    _requireMobileNative();
+    _fallbackSecrets.remove(key);
+    try {
+      await _channel.invokeMethod<void>('secure.delete', {'key': key});
+    } on MissingPluginException {
+      // Ignore on targets without a native keychain channel handler.
+    }
   }
 
   @override
   Future<String?> takePendingCallback() async {
-    _requireAndroid();
-    return _channel.invokeMethod<String>('oauth.takeCallback');
+    _requireMobileNative();
+    try {
+      return await _channel.invokeMethod<String>('oauth.takeCallback');
+    } on MissingPluginException {
+      return null;
+    }
   }
 }
 
 class LocalNativeCloudflareOAuthBridge implements CloudflareOAuthBridge {
   final Map<String, String> _secrets = {};
+
+  @override
+  Stream<String> get incomingCallbacks => const Stream.empty();
 
   @override
   void prepareAuthorization() {}
@@ -139,6 +203,9 @@ class LocalNativeCloudflareOAuthBridge implements CloudflareOAuthBridge {
 
 class WebCloudflareOAuthBridge implements CloudflareOAuthBridge {
   @override
+  Stream<String> get incomingCallbacks => const Stream.empty();
+
+  @override
   void prepareAuthorization() => web_oauth.prepareAuthorization();
 
   @override
@@ -167,6 +234,7 @@ class CloudflareOAuthSession implements CloudflareAuth {
   static const _scopes =
       'account-settings.read page.read page.write offline_access';
   static const _sessionKey = 'cloudflare.oauth.session';
+  static const _apiTokenKey = 'cloudflare.api.token';
   static const _pendingKey = 'cloudflare.oauth.pending';
   static const _preferencePrefix = 'cloudflare.preference.';
 
@@ -187,6 +255,7 @@ class CloudflareOAuthSession implements CloudflareAuth {
   final DateTime Function() _now;
   final bool _allowWebRelayFallback;
   final Uri Function(String relayPath) _resolveRelayUri;
+  String? _authMode;
 
   CloudflareOAuthSession({
     String? clientId,
@@ -226,6 +295,24 @@ class CloudflareOAuthSession implements CloudflareAuth {
         uri.userInfo.isEmpty &&
         uri.query.isEmpty &&
         uri.fragment.isEmpty;
+  }
+
+  @override
+  String? get authMode => _authMode;
+
+  @override
+  Stream<String> get incomingCallbacks => bridge.incomingCallbacks;
+
+  @override
+  Future<void> setApiToken(String token) async {
+    final clean = token.trim();
+    if (clean.isEmpty) {
+      throw const ApiException('لطفاً توکن API کلودفلر را وارد کنید.');
+    }
+    await bridge.writeSecret(_apiTokenKey, clean);
+    await bridge.deleteSecret(_pendingKey);
+    await bridge.deleteSecret(_sessionKey);
+    _authMode = 'api_token';
   }
 
   @override
@@ -372,7 +459,9 @@ class CloudflareOAuthSession implements CloudflareAuth {
             .millisecondsSinceEpoch,
       }),
     );
+    await bridge.deleteSecret(_apiTokenKey);
     await bridge.deleteSecret(_pendingKey);
+    _authMode = 'oauth';
   }
 
   Future<http.Response> _postOAuthForm({
@@ -409,9 +498,20 @@ class CloudflareOAuthSession implements CloudflareAuth {
 
   @override
   Future<String?> accessToken() async {
-    _requireConfigured();
+    final apiToken = await bridge.readSecret(_apiTokenKey);
+    if (apiToken != null && apiToken.trim().isNotEmpty) {
+      _authMode = 'api_token';
+      return apiToken.trim();
+    }
+    if (!configured) {
+      _authMode = null;
+      return null;
+    }
     final rawSession = await bridge.readSecret(_sessionKey);
-    if (rawSession == null) return null;
+    if (rawSession == null) {
+      _authMode = null;
+      return null;
+    }
     final session = _decodeObject(rawSession);
     final access = session['access_token'];
     final refresh = session['refresh_token'];
@@ -422,6 +522,7 @@ class CloudflareOAuthSession implements CloudflareAuth {
         'اطلاعات ورود Cloudflare معتبر نیست؛ دوباره متصل شوید.',
       );
     }
+    _authMode = 'oauth';
     if (_now().millisecondsSinceEpoch + 60000 < expiry) return access;
     return _refreshAccessToken(session, refresh);
   }
@@ -471,6 +572,7 @@ class CloudflareOAuthSession implements CloudflareAuth {
           .millisecondsSinceEpoch,
     };
     await bridge.writeSecret(_sessionKey, jsonEncode(updated));
+    _authMode = 'oauth';
     return access;
   }
 
@@ -524,7 +626,9 @@ class CloudflareOAuthSession implements CloudflareAuth {
 
   @override
   Future<void> clearLocalSession() async {
+    _authMode = null;
     await bridge.deleteSecret(_sessionKey);
+    await bridge.deleteSecret(_apiTokenKey);
     await bridge.deleteSecret(_pendingKey);
     await bridge.deleteSecret('${_preferencePrefix}account');
     await bridge.deleteSecret('${_preferencePrefix}project');

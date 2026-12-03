@@ -104,6 +104,10 @@ class StudioController extends ChangeNotifier {
   CloudflarePublishResult? get lastPublishResult =>
       publishing.lastPublishResult;
   String? get publishedUrl => publishing.publishedUrl;
+  String? publishedUrlForProvider(String providerId) =>
+      publishing.publishedUrlFor(providerId);
+  Stream<String> get cloudflareIncomingCallbacks =>
+      publishing.cloudflareIncomingCallbacks;
   String? get localBuildDir => publishing.localBuildDir;
   String? get publishProgressMessage => publishing.progressMessage;
   String? get publishError => publishing.lastError;
@@ -712,6 +716,17 @@ class StudioController extends ChangeNotifier {
     );
   }
 
+  Future<void> connectCloudflareWithToken(String token) async {
+    await _runBusy(
+      () async {
+        await publishing.connectCloudflareWithToken(token);
+        showMessage('اتصال حساب Cloudflare با توکن API برقرار شد.');
+      },
+      showError: false,
+      clearPreviousMessage: true,
+    );
+  }
+
   Future<void> completeCloudflareCallback(String callbackUrl) async {
     await _runBusy(
       () async {
@@ -766,7 +781,10 @@ class StudioController extends ChangeNotifier {
     return files;
   }
 
-  Future<void> publishCloudflare(String environment) async {
+  Future<void> publishCloudflare(
+    String environment, {
+    String? projectName,
+  }) async {
     if (_busy || _saving || _content == null) return;
     if (_dirty) {
       final ok = await saveContent(activityLabel: 'ذخیره پیش از انتشار');
@@ -776,9 +794,13 @@ class StudioController extends ChangeNotifier {
       if (environment == 'production') {
         final current = _content!;
         await _prepareStaticFilesForPublish();
-        await publishing.useCloudflareProject(
-          _cloudflareProjectName(current.site.name),
-        );
+        final targetProject = (projectName != null && projectName.trim().isNotEmpty)
+            ? PublishingController.normalizeCloudflareProjectName(
+                projectName,
+                fallbackSeed: current.site.name,
+              )
+            : _cloudflareProjectName(current.site.name);
+        await publishing.useCloudflareProject(targetProject);
       }
       final result = await publishing.publishCloudflare(
         environment,

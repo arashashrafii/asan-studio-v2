@@ -24,6 +24,9 @@ class _FakePublishingApi implements PublishingApiGateway {
   bool get cloudflareOAuthConfigured => true;
 
   @override
+  Stream<String> get cloudflareIncomingCallbacks => const Stream.empty();
+
+  @override
   Future<bool> hasPendingCloudflareAuth() async => pendingAuth;
 
   @override
@@ -46,6 +49,22 @@ class _FakePublishingApi implements PublishingApiGateway {
         accounts: [CloudflareAccount(id: 'a' * 32, name: 'Demo')],
         accountId: 'a' * 32,
         accountName: 'Demo',
+        authMode: 'oauth',
+        connectionState: 'connected',
+      );
+    }
+  }
+
+  @override
+  Future<void> connectCloudflareWithToken(String token) async {
+    if (!connectLeavesUnauthenticated) {
+      pendingAuth = false;
+      statusResponse = CloudflareStatus(
+        authenticated: true,
+        accounts: [CloudflareAccount(id: 'a' * 32, name: 'Demo Token')],
+        accountId: 'a' * 32,
+        accountName: 'Demo Token',
+        authMode: 'api_token',
         connectionState: 'connected',
       );
     }
@@ -380,6 +399,76 @@ void main() {
           controller.cloudflareStatus!.projectName!,
         ),
         isTrue,
+      );
+    },
+  );
+
+  test(
+    'connectCloudflareWithToken connects using api_token auth mode and custom project name is created on first publish',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final api = _FakePublishingApi();
+      final controller = PublishingController(api: api);
+
+      await controller.connectCloudflareWithToken('token-value');
+      expect(controller.isCloudflareConnected, isTrue);
+      expect(controller.cloudflareStatus?.authMode, 'api_token');
+
+      final targetSlug = PublishingController.normalizeCloudflareProjectName(
+        'Custom Studio Site',
+      );
+      await controller.useCloudflareProject(targetSlug);
+      expect(controller.cloudflareStatus?.projectName, 'custom-studio-site');
+
+      controller.setCloudflareBuildFiles({
+        'index.html': Uint8List.fromList([1, 2, 3]),
+      });
+      final result = await controller.publishCloudflare('production');
+      expect(result.url, 'https://studio-preview.my-site.pages.dev/');
+      expect(
+        controller.publishedUrlFor('cloudflare-pages'),
+        'https://studio-preview.my-site.pages.dev/',
+      );
+    },
+  );
+
+  test(
+    'StudioController persists published URLs per host and forwards custom projectName',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final store = OfflineStore();
+      final api = _ProductionApi();
+      final controller = StudioController(
+        store: store,
+        mediaService: OfflineMediaService(store),
+        api: api,
+      );
+      addTearDown(controller.dispose);
+      await controller.init();
+      await controller.initializeSite('new-site', siteName: 'Ignored Name');
+      await controller.loadCloudflareState();
+
+      expect(controller.publishedUrlForProvider('cloudflare-pages'), isNull);
+      await controller.publishCloudflare(
+        'production',
+        projectName: 'Custom Target',
+      );
+
+      expect(api.calls, [
+        'build',
+        'create:custom-target',
+        'publish:production',
+      ]);
+      expect(
+        controller.publishedUrlForProvider('cloudflare-pages'),
+        'https://my-portfolio.pages.dev',
+      );
+
+      final reloaded = PublishingController(api: _FakePublishingApi());
+      await reloaded.loadAllHostStates();
+      expect(
+        reloaded.publishedUrlFor('cloudflare-pages'),
+        'https://my-portfolio.pages.dev',
       );
     },
   );

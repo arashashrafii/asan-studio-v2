@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/interfaces/studio_interfaces.dart';
 import '../services/api_client.dart';
@@ -24,7 +25,7 @@ class PublishingController {
       status: 'active',
       supportsAlternativePath: true,
       notes: [
-        'ورود رسمی OAuth با PKCE؛ ذخیرهٔ امن در Android Keystore و حافظهٔ تب در Web.',
+        'ورود با OAuth یا توکن API؛ ذخیرهٔ امن در Android Keystore و حافظهٔ تب در Web.',
       ],
     ),
     PublishProviderInfo(
@@ -62,6 +63,8 @@ class PublishingController {
     ),
   ];
 
+  static const _publishedUrlPrefPrefix = 'studio-published-url-';
+
   final PublishingApiGateway api;
   final GitHubPagesPublisher gitHub;
   final ArvanCloudPublisher arvan;
@@ -76,6 +79,7 @@ class PublishingController {
   List<CloudflareProject> cloudflareProjects = const [];
   CloudflarePublishResult? lastPublishResult;
   String? publishedUrl;
+  final Map<String, String> publishedUrlsByProvider = {};
   String? localBuildDir;
   String? progressMessage;
   String? lastError;
@@ -94,6 +98,30 @@ class PublishingController {
 
   static bool isValidProjectName(String name) =>
       validProjectNamePattern.hasMatch(name.trim());
+
+  static String normalizeCloudflareProjectName(
+    String raw, {
+    String? fallbackSeed,
+  }) {
+    var name = raw.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-');
+    if (name.length > 63) name = name.substring(0, 63);
+    name = name.replaceAll(RegExp(r'^-+|-+$'), '');
+    if (name.isNotEmpty) return name;
+    final seed = (fallbackSeed != null && fallbackSeed.isNotEmpty)
+        ? fallbackSeed
+        : raw;
+    final suffix = sha256
+        .convert(utf8.encode(seed))
+        .toString()
+        .substring(0, 10);
+    return 'site-$suffix';
+  }
+
+  Stream<String> get cloudflareIncomingCallbacks =>
+      api.cloudflareIncomingCallbacks;
+
+  String? publishedUrlFor(String providerId) =>
+      publishedUrlsByProvider[providerId];
 
   bool get isCloudflareConnected => cloudflareStatus?.authenticated == true;
   bool get hasSelectedAccount => (cloudflareStatus?.accountId ?? '').isNotEmpty;
@@ -129,8 +157,46 @@ class PublishingController {
       return false;
     }
     selectedProviderId = target.id;
+    publishedUrl = publishedUrlsByProvider[target.id];
     clearError();
     return true;
+  }
+
+  Future<void> _loadPersistedPublishedUrls() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      for (final provider in providers) {
+        final saved = prefs.getString('$_publishedUrlPrefPrefix${provider.id}');
+        if (saved != null && saved.trim().isNotEmpty) {
+          publishedUrlsByProvider[provider.id] = saved.trim();
+        }
+      }
+      publishedUrl = publishedUrlsByProvider[selectedProviderId];
+    } catch (_) {}
+  }
+
+  Future<void> _savePublishedUrl(String providerId, String url) async {
+    final clean = url.trim();
+    if (clean.isEmpty) return;
+    publishedUrlsByProvider[providerId] = clean;
+    if (selectedProviderId == providerId) {
+      publishedUrl = clean;
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('$_publishedUrlPrefPrefix$providerId', clean);
+    } catch (_) {}
+  }
+
+  Future<void> _clearPublishedUrl(String providerId) async {
+    publishedUrlsByProvider.remove(providerId);
+    if (selectedProviderId == providerId) {
+      publishedUrl = null;
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('$_publishedUrlPrefPrefix$providerId');
+    } catch (_) {}
   }
 
   Future<void> _refreshPendingAuthFlag() async {
@@ -146,6 +212,7 @@ class PublishingController {
   }
 
   Future<void> loadAllHostStates() async {
+    await _loadPersistedPublishedUrls();
     try {
       gitHubStatus = await gitHub.loadStatus();
     } catch (_) {}
@@ -206,6 +273,27 @@ class PublishingController {
     }
   }
 
+  Future<void> connectCloudflareWithToken(String token) async {
+    clearError();
+    progressMessage = 'در حال بررسی توکن و اتصال به Cloudflare...';
+    try {
+      await api.connectCloudflareWithToken(token);
+      await loadCloudflareState();
+      if (cloudflareStatus?.authenticated != true) {
+        throw const ApiException(
+          'توکن بررسی شد اما حساب فعالی در Cloudflare تأیید نشد.',
+        );
+      }
+      hasPendingCloudflareAuth = false;
+    } catch (e) {
+      lastError = e.toString();
+      lastFailedAction = 'connect_token';
+      rethrow;
+    } finally {
+      progressMessage = null;
+    }
+  }
+
   Future<void> completeCloudflareCallback(String callbackUrl) async {
     clearError();
     progressMessage = 'در حال تأیید و تکمیل اتصال Cloudflare...';
@@ -246,8 +334,11 @@ class PublishingController {
       );
       cloudflareProjects = const [];
       hasPendingCloudflareAuth = false;
-      lastPublishResult = null;
-      publishedUrl = null;
+      if (lastPublishResult?.providerId == 'cloudflare-pages' ||
+          lastPublishResult?.providerId == null) {
+        lastPublishResult = null;
+      }
+      await _clearPublishedUrl('cloudflare-pages');
     } catch (e) {
       lastError = e.toString();
       lastFailedAction = 'disconnect';
@@ -394,7 +485,7 @@ class PublishingController {
         },
       );
       lastPublishResult = result;
-      publishedUrl = result.url;
+      await _savePublishedUrl('cloudflare-pages', result.url);
       return result;
     } catch (e) {
       lastError = e.toString();
@@ -438,8 +529,8 @@ class PublishingController {
       gitHubStatus = await gitHub.loadStatus();
       if (lastPublishResult?.providerId == 'github-pages') {
         lastPublishResult = null;
-        publishedUrl = null;
       }
+      await _clearPublishedUrl('github-pages');
     } catch (e) {
       lastError = e.toString();
       lastFailedAction = 'disconnect_github';
@@ -471,7 +562,7 @@ class PublishingController {
       );
       gitHubStatus = await gitHub.loadStatus();
       lastPublishResult = result;
-      publishedUrl = result.url;
+      await _savePublishedUrl('github-pages', result.url);
       return result;
     } catch (e) {
       lastError = e.toString();
@@ -517,8 +608,8 @@ class PublishingController {
       arvanStatus = await arvan.loadStatus();
       if (lastPublishResult?.providerId == 'arvan-cloud') {
         lastPublishResult = null;
-        publishedUrl = null;
       }
+      await _clearPublishedUrl('arvan-cloud');
     } catch (e) {
       lastError = e.toString();
       lastFailedAction = 'disconnect_arvan';
@@ -552,7 +643,7 @@ class PublishingController {
       );
       arvanStatus = await arvan.loadStatus();
       lastPublishResult = result;
-      publishedUrl = result.url;
+      await _savePublishedUrl('arvan-cloud', result.url);
       return result;
     } catch (e) {
       lastError = e.toString();
@@ -586,8 +677,8 @@ class PublishingController {
       ftpStatus = await ftp.loadStatus();
       if (lastPublishResult?.providerId == 'ftp') {
         lastPublishResult = null;
-        publishedUrl = null;
       }
+      await _clearPublishedUrl('ftp');
     } catch (e) {
       lastError = e.toString();
       lastFailedAction = 'disconnect_ftp';
@@ -615,7 +706,7 @@ class PublishingController {
       );
       ftpStatus = await ftp.loadStatus();
       lastPublishResult = result;
-      publishedUrl = result.url;
+      await _savePublishedUrl('ftp', result.url);
       return result;
     } catch (e) {
       lastError = e.toString();

@@ -11,11 +11,18 @@ const _apiPrefix = kIsWeb ? '/api/cloudflare-pages' : '/client/v4';
 
 class _FakeCloudflareAuth implements CloudflareAuth {
   String? token;
+  String? mode;
   bool pending = false;
   final Map<String, String> preferences = {};
 
   @override
   bool get configured => true;
+
+  @override
+  String? get authMode => mode;
+
+  @override
+  Stream<String> get incomingCallbacks => const Stream.empty();
 
   @override
   Future<String?> accessToken() async => token;
@@ -26,6 +33,7 @@ class _FakeCloudflareAuth implements CloudflareAuth {
   @override
   Future<void> clearLocalSession() async {
     token = null;
+    mode = null;
     pending = false;
     preferences.clear();
   }
@@ -36,6 +44,7 @@ class _FakeCloudflareAuth implements CloudflareAuth {
   @override
   Future<void> completeAuthorizationWithCallback(String callbackUrl) async {
     pending = false;
+    mode = 'oauth';
     token = 'oauth-access-token';
   }
 
@@ -47,7 +56,15 @@ class _FakeCloudflareAuth implements CloudflareAuth {
   @override
   Future<void> connect() async {
     pending = false;
+    mode = 'oauth';
     token = 'oauth-access-token';
+  }
+
+  @override
+  Future<void> setApiToken(String value) async {
+    pending = false;
+    mode = 'api_token';
+    token = value;
   }
 
   @override
@@ -211,5 +228,34 @@ void main() {
         ),
       ),
     );
+  });
+
+  test('connectCloudflareWithToken verifies token via accounts API and sets api_token mode', () async {
+    final client = _CloudflareMockClient();
+    final auth = _FakeCloudflareAuth();
+    final api = StudioApiClient(httpClient: client, cloudflareAuth: auth);
+
+    await api.connectCloudflareWithToken('  cf-token-abc  ');
+    final status = await api.getCloudflareStatus();
+
+    expect(status.authenticated, isTrue);
+    expect(status.authMode, 'api_token');
+    expect(status.accountId, 'account-1');
+    expect(await auth.accessToken(), 'cf-token-abc');
+    expect(client.calls, contains('GET $_apiPrefix/accounts'));
+    expect(client.authorizationHeaders, contains('Bearer cf-token-abc'));
+  });
+
+  test('connectCloudflareWithToken rejects empty token without storing credentials', () async {
+    final client = _CloudflareMockClient();
+    final auth = _FakeCloudflareAuth();
+    final api = StudioApiClient(httpClient: client, cloudflareAuth: auth);
+
+    await expectLater(
+      api.connectCloudflareWithToken('   '),
+      throwsA(isA<ApiException>()),
+    );
+    expect(await auth.accessToken(), isNull);
+    expect(client.calls, isEmpty);
   });
 }

@@ -25,11 +25,12 @@ class MainActivity : FlutterActivity() {
     private var authorizationResult: MethodChannel.Result? = null
     private var awaitingOAuthResume = false
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var oauthChannel: MethodChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
-            .setMethodCallHandler { call, result ->
+        oauthChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+        oauthChannel?.setMethodCallHandler { call, result ->
                 try {
                     when (call.method) {
                         "secure.read" -> {
@@ -112,7 +113,11 @@ class MainActivity : FlutterActivity() {
                 authorizationResult = null
                 pendingResult.success(callbackUri.toString())
             } else {
-                pendingCallback = callbackUri.toString()
+                val url = callbackUri.toString()
+                pendingCallback = url
+                mainHandler.post {
+                    oauthChannel?.invokeMethod("oauth.onCallback", url)
+                }
             }
         }
     }
@@ -121,14 +126,14 @@ class MainActivity : FlutterActivity() {
         super.onResume()
         if (awaitingOAuthResume && authorizationResult != null) {
             awaitingOAuthResume = false
-            // Give onNewIntent a short window in case app-link delivery lags slightly.
+            // Give onNewIntent a generous window in case app-link delivery lags slightly.
             mainHandler.postDelayed({
                 val pendingResult = authorizationResult
                 if (pendingResult != null && pendingCallback == null) {
                     authorizationResult = null
                     pendingResult.success(null)
                 }
-            }, 400)
+            }, 900)
         }
     }
 

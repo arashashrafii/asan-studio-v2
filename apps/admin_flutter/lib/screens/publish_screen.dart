@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -6,6 +8,7 @@ import '../services/api_client.dart';
 import '../services/arvan_cloud_publisher.dart';
 import '../services/ftp_publisher.dart';
 import '../services/github_pages_publisher.dart';
+import '../state/publishing_controller.dart';
 import '../state/studio_controller.dart';
 import '../widgets/studio_ui.dart';
 
@@ -18,8 +21,18 @@ class PublishScreen extends StatefulWidget {
   State<PublishScreen> createState() => _PublishScreenState();
 }
 
-class _PublishScreenState extends State<PublishScreen> {
+class _PublishScreenState extends State<PublishScreen>
+    with WidgetsBindingObserver {
   final TextEditingController _callbackController = TextEditingController();
+
+  // Cloudflare Pages fields
+  final TextEditingController _cfTokenController = TextEditingController();
+  final TextEditingController _cfProjectController = TextEditingController();
+  bool _cfUseTokenAuth = false;
+  bool _cfAuthChoiceInitialized = false;
+  bool _cfObscureToken = true;
+  bool _cfHydrated = false;
+  StreamSubscription<String>? _cfCallbackSub;
 
   // GitHub Pages fields
   final TextEditingController _ghTokenController = TextEditingController();
@@ -27,6 +40,7 @@ class _PublishScreenState extends State<PublishScreen> {
   final TextEditingController _ghBranchController = TextEditingController(
     text: 'gh-pages',
   );
+  bool _ghObscureToken = true;
   bool _ghHydrated = false;
 
   // ArvanCloud fields
@@ -56,11 +70,31 @@ class _PublishScreenState extends State<PublishScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _cfCallbackSub = widget.controller.cloudflareIncomingCallbacks.listen((url) {
+      if (!mounted) return;
+      final c = widget.controller;
+      if (!c.busy && c.cloudflareStatus?.authenticated != true) {
+        c.completeCloudflareCallback(url);
+      }
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _loadInitialStates();
       }
     });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      final c = widget.controller;
+      if (!c.busy &&
+          c.cloudflareStatus?.authenticated != true &&
+          c.hasPendingCloudflareAuth) {
+        c.loadCloudflareState();
+      }
+    }
   }
 
   Future<void> _loadInitialStates() async {
@@ -72,6 +106,22 @@ class _PublishScreenState extends State<PublishScreen> {
   void _hydrateHostFields() {
     final c = widget.controller;
     final defaultSlug = c.derivedCloudflareProjectName;
+
+    if (!_cfAuthChoiceInitialized) {
+      _cfUseTokenAuth = !c.cloudflareOAuthConfigured;
+      _cfAuthChoiceInitialized = true;
+    }
+
+    if (!_cfHydrated) {
+      final cf = c.cloudflareStatus;
+      if ((cf?.projectName ?? '').isNotEmpty) {
+        _cfProjectController.text = cf!.projectName!;
+        _cfHydrated = true;
+      } else if (defaultSlug.isNotEmpty && _cfProjectController.text.isEmpty) {
+        _cfProjectController.text = defaultSlug;
+        if (cf != null) _cfHydrated = true;
+      }
+    }
 
     if (!_ghHydrated) {
       final gh = c.gitHubStatus;
@@ -137,7 +187,11 @@ class _PublishScreenState extends State<PublishScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _cfCallbackSub?.cancel();
     _callbackController.dispose();
+    _cfTokenController.dispose();
+    _cfProjectController.dispose();
     _ghTokenController.dispose();
     _ghRepoController.dispose();
     _ghBranchController.dispose();
@@ -154,6 +208,16 @@ class _PublishScreenState extends State<PublishScreen> {
     super.dispose();
   }
 
+  Uri? _parseHttpUri(String? raw) {
+    final uri = Uri.tryParse(raw ?? '');
+    if (uri != null &&
+        (uri.scheme == 'https' || uri.scheme == 'http') &&
+        uri.host.isNotEmpty) {
+      return uri;
+    }
+    return null;
+  }
+
   Future<void> _submitCallback() async {
     final value = _callbackController.text.trim();
     if (value.isEmpty) {
@@ -166,6 +230,21 @@ class _PublishScreenState extends State<PublishScreen> {
     await widget.controller.completeCloudflareCallback(value);
     if (mounted && widget.controller.cloudflareStatus?.authenticated == true) {
       _callbackController.clear();
+    }
+  }
+
+  Future<void> _submitCloudflareTokenConnect() async {
+    final token = _cfTokenController.text.trim();
+    if (token.isEmpty) {
+      widget.controller.showMessage(
+        'لطفاً توکن API کلودفلر را وارد کنید.',
+        isError: true,
+      );
+      return;
+    }
+    await widget.controller.connectCloudflareWithToken(token);
+    if (mounted && widget.controller.cloudflareStatus?.authenticated == true) {
+      _cfTokenController.clear();
     }
   }
 
@@ -268,11 +347,16 @@ class _PublishScreenState extends State<PublishScreen> {
         final progress = controller.publishProgressMessage;
         final error = controller.publishError;
         final lastResult = controller.lastPublishResult;
-        final url = Uri.tryParse(controller.publishedUrl ?? '');
-        final hasPublishedUrl =
-            url != null &&
-            (url.scheme == 'https' || url.scheme == 'http') &&
-            url.host.isNotEmpty;
+        final cfUrl = _parseHttpUri(
+          controller.publishedUrlForProvider('cloudflare-pages'),
+        );
+        final ghUrl = _parseHttpUri(
+          controller.publishedUrlForProvider('github-pages'),
+        );
+        final arvanUrl = _parseHttpUri(
+          controller.publishedUrlForProvider('arvan-cloud'),
+        );
+        final ftpUrl = _parseHttpUri(controller.publishedUrlForProvider('ftp'));
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -306,8 +390,8 @@ class _PublishScreenState extends State<PublishScreen> {
                 progress: progress,
                 error: error,
                 lastResult: lastResult,
-                url: url,
-                hasPublishedUrl: hasPublishedUrl,
+                url: ghUrl,
+                hasPublishedUrl: ghUrl != null,
               ),
               'arvan-cloud' => _buildArvanCard(
                 context: context,
@@ -315,8 +399,8 @@ class _PublishScreenState extends State<PublishScreen> {
                 progress: progress,
                 error: error,
                 lastResult: lastResult,
-                url: url,
-                hasPublishedUrl: hasPublishedUrl,
+                url: arvanUrl,
+                hasPublishedUrl: arvanUrl != null,
               ),
               'ftp' => _buildFtpCard(
                 context: context,
@@ -324,8 +408,8 @@ class _PublishScreenState extends State<PublishScreen> {
                 progress: progress,
                 error: error,
                 lastResult: lastResult,
-                url: url,
-                hasPublishedUrl: hasPublishedUrl,
+                url: ftpUrl,
+                hasPublishedUrl: ftpUrl != null,
               ),
               _ => _buildCloudflareCard(
                 context: context,
@@ -333,8 +417,8 @@ class _PublishScreenState extends State<PublishScreen> {
                 progress: progress,
                 error: error,
                 lastResult: lastResult,
-                url: url,
-                hasPublishedUrl: hasPublishedUrl,
+                url: cfUrl,
+                hasPublishedUrl: cfUrl != null,
               ),
             },
           ],
@@ -357,14 +441,22 @@ class _PublishScreenState extends State<PublishScreen> {
     final connected = status?.authenticated == true;
     final accounts = status?.accounts ?? const [];
     final accountName = status?.accountName?.trim();
-    final targetProject = (status?.projectName?.trim().isNotEmpty ?? false)
-        ? status!.projectName!
-        : controller.derivedCloudflareProjectName;
+    final projects = controller.cloudflareProjects;
+    final rawProjectInput = _cfProjectController.text.trim();
+    final sanitizedProject = PublishingController.normalizeCloudflareProjectName(
+      rawProjectInput.isNotEmpty
+          ? rawProjectInput
+          : (status?.projectName ?? controller.derivedCloudflareProjectName),
+      fallbackSeed: controller.content?.site.name ?? 'asan-site',
+    );
+    final authBadgeText = status?.authMode == 'api_token'
+        ? 'توکن API'
+        : 'OAuth';
 
     return StudioSectionCard(
       title: 'Cloudflare Pages',
       subtitle: connected && accountName != null && accountName.isNotEmpty
-          ? 'حساب فعال: $accountName'
+          ? 'حساب فعال: $accountName ($authBadgeText)'
           : 'انتشار مستقیم خروجی استاتیک روی Cloudflare Pages',
       icon: Icons.cloud_outlined,
       trailing: StudioStatusBadge(
@@ -378,6 +470,66 @@ class _PublishScreenState extends State<PublishScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ..._buildSharedAlerts(progress: progress, error: error),
+          if (!connected) ...[
+            Wrap(
+              spacing: StudioSpacing.sm,
+              runSpacing: StudioSpacing.xs,
+              children: [
+                if (controller.cloudflareOAuthConfigured)
+                  ChoiceChip(
+                    label: const Text('ورود سریع (OAuth)'),
+                    selected: !_cfUseTokenAuth,
+                    onSelected: controller.busy
+                        ? null
+                        : (_) => setState(() => _cfUseTokenAuth = false),
+                  ),
+                ChoiceChip(
+                  label: const Text('اتصال با توکن API (مستقل از دامنه)'),
+                  selected: _cfUseTokenAuth,
+                  onSelected: controller.busy
+                      ? null
+                      : (_) => setState(() => _cfUseTokenAuth = true),
+                ),
+              ],
+            ),
+            const SizedBox(height: StudioSpacing.md),
+            if (_cfUseTokenAuth) ...[
+              TextField(
+                controller: _cfTokenController,
+                enabled: !controller.busy,
+                obscureText: _cfObscureToken,
+                decoration: InputDecoration(
+                  labelText: 'توکن API کلودفلر',
+                  hintText: 'توکن ساخته‌شده در Cloudflare Dashboard',
+                  suffixIcon: IconButton(
+                    tooltip: _cfObscureToken ? 'نمایش' : 'مخفی',
+                    icon: Icon(
+                      _cfObscureToken
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                    ),
+                    onPressed: () =>
+                        setState(() => _cfObscureToken = !_cfObscureToken),
+                  ),
+                ),
+                onSubmitted: (_) => _submitCloudflareTokenConnect(),
+              ),
+              const SizedBox(height: StudioSpacing.sm),
+              _TokenGuideBox(
+                title: 'راهنمای ساخت توکن Cloudflare (مستقل از دامنه)',
+                steps: const [
+                  '۱. در صفحهٔ API Tokens روی «Create Token» و سپس «Create Custom Token» بزنید.',
+                  '۲. در بخش Permissions دو دسترسی اضافه کنید: Account → Cloudflare Pages → Edit و Account → Account Settings → Read.',
+                  '۳. توکن ساخته شده را کپی کرده و در کادر بالا وارد کنید.',
+                ],
+                actionLabel: 'ساخت توکن در Cloudflare',
+                onOpenGuide: () => launchUrl(
+                  Uri.parse('https://dash.cloudflare.com/profile/api-tokens'),
+                ),
+              ),
+              const SizedBox(height: StudioSpacing.md),
+            ],
+          ],
           if (connected && accounts.length > 1) ...[
             DropdownButtonFormField<String>(
               initialValue: accounts.any((a) => a.id == status?.accountId)
@@ -406,19 +558,55 @@ class _PublishScreenState extends State<PublishScreen> {
             ),
             const SizedBox(height: StudioSpacing.md),
           ],
-          if (targetProject.isNotEmpty) ...[
-            _DestinationPreviewBox(
-              label: 'مسیر مقصد Cloudflare Pages',
-              value: 'https://$targetProject.pages.dev',
+          TextField(
+            controller: _cfProjectController,
+            enabled: !controller.busy,
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(
+              labelText: 'نام پروژه Cloudflare Pages',
+              hintText: 'my-site (حروف کوچک انگلیسی، عدد و خط تیره)',
             ),
-            const SizedBox(height: StudioSpacing.md),
+          ),
+          if (connected && projects.isNotEmpty) ...[
+            const SizedBox(height: StudioSpacing.xs),
+            Wrap(
+              spacing: StudioSpacing.xs,
+              runSpacing: StudioSpacing.xs,
+              children: [
+                for (final project in projects.take(6))
+                  ActionChip(
+                    label: Text(project.name),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: controller.busy
+                        ? null
+                        : () {
+                            setState(() {
+                              _cfProjectController.text = project.name;
+                            });
+                          },
+                  ),
+              ],
+            ),
           ],
+          const SizedBox(height: StudioSpacing.md),
+          if (hasPublishedUrl && url != null)
+            _DestinationPreviewBox(
+              label: 'نشانی زنده سایت در Cloudflare Pages',
+              value: url.toString(),
+            )
+          else if (sanitizedProject.isNotEmpty)
+            _PendingDestinationNoteBox(
+              title: 'پروژه آمادهٔ ساخت: $sanitizedProject',
+              message:
+                  'در اولین انتشار، پروژه روی Cloudflare ساخته می‌شود و نشانی نهایی سایت پس از اولین انتشار در همین بخش ارائه خواهد شد.',
+            ),
+          const SizedBox(height: StudioSpacing.md),
           Wrap(
             spacing: StudioSpacing.sm,
             runSpacing: StudioSpacing.sm,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              if (!connected)
+              if (!connected && !_cfUseTokenAuth)
                 FilledButton.icon(
                   onPressed: controller.busy
                       ? null
@@ -426,9 +614,20 @@ class _PublishScreenState extends State<PublishScreen> {
                   icon: const Icon(Icons.cloud_outlined),
                   label: const Text('Connect Cloudflare'),
                 ),
+              if (!connected && _cfUseTokenAuth)
+                FilledButton.icon(
+                  onPressed: controller.busy
+                      ? null
+                      : _submitCloudflareTokenConnect,
+                  icon: const Icon(Icons.vpn_key_outlined),
+                  label: const Text('اتصال با توکن Cloudflare'),
+                ),
               FilledButton.icon(
                 onPressed: controller.canPublishCloudflareProduction
-                    ? () => controller.publishCloudflare('production')
+                    ? () => controller.publishCloudflare(
+                        'production',
+                        projectName: _cfProjectController.text.trim(),
+                      )
                     : null,
                 icon: const Icon(Icons.rocket_launch_outlined),
                 label: const Text('انتشار در Cloudflare'),
@@ -456,7 +655,9 @@ class _PublishScreenState extends State<PublishScreen> {
                 ),
             ],
           ),
-          if (!connected && controller.hasPendingCloudflareAuth) ...[
+          if (!connected &&
+              !_cfUseTokenAuth &&
+              controller.hasPendingCloudflareAuth) ...[
             const SizedBox(height: StudioSpacing.lg),
             Container(
               padding: const EdgeInsets.all(StudioSpacing.md),
@@ -546,14 +747,9 @@ class _PublishScreenState extends State<PublishScreen> {
       repoInput,
       username: owner.isNotEmpty ? owner : null,
     );
-    final isRootSite =
-        owner.isNotEmpty &&
-        normalizedRepo.toLowerCase() == '${owner.toLowerCase()}.github.io';
-    final targetUrl = owner.isNotEmpty
-        ? (isRootSite
-              ? 'https://$owner.github.io/'
-              : 'https://$owner.github.io/$normalizedRepo/')
-        : 'https://<username>.github.io/$normalizedRepo/';
+    final branch = _ghBranchController.text.trim().isNotEmpty
+        ? _ghBranchController.text.trim()
+        : 'gh-pages';
 
     return StudioSectionCard(
       title: 'GitHub Pages',
@@ -576,30 +772,44 @@ class _PublishScreenState extends State<PublishScreen> {
             TextField(
               controller: _ghTokenController,
               enabled: !controller.busy,
-              obscureText: true,
-              decoration: const InputDecoration(
+              obscureText: _ghObscureToken,
+              decoration: InputDecoration(
                 labelText: 'توکن دسترسی GitHub (Personal Access Token)',
                 hintText: 'ghp_... یا github_pat_...',
-              ),
-            ),
-            const SizedBox(height: StudioSpacing.sm),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TextButton.icon(
-                onPressed: () => launchUrl(
-                  Uri.parse(
-                    'https://github.com/settings/tokens/new?description=Asan%20Studio&scopes=repo',
+                suffixIcon: IconButton(
+                  tooltip: _ghObscureToken ? 'نمایش' : 'مخفی',
+                  icon: Icon(
+                    _ghObscureToken
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
                   ),
+                  onPressed: () =>
+                      setState(() => _ghObscureToken = !_ghObscureToken),
                 ),
-                icon: const Icon(Icons.open_in_new_rounded),
-                label: const Text('ساخت توکن در GitHub با دسترسی repo'),
               ),
+              onSubmitted: (_) => _submitGitHubConnect(),
             ),
             const SizedBox(height: StudioSpacing.sm),
+            _TokenGuideBox(
+              title: 'راهنمای ساخت توکن GitHub',
+              steps: const [
+                '۱. روی دکمهٔ پایین بزنید تا فرم ساخت توکن با دسترسی «repo» آماده باز شود.',
+                '۲. در صفحهٔ GitHub روی «Generate token» کلیک کنید و مقدار ساخته‌شده را کپی نمایید.',
+                '۳. توکن را در کادر بالا وارد کنید (برای ساخت مخزن و فعال‌سازی خودکار Pages کافی است).',
+              ],
+              actionLabel: 'ساخت توکن در GitHub با دسترسی repo',
+              onOpenGuide: () => launchUrl(
+                Uri.parse(
+                  'https://github.com/settings/tokens/new?description=Asan%20Studio&scopes=repo',
+                ),
+              ),
+            ),
+            const SizedBox(height: StudioSpacing.md),
           ],
           TextField(
             controller: _ghRepoController,
             enabled: !controller.busy,
+            onChanged: (_) => setState(() {}),
             decoration: const InputDecoration(
               labelText: 'نام مخزن GitHub',
               hintText: 'my-site یا username.github.io',
@@ -609,16 +819,26 @@ class _PublishScreenState extends State<PublishScreen> {
           TextField(
             controller: _ghBranchController,
             enabled: !controller.busy,
+            onChanged: (_) => setState(() {}),
             decoration: const InputDecoration(
               labelText: 'شاخه انتشار (Branch)',
               hintText: 'gh-pages',
             ),
           ),
           const SizedBox(height: StudioSpacing.md),
-          _DestinationPreviewBox(
-            label: 'نشانی پیش‌بینی‌شده GitHub Pages',
-            value: targetUrl,
-          ),
+          if (hasPublishedUrl && url != null)
+            _DestinationPreviewBox(
+              label: 'نشانی زنده سایت در GitHub Pages',
+              value: url.toString(),
+            )
+          else
+            _PendingDestinationNoteBox(
+              title: owner.isNotEmpty
+                  ? 'مخزن آمادهٔ ساخت: $owner/$normalizedRepo (شاخه: $branch)'
+                  : 'مخزن آمادهٔ ساخت: $normalizedRepo (شاخه: $branch)',
+              message:
+                  'در اولین انتشار، مخزن و GitHub Pages به‌صورت خودکار ساخته و فعال می‌شوند و نشانی نهایی پس از اولین انتشار ارائه می‌گردد.',
+            ),
           const SizedBox(height: StudioSpacing.md),
           Wrap(
             spacing: StudioSpacing.sm,
@@ -634,9 +854,7 @@ class _PublishScreenState extends State<PublishScreen> {
                 onPressed: controller.canPublishGitHub
                     ? () => controller.publishGitHub(
                         repoName: _ghRepoController.text.trim(),
-                        branch: _ghBranchController.text.trim().isEmpty
-                            ? 'gh-pages'
-                            : _ghBranchController.text.trim(),
+                        branch: branch,
                       )
                     : null,
                 icon: const Icon(Icons.rocket_launch_outlined),
@@ -656,6 +874,12 @@ class _PublishScreenState extends State<PublishScreen> {
                       : controller.disconnectGitHub,
                   icon: const Icon(Icons.link_off_rounded),
                   label: const Text('قطع اتصال'),
+                ),
+              if (hasPublishedUrl && url != null)
+                TextButton.icon(
+                  onPressed: () => launchUrl(url),
+                  icon: const Icon(Icons.open_in_new_rounded),
+                  label: const Text('باز کردن سایت منتشرشده'),
                 ),
             ],
           ),
@@ -689,9 +913,6 @@ class _PublishScreenState extends State<PublishScreen> {
     final endpoint = _arvanCustomRegion
         ? _arvanEndpointController.text.trim()
         : 's3.$_arvanRegion.arvanstorage.ir';
-    final previewWebsite = endpoint.endsWith('.arvanstorage.ir')
-        ? 'https://$bucket.s3-website.$_arvanRegion.arvanstorage.ir/'
-        : 'https://$endpoint/$bucket/index.html';
 
     return StudioSectionCard(
       title: 'ابر آروان',
@@ -726,6 +947,17 @@ class _PublishScreenState extends State<PublishScreen> {
               decoration: const InputDecoration(
                 labelText: 'Secret Key ابر آروان',
               ),
+            ),
+            const SizedBox(height: StudioSpacing.sm),
+            _TokenGuideBox(
+              title: 'راهنمای دریافت کلیدهای ابر آروان',
+              steps: const [
+                '۱. وارد پنل کاربری ابر آروان (بخش فضای ابری / Object Storage) شوید.',
+                '۲. از بخش کلیدهای دسترسی، Access Key و Secret Key بسازید و در بالا وارد کنید.',
+              ],
+              actionLabel: 'ورود به پنل ابر آروان',
+              onOpenGuide: () =>
+                  launchUrl(Uri.parse('https://panel.arvancloud.ir/')),
             ),
             const SizedBox(height: StudioSpacing.md),
           ],
@@ -762,6 +994,7 @@ class _PublishScreenState extends State<PublishScreen> {
             TextField(
               controller: _arvanEndpointController,
               enabled: !controller.busy,
+              onChanged: (_) => setState(() {}),
               decoration: const InputDecoration(
                 labelText: 'دامنه Endpoint ابر آروان',
                 hintText: 's3.ir-thr-at1.arvanstorage.ir',
@@ -772,16 +1005,24 @@ class _PublishScreenState extends State<PublishScreen> {
           TextField(
             controller: _arvanBucketController,
             enabled: !controller.busy,
+            onChanged: (_) => setState(() {}),
             decoration: const InputDecoration(
               labelText: 'نام باکت (Bucket)',
               hintText: 'my-site-bucket',
             ),
           ),
           const SizedBox(height: StudioSpacing.md),
-          _DestinationPreviewBox(
-            label: 'نشانی میزبانی ایستا ابر آروان',
-            value: previewWebsite,
-          ),
+          if (hasPublishedUrl && url != null)
+            _DestinationPreviewBox(
+              label: 'نشانی زنده سایت در ابر آروان',
+              value: url.toString(),
+            )
+          else
+            _PendingDestinationNoteBox(
+              title: 'باکت آمادهٔ ساخت: $bucket ($endpoint)',
+              message:
+                  'در اولین انتشار، باکت و میزبانی وب ایستا به‌صورت خودکار ساخته می‌شوند و نشانی نهایی سایت پس از اولین انتشار ارائه می‌گردد.',
+            ),
           const SizedBox(height: StudioSpacing.md),
           Wrap(
             spacing: StudioSpacing.sm,
@@ -820,6 +1061,12 @@ class _PublishScreenState extends State<PublishScreen> {
                       : controller.disconnectArvan,
                   icon: const Icon(Icons.link_off_rounded),
                   label: const Text('قطع اتصال'),
+                ),
+              if (hasPublishedUrl && url != null)
+                TextButton.icon(
+                  onPressed: () => launchUrl(url),
+                  icon: const Icon(Icons.open_in_new_rounded),
+                  label: const Text('باز کردن سایت منتشرشده'),
                 ),
             ],
           ),
@@ -937,6 +1184,13 @@ class _PublishScreenState extends State<PublishScreen> {
                 ? null
                 : (v) => setState(() => _ftpUseFtps = v),
           ),
+          if (hasPublishedUrl && url != null) ...[
+            const SizedBox(height: StudioSpacing.sm),
+            _DestinationPreviewBox(
+              label: 'نشانی سایت منتشرشده روی FTP',
+              value: url.toString(),
+            ),
+          ],
           const SizedBox(height: StudioSpacing.sm),
           Wrap(
             spacing: StudioSpacing.sm,
@@ -975,6 +1229,12 @@ class _PublishScreenState extends State<PublishScreen> {
                   onPressed: controller.busy ? null : controller.disconnectFtp,
                   icon: const Icon(Icons.delete_outline_rounded),
                   label: const Text('پاک کردن اطلاعات FTP'),
+                ),
+              if (hasPublishedUrl && url != null)
+                TextButton.icon(
+                  onPressed: () => launchUrl(url),
+                  icon: const Icon(Icons.open_in_new_rounded),
+                  label: const Text('باز کردن سایت منتشرشده'),
                 ),
             ],
           ),
@@ -1053,6 +1313,118 @@ class _PublishScreenState extends State<PublishScreen> {
               icon: const Icon(Icons.open_in_new_rounded),
               label: Text(lastResult.url),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TokenGuideBox extends StatelessWidget {
+  final String title;
+  final List<String> steps;
+  final String actionLabel;
+  final VoidCallback onOpenGuide;
+
+  const _TokenGuideBox({
+    required this.title,
+    required this.steps,
+    required this.actionLabel,
+    required this.onOpenGuide,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(StudioSpacing.md),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerLow,
+        borderRadius: StudioRadius.medium,
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.help_outline_rounded,
+                size: StudioIconSize.sm,
+                color: theme.colorScheme.primary,
+              ),
+              const SizedBox(width: StudioSpacing.xs),
+              Expanded(
+                child: Text(title, style: theme.textTheme.titleSmall),
+              ),
+            ],
+          ),
+          const SizedBox(height: StudioSpacing.xs),
+          for (final step in steps)
+            Padding(
+              padding: const EdgeInsets.only(bottom: StudioSpacing.xxs),
+              child: Text(step, style: theme.textTheme.bodySmall),
+            ),
+          const SizedBox(height: StudioSpacing.xs),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: onOpenGuide,
+              icon: const Icon(Icons.open_in_new_rounded),
+              label: Text(actionLabel),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PendingDestinationNoteBox extends StatelessWidget {
+  final String title;
+  final String message;
+
+  const _PendingDestinationNoteBox({
+    required this.title,
+    required this.message,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: StudioSpacing.md,
+        vertical: StudioSpacing.sm,
+      ),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerLow,
+        borderRadius: StudioRadius.medium,
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Icons.info_outline_rounded,
+            size: StudioIconSize.md,
+            color: theme.colorScheme.primary,
+          ),
+          const SizedBox(width: StudioSpacing.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: StudioSpacing.xxs),
+                Text(message, style: theme.textTheme.bodySmall),
+              ],
+            ),
+          ),
         ],
       ),
     );

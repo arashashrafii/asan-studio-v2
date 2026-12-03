@@ -22,6 +22,8 @@ import 'package:asan_studio/widgets/studio_ui.dart';
 class _WidgetPublishingApi extends StudioApiClient {
   bool _pending = false;
   bool _connected = false;
+  String? _authMode;
+  String? _projectName;
 
   @override
   bool get cloudflareOAuthConfigured => true;
@@ -37,6 +39,8 @@ class _WidgetPublishingApi extends StudioApiClient {
         : const [],
     accountId: _connected ? 'acc-1' : null,
     accountName: _connected ? 'Personal' : null,
+    projectName: _projectName,
+    authMode: _authMode,
     connectionState: _connected ? 'connected' : 'disconnected',
   );
 
@@ -50,15 +54,45 @@ class _WidgetPublishingApi extends StudioApiClient {
   }
 
   @override
+  Future<void> connectCloudflareWithToken(String token) async {
+    _pending = false;
+    _connected = true;
+    _authMode = 'api_token';
+  }
+
+  @override
   Future<void> completeCloudflareCallback(String callbackUrl) async {
     _pending = false;
     _connected = true;
+    _authMode = 'oauth';
+  }
+
+  @override
+  Future<CloudflareProject> createCloudflareProject(String projectName) async {
+    _projectName = projectName;
+    return CloudflareProject(name: projectName, productionBranch: 'main');
+  }
+
+  @override
+  Future<CloudflarePublishResult> publishCloudflare(
+    String environment, {
+    void Function(String message)? onProgress,
+  }) async {
+    final name = _projectName ?? 'studio-demo';
+    return CloudflarePublishResult(
+      url: 'https://$name.pages.dev',
+      verified: true,
+      environment: environment,
+      projectName: name,
+    );
   }
 
   @override
   Future<void> disconnectCloudflare() async {
     _pending = false;
     _connected = false;
+    _authMode = null;
+    _projectName = null;
   }
 }
 
@@ -174,7 +208,7 @@ void main() {
     expect(find.text('حالت آفلاین (تلاش مجدد)'), findsNothing);
   });
 
-  testWidgets('Publishing connects through OAuth without manual API tokens', (
+  testWidgets('Publishing supports both OAuth and domain-independent API token with token guidance', (
     tester,
   ) async {
     final controller = await createTestController();
@@ -187,13 +221,25 @@ void main() {
     final connect = find.widgetWithText(FilledButton, 'Connect Cloudflare');
     expect(connect, findsOneWidget);
     expect(tester.widget<FilledButton>(connect).onPressed, isNotNull);
-    expect(find.text('جزئیات ورود (برای توسعه‌دهندگان)'), findsNothing);
-    expect(find.text('Cloudflare API Token'), findsNothing);
-    expect(find.text('ساخت API Token در Cloudflare'), findsNothing);
+    expect(find.text('ورود سریع (OAuth)'), findsOneWidget);
+    expect(find.text('اتصال با توکن API (مستقل از دامنه)'), findsOneWidget);
     expect(find.text('تکمیل دستی بازگشت OAuth'), findsNothing);
+
+    await tester.tap(
+      find.widgetWithText(ChoiceChip, 'اتصال با توکن API (مستقل از دامنه)'),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('توکن API کلودفلر'), findsOneWidget);
+    expect(find.text('راهنمای ساخت توکن Cloudflare (مستقل از دامنه)'), findsOneWidget);
+    expect(find.text('ساخت توکن در Cloudflare'), findsOneWidget);
+    expect(
+      find.widgetWithText(FilledButton, 'اتصال با توکن Cloudflare'),
+      findsOneWidget,
+    );
   });
 
-  testWidgets('PublishScreen supports pending callback completion and connected UI', (
+  testWidgets('PublishScreen completes OAuth, builds custom target, and reveals live URL after first publish', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
@@ -213,8 +259,15 @@ void main() {
     await tester.tap(find.text('انتشار').first);
     await tester.pumpAndSettle();
 
-    expect(find.text('https://studio-demo.pages.dev'), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, 'Connect Cloudflare'));
+    expect(find.text('https://studio-demo.pages.dev'), findsNothing);
+    expect(find.text('پروژه آمادهٔ ساخت: studio-demo'), findsOneWidget);
+    final connectButton = find.widgetWithText(
+      FilledButton,
+      'Connect Cloudflare',
+    );
+    await tester.ensureVisible(connectButton);
+    await tester.pumpAndSettle();
+    await tester.tap(connectButton);
     await tester.pumpAndSettle();
 
     expect(find.text('تکمیل دستی بازگشت OAuth'), findsOneWidget);
@@ -228,9 +281,40 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(controller.cloudflareStatus?.authenticated, isTrue);
-    expect(find.text('حساب فعال: Personal'), findsOneWidget);
+    expect(find.text('حساب فعال: Personal (OAuth)'), findsOneWidget);
     expect(find.text('قطع اتصال'), findsOneWidget);
     expect(find.text('تکمیل دستی بازگشت OAuth'), findsNothing);
+
+    await tester.ensureVisible(
+      find.widgetWithText(FilledButton, 'انتشار در Cloudflare'),
+    );
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      final finished = Completer<void>();
+      void onChange() {
+        if (!controller.busy &&
+            controller.publishedUrlForProvider('cloudflare-pages') != null &&
+            !finished.isCompleted) {
+          finished.complete();
+        }
+      }
+
+      controller.addListener(onChange);
+      try {
+        await tester.tap(
+          find.widgetWithText(FilledButton, 'انتشار در Cloudflare'),
+        );
+        await finished.future.timeout(const Duration(seconds: 5));
+      } finally {
+        controller.removeListener(onChange);
+      }
+    });
+    await tester.pumpAndSettle();
+
+    expect(find.text('پروژه آمادهٔ ساخت: studio-demo'), findsNothing);
+    expect(find.text('نشانی زنده سایت در Cloudflare Pages'), findsOneWidget);
+    expect(find.text('https://studio-demo.pages.dev'), findsWidgets);
+    expect(find.text('باز کردن سایت منتشرشده'), findsOneWidget);
   });
 
   testWidgets('PublishScreen switches cleanly between all four hosting providers', (

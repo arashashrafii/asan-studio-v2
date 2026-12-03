@@ -50,6 +50,9 @@ class _OAuthBridge implements CloudflareOAuthBridge {
   }
 
   @override
+  Stream<String> get incomingCallbacks => const Stream.empty();
+
+  @override
   Future<String?> takePendingCallback() async {
     final value = callback;
     callback = null;
@@ -252,6 +255,33 @@ void main() {
         'https://dash.cloudflare.com/oauth2/token',
         'http://localhost:3000/api/cloudflare-oauth/token',
       ]);
+    },
+  );
+
+  test(
+    'supports domain-independent Cloudflare API token session without OAuth config',
+    () async {
+      final bridge = _OAuthBridge();
+      final httpClient = _OAuthHttpClient();
+      final auth = CloudflareOAuthSession(
+        clientId: '',
+        redirectUri: '',
+        bridge: bridge,
+        httpClient: httpClient,
+      );
+
+      expect(auth.configured, isFalse);
+      expect(auth.authMode, isNull);
+
+      await auth.setApiToken('cf-api-token-123');
+      expect(auth.authMode, 'api_token');
+      expect(await auth.accessToken(), 'cf-api-token-123');
+
+      await auth.disconnect();
+      expect(auth.authMode, isNull);
+      expect(await auth.accessToken(), isNull);
+      expect(bridge.secrets, isEmpty);
+      expect(httpClient.requests, isEmpty);
     },
   );
 }

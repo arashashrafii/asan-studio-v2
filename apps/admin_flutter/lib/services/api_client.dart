@@ -107,6 +107,7 @@ class CloudflareStatus {
   final String? projectName;
   final String? projectProductionBranch;
   final String connectionState;
+  final String? authMode;
   final String? statusError;
   final bool retryable;
 
@@ -118,6 +119,7 @@ class CloudflareStatus {
     this.projectName,
     this.projectProductionBranch,
     this.connectionState = 'disconnected',
+    this.authMode,
     this.statusError,
     this.retryable = false,
   });
@@ -138,6 +140,7 @@ class CloudflareStatus {
             ((json['authenticated'] as bool? ?? false)
                 ? 'connected'
                 : 'disconnected'),
+        authMode: json['authMode'] as String?,
         statusError: json['statusError'] as String?,
         retryable: json['retryable'] as bool? ?? false,
       );
@@ -163,6 +166,10 @@ class StudioApiClient implements StudioApiGateway {
 
   @override
   bool get cloudflareOAuthConfigured => _cloudflareAuth.configured;
+
+  @override
+  Stream<String> get cloudflareIncomingCallbacks =>
+      _cloudflareAuth.incomingCallbacks;
 
   static const _cloudflareApiRoot = 'https://api.cloudflare.com/client/v4';
   static const _maxCloudflareFiles = 20000;
@@ -247,11 +254,9 @@ class StudioApiClient implements StudioApiGateway {
   }
 
   Future<void> _restoreCloudflareSession() async {
-    if (!_cloudflareAuth.configured) {
-      _clearCloudflareRuntimeState();
-      return;
+    if (_cloudflareAuth.configured) {
+      await _cloudflareAuth.completePendingAuthorization();
     }
-    await _cloudflareAuth.completePendingAuthorization();
     final token = await _cloudflareAuth.accessToken();
     if (token == null || token.isEmpty) {
       _clearCloudflareRuntimeState();
@@ -421,6 +426,7 @@ class StudioApiClient implements StudioApiGateway {
       projectName: _cloudflareProjectName,
       projectProductionBranch: _cloudflareProjectProductionBranch,
       connectionState: connected ? 'connected' : 'disconnected',
+      authMode: connected ? _cloudflareAuth.authMode : null,
     );
   }
 
@@ -486,6 +492,40 @@ class StudioApiClient implements StudioApiGateway {
     await _cloudflareAuth.connect();
     _clearCloudflareRuntimeState();
     await _restoreCloudflareSession();
+  }
+
+  @override
+  Future<void> connectCloudflareWithToken(String token) async {
+    final clean = token.trim();
+    if (clean.isEmpty) {
+      throw const ApiException('لطفاً توکن API کلودفلر را وارد کنید.');
+    }
+    final accountsResponse = await _cloudflareRequest(
+      'GET',
+      '/accounts?per_page=50',
+      token: clean,
+    );
+    final accounts = _cloudflareResultList(accountsResponse)
+        .whereType<Map<String, dynamic>>()
+        .map(CloudflareAccount.fromJson)
+        .where((account) => account.id.isNotEmpty)
+        .toList();
+    if (accounts.isEmpty) {
+      throw const ApiException(
+        'این توکن به هیچ حساب Cloudflare دسترسی ندارد. مجوز Account Settings: Read را بررسی کنید.',
+      );
+    }
+    await _cloudflareAuth.setApiToken(clean);
+    _clearCloudflareRuntimeState();
+    _cloudflareToken = clean;
+    _cloudflareAccounts = accounts;
+    final savedAccountId = await _cloudflareAuth.readPreference('account');
+    _cloudflareAccountId = accounts.any((item) => item.id == savedAccountId)
+        ? savedAccountId
+        : accounts.first.id;
+    await _cloudflareAuth.writePreference('account', _cloudflareAccountId!);
+    _cloudflareAccountsLoaded = true;
+    await getCloudflareProjects();
   }
 
   @override

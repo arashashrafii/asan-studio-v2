@@ -67,8 +67,7 @@
     <p id="status">Returning to Asan Studio…</p>
     <div id="fallback" class="fallback">
       <p id="fallback-text">
-        If Asan Studio did not connect automatically (for example on a local or mobile build),
-        copy this callback link and paste it into the Cloudflare connection box in Asan Studio.
+        If Asan Studio did not return automatically, tap "Open in Asan Studio" on Android or copy the callback link below.
       </p>
       <div class="actions">
         <a id="android-open-btn" class="button-link" style="display:none" href="#">Open in Asan Studio</a>
@@ -80,7 +79,10 @@
   </div>
   <script>
     (() => {
-      const callbackUrl = window.location.href;
+      const currentUrl = new URL(window.location.href);
+      const hadFallbackParam = currentUrl.searchParams.has('asan_fallback');
+      currentUrl.searchParams.delete('asan_fallback');
+      const callbackUrl = currentUrl.toString();
       window.history.replaceState(null, '', window.location.pathname);
 
       const message = JSON.stringify({
@@ -96,18 +98,19 @@
       };
 
       const isAndroid = /Android/i.test(navigator.userAgent || '');
+      let androidIntentUrl = null;
       if (isAndroid) {
         try {
           const parsed = new URL(callbackUrl);
           if (parsed.protocol === 'https:') {
-            const intentUrl =
+            androidIntentUrl =
               'intent://' +
               parsed.host +
               parsed.pathname +
               parsed.search +
               '#Intent;scheme=https;package=com.asanstudio.asan_studio;end';
             const openBtn = document.getElementById('android-open-btn');
-            openBtn.href = intentUrl;
+            openBtn.href = androidIntentUrl;
             openBtn.style.display = 'inline-block';
           }
         } catch (_) {
@@ -115,48 +118,68 @@
         }
       }
 
+      let handledByWeb = false;
+      let channel = null;
       try {
         if (typeof BroadcastChannel !== 'undefined') {
-          const channel = new BroadcastChannel('asan-cloudflare-oauth');
+          channel = new BroadcastChannel('asan-cloudflare-oauth');
+          channel.addEventListener('message', (event) => {
+            try {
+              const payload = typeof event.data === 'string'
+                ? JSON.parse(event.data)
+                : event.data;
+              if (payload && payload.type === 'asan-cloudflare-oauth-ack') {
+                handledByWeb = true;
+              }
+            } catch (_) {
+              // Ignore malformed ack messages.
+            }
+          });
           channel.postMessage(message);
-          channel.close();
         }
       } catch (_) {
         // Ignore BroadcastChannel errors in restricted contexts.
       }
 
       if (window.opener && !window.opener.closed) {
-        // Only matching origins can receive the callback.
-        const origins = new Set([
-          'http://localhost:3000',
-          'http://localhost:46219',
-          'https://asan-studio.raynab.ir',
-          'https://ais-dev-an3aijblyoex5byp3wntqg-609194319220.us-west2.run.app',
-          'https://ais-pre-an3aijblyoex5byp3wntqg-609194319220.us-west2.run.app',
-          'https://ais-dev-upvxsiflrdbpjtwj4jwndp-609194319220.us-west2.run.app',
-          'https://ais-pre-upvxsiflrdbpjtwj4jwndp-609194319220.us-west2.run.app',
-        ]);
-        if (window.location.origin && window.location.origin !== 'null') {
-          origins.add(window.location.origin);
-        }
-        for (const origin of origins) {
-          try {
-            window.opener.postMessage(message, origin);
-          } catch (_) {
-            // Ignore origins that reject postMessage.
-          }
+        handledByWeb = true;
+        try {
+          window.opener.postMessage(message, '*');
+        } catch (_) {
+          // Ignore opener postMessage errors.
         }
         document.getElementById('status').textContent =
-          'Authorization complete. Waiting for Asan Studio to close this window…';
+          'Authorization complete. Returning to Asan Studio…';
         window.setTimeout(() => {
           showFallback(
-            'Asan Studio has not closed this window automatically. You can copy the callback URL or close this window.'
+            'If Asan Studio did not close this window automatically, you can copy the callback URL or close this window.'
           );
         }, 1200);
       } else {
         showFallback(
           'Return to the Asan Studio tab or app to finish connecting Cloudflare.'
         );
+        if (isAndroid && androidIntentUrl && !hadFallbackParam) {
+          window.setTimeout(() => {
+            if (handledByWeb) return;
+            try {
+              const parsed = new URL(callbackUrl);
+              const fallbackTarget = new URL(callbackUrl);
+              fallbackTarget.searchParams.set('asan_fallback', '1');
+              const autoIntentUrl =
+                'intent://' +
+                parsed.host +
+                parsed.pathname +
+                parsed.search +
+                '#Intent;scheme=https;package=com.asanstudio.asan_studio;S.browser_fallback_url=' +
+                encodeURIComponent(fallbackTarget.toString()) +
+                ';end';
+              window.location.replace(autoIntentUrl);
+            } catch (_) {
+              // Keep manual Open button visible on failure.
+            }
+          }, 300);
+        }
       }
 
       document.getElementById('copy-btn').addEventListener('click', async () => {
@@ -171,6 +194,11 @@
       });
 
       document.getElementById('close-btn').addEventListener('click', () => {
+        if (channel) {
+          try {
+            channel.close();
+          } catch (_) {}
+        }
         window.close();
       });
     })();
