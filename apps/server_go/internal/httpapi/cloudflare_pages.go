@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -38,13 +39,23 @@ func cloudflarePagesProxy(transport http.RoundTripper) http.Handler {
 		if path == "accounts" {
 			target.RawQuery = "per_page=50"
 		}
-		// A 30 MiB batch expands to about 40 MiB when encoded as base64.
+		// A 25 MiB asset expands when encoded as base64 in an upload request.
 		const maxBody = 48 << 20
 		if r.ContentLength > maxBody {
 			writeJSONError(w, http.StatusRequestEntityTooLarge, "حجم درخواست Cloudflare بیش از حد مجاز است")
 			return
 		}
-		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
+		// Return a gateway timeout before the corresponding browser deadline.
+		timeout := 45 * time.Second
+		if path == "pages/assets/upload" {
+			timeout = 90 * time.Second
+			if r.ContentLength > 4<<20 {
+				timeout = 4*time.Minute + 30*time.Second
+			}
+		} else if cloudflareDeploymentsPath.MatchString(path) {
+			timeout = 4*time.Minute + 30*time.Second
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), timeout)
 		defer cancel()
 		var body io.Reader
 		if r.Method == http.MethodPost {
@@ -65,6 +76,10 @@ func cloudflarePagesProxy(transport http.RoundTripper) http.Handler {
 		// RoundTrip sends a single request and cannot follow redirects with credentials.
 		response, err := transport.RoundTrip(upstream)
 		if err != nil {
+			if errors.Is(err, context.DeadlineExceeded) {
+				writeJSONError(w, http.StatusGatewayTimeout, "Cloudflare در مهلت تعیین‌شده پاسخ نداد")
+				return
+			}
 			writeJSONError(w, http.StatusBadGateway, "ارتباط سرور با Cloudflare برقرار نشد")
 			return
 		}

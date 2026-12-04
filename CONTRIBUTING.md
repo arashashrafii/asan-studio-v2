@@ -20,7 +20,7 @@ Preview, `.zip` export, and remote publishing consume the same in-memory/on-devi
 There is no independent Go CMS database, server-side `content/content.json`, or `hugo` CLI backend.
 
 - Native builds (Android APK, iOS IPA, Desktop) require **no Go HTTP server** at all and talk directly to Cloudflare, GitHub, ArvanCloud, and FTP/FTPS endpoints.
-- For **Flutter Web** (`npm start` / `npm run dev` on port `46219` / `3000`), `apps/server_go/cmd/studio` serves only the static `apps/admin_flutter/build/web` bundle alongside stateless same-origin CORS/TCP relays (`/api/cloudflare-oauth/`, `/api/cloudflare-pages/`, `/api/arvan-s3/`, `/api/publish/ftp`) guarded by `Origin` checks. Credentials are never persisted or logged on disk.
+- For **Flutter Web** (`npm start` / `npm run dev` on port `46219` / `3000`), `apps/server_go/cmd/studio` serves only the static `apps/admin_flutter/build/web` bundle alongside stateless same-origin CORS/TCP relays (`/api/cloudflare-oauth/`, `/api/cloudflare-pages/`, `/api/arvan-s3/`, `/api/publish/ftp`) guarded by `Origin` checks. The relay never stores or logs credentials. Loopback Web builds automatically remember host connections in browser storage for the same origin. Hosted Web builds keep credentials in tab memory. In-progress OAuth state and PKCE verifiers remain in tab memory.
 
 See [Publishing](docs/PUBLISHING.md) for host-specific details, incremental sync manifests, and OAuth PKCE settings.
 

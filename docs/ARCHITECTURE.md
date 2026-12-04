@@ -22,6 +22,6 @@ Data flow:
 
 ## Security and Reliability
 
-- **No Secrets in Client Bundles or Server Logs:** Hosting tokens are stored locally using OS-backed encryption (Android Keystore AES-GCM / Keychain) on native platforms and tab-scoped memory on Web; the Web relay forwards Authorization headers statelessly without persistence or logging.
+- **No Secrets in Client Bundles or Server Logs:** Hosting tokens are stored locally using OS-backed encryption (Android Keystore AES-GCM / Keychain) on native platforms and same-origin browser storage on loopback Web builds. Hosted Web keeps credentials in tab-scoped memory. The Web relay forwards Authorization headers statelessly without persistence or logging.
 - **Strict Input & Archive Safety:** Validates UUIDs, slugs, reserved routes, media paths, rich-text structures, safe URL schemes (`http`, `https`, `mailto`, `tel`, `/`), and Zip Slip traversal (`PureDartZip.validateEntryPath()`).
 - **Origin & SSRF Protections:** Non-GET/HEAD requests to Web relays require matching `Origin` / `X-Forwarded-Host` headers, and S3/FTP relays block loopback/private targets on public handlers.

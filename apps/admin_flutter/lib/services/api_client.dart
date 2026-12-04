@@ -1,7 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:crypto/crypto.dart';
+import 'package:blake3_dart/blake3_dart.dart';
 import 'package:http/http.dart' as http;
 import '../core/interfaces/studio_interfaces.dart';
 import '../models/theme_config.dart';
@@ -89,13 +90,21 @@ class CloudflareAccount {
 class CloudflareProject {
   final String name;
   final String productionBranch;
+  final String? subdomain;
 
-  const CloudflareProject({required this.name, required this.productionBranch});
+  const CloudflareProject({
+    required this.name,
+    required this.productionBranch,
+    this.subdomain,
+  });
 
   factory CloudflareProject.fromJson(Map<String, dynamic> json) =>
       CloudflareProject(
         name: json['name'] as String? ?? '',
-        productionBranch: json['productionBranch'] as String? ?? '',
+        productionBranch:
+            (json['production_branch'] ?? json['productionBranch']) as String? ??
+            'main',
+        subdomain: json['subdomain'] as String?,
       );
 }
 
@@ -175,7 +184,8 @@ class StudioApiClient implements StudioApiGateway {
   static const _maxCloudflareFiles = 20000;
   static const _maxCloudflareFileBytes = 25 * 1024 * 1024;
   static const _maxCloudflareTotalBytes = 250 * 1024 * 1024;
-  static const _maxCloudflareUploadBatchBytes = 30 * 1024 * 1024;
+  static const _maxCloudflareUploadBatchBytes = 2 * 1024 * 1024;
+  static const _maxCloudflareUploadBatchFiles = 32;
 
   Uri _cloudflareUri(String path) => kIsWeb
       ? Uri.base.resolve('/api/cloudflare-pages$path')
@@ -192,6 +202,10 @@ class StudioApiClient implements StudioApiGateway {
     Object? body,
     String? token,
   }) async {
+    final operation = _cloudflareOperation(method, path);
+    final timeout = path == '/pages/assets/upload'
+        ? const Duration(minutes: 5)
+        : const Duration(minutes: 2);
     try {
       if (token == null) {
         await _refreshCloudflareBearerToken();
@@ -202,13 +216,16 @@ class StudioApiClient implements StudioApiGateway {
         request.headers['Content-Type'] = 'application/json';
         request.body = jsonEncode(body);
       }
-      final streamed = await _http
-          .send(request)
-          .timeout(const Duration(minutes: 2));
+      final streamed = await _http.send(request).timeout(timeout);
       final response = await http.Response.fromStream(
         streamed,
-      ).timeout(const Duration(minutes: 2));
-      return _parseCloudflareResponse(response);
+      ).timeout(timeout);
+      return _parseCloudflareResponse(response, operation: operation);
+    } on TimeoutException {
+      throw ApiException(
+        '$operation ناموفق بود (HTTP 504). Cloudflare در مهلت تعیین‌شده پاسخ نداد.',
+        statusCode: 504,
+      );
     } on ApiException catch (error) {
       if (error.statusCode == 401 &&
           (token == null || token == _cloudflareToken)) {
@@ -276,19 +293,38 @@ class StudioApiClient implements StudioApiGateway {
     _cloudflareProjectProductionBranch = null;
   }
 
-  Map<String, dynamic> _parseCloudflareResponse(http.Response response) {
+  String _cloudflareOperation(String method, String path) {
+    if (path.endsWith('/pages/projects')) {
+      return method == 'POST' ? 'ساخت پروژه' : 'دریافت پروژه‌ها';
+    }
+    if (path.contains('/deployments/')) return 'بررسی وضعیت انتشار';
+    if (path.contains('/pages/projects/')) {
+      return path.endsWith('/upload-token')
+          ? 'دریافت مجوز بارگذاری'
+          : 'یافتن پروژه';
+    }
+    if (path.endsWith('/check-missing')) return 'بررسی فایل‌های تغییریافته';
+    if (path.endsWith('/upload')) return 'بارگذاری فایل‌ها';
+    if (path.endsWith('/upsert-hashes')) return 'ثبت فایل‌ها';
+    return 'دریافت حساب Cloudflare';
+  }
+
+  Map<String, dynamic> _parseCloudflareResponse(
+    http.Response response, {
+    required String operation,
+  }) {
     dynamic decoded;
     try {
       decoded = jsonDecode(utf8.decode(response.bodyBytes));
     } on FormatException {
       throw ApiException(
-        'Cloudflare پاسخ JSON معتبر برنگرداند (HTTP ${response.statusCode}).',
+        '$operation: Cloudflare پاسخ JSON معتبر برنگرداند (HTTP ${response.statusCode}).',
         statusCode: response.statusCode,
       );
     }
     if (decoded is! Map<String, dynamic>) {
       throw ApiException(
-        'قالب پاسخ Cloudflare معتبر نیست (HTTP ${response.statusCode}).',
+        '$operation: قالب پاسخ Cloudflare معتبر نیست (HTTP ${response.statusCode}).',
         statusCode: response.statusCode,
       );
     }
@@ -303,10 +339,18 @@ class StudioApiClient implements StudioApiGateway {
     if (response.statusCode < 200 ||
         response.statusCode >= 300 ||
         decoded['success'] == false) {
+      final codes = errors is List
+          ? errors
+                .whereType<Map<String, dynamic>>()
+                .map((item) => item['code'])
+                .whereType<int>()
+                .join(', ')
+          : '';
+      final details = codes.isEmpty
+          ? 'HTTP ${response.statusCode}'
+          : 'HTTP ${response.statusCode}, Cloudflare $codes';
       throw ApiException(
-        messages.isNotEmpty
-            ? messages.join('\n')
-            : 'درخواست Cloudflare ناموفق بود (HTTP ${response.statusCode}).',
+        ['$operation ناموفق بود ($details).', ...messages].join('\n'),
         statusCode: response.statusCode,
       );
     }
@@ -440,12 +484,7 @@ class StudioApiClient implements StudioApiGateway {
     );
     _cloudflareProjects = _cloudflareResultList(response)
         .whereType<Map<String, dynamic>>()
-        .map(
-          (item) => CloudflareProject(
-            name: item['name'] as String? ?? '',
-            productionBranch: item['production_branch'] as String? ?? 'main',
-          ),
-        )
+        .map(CloudflareProject.fromJson)
         .where((project) => project.name.isNotEmpty)
         .toList();
     final savedProjectName = await _cloudflareAuth.readPreference('project');
@@ -469,10 +508,7 @@ class StudioApiClient implements StudioApiGateway {
       final item = _cloudflareResult(response);
       final name = item['name'] as String?;
       if (name == null || name.isEmpty) return null;
-      final project = CloudflareProject(
-        name: name,
-        productionBranch: item['production_branch'] as String? ?? 'main',
-      );
+      final project = CloudflareProject.fromJson(item);
       if (!_cloudflareProjects.any((p) => p.name == project.name)) {
         _cloudflareProjects = [..._cloudflareProjects, project];
       }
@@ -590,6 +626,7 @@ class StudioApiClient implements StudioApiGateway {
     final project = CloudflareProject(
       name: created['name'] as String? ?? projectName,
       productionBranch: created['production_branch'] as String? ?? 'main',
+      subdomain: created['subdomain'] as String?,
     );
     _cloudflareProjects = [..._cloudflareProjects, project];
     _cloudflareProjectName = project.name;
@@ -627,13 +664,21 @@ class StudioApiClient implements StudioApiGateway {
       );
     }
 
-    final hashes = <String, ({Uint8List bytes, String contentType})>{
-      for (final entry in _cloudflareBuildFiles.entries)
-        sha256.convert(entry.value).toString(): (
-          bytes: entry.value,
-          contentType: _contentTypeFor(entry.key),
-        ),
-    };
+    final hashes = <String, ({Uint8List bytes, String contentType})>{};
+    final manifest = <String, String>{};
+    for (final entry in _cloudflareBuildFiles.entries) {
+      final value = base64Encode(entry.value);
+      final filename = entry.key.split('/').last;
+      final separator = filename.lastIndexOf('.');
+      final extension = separator > 0 ? filename.substring(separator + 1) : '';
+      // Match Wrangler's Pages asset key so the deployment can serve the blob.
+      final hash = blake3Hex(utf8.encode('$value$extension')).substring(0, 32);
+      manifest['/${entry.key}'] = hash;
+      hashes[hash] = (
+        bytes: entry.value,
+        contentType: _contentTypeFor(entry.key),
+      );
+    }
     onProgress?.call('در حال بررسی فایل‌های تغییرکرده...');
     final missingResponse = await _cloudflareRequest(
       'POST',
@@ -651,14 +696,40 @@ class StudioApiClient implements StudioApiGateway {
     var batch = <Map<String, dynamic>>[];
     var batchSize = 0;
     var uploadedBytes = 0;
-    Future<void> uploadBatch() async {
-      if (batch.isEmpty) return;
-      await _cloudflareRequest(
+    Future<void> sendBatch(List<Map<String, dynamic>> assets) async {
+      Future<void> send() => _cloudflareRequest(
         'POST',
         '/pages/assets/upload',
         token: uploadToken,
-        body: batch,
+        body: assets,
       );
+      try {
+        await send();
+      } on ApiException catch (error) {
+        if (error.statusCode != 413 &&
+            error.statusCode != 502 &&
+            error.statusCode != 503 &&
+            error.statusCode != 504) {
+          rethrow;
+        }
+        if (assets.length == 1) {
+          if (error.statusCode == 413) rethrow;
+          await Future<void>.delayed(const Duration(seconds: 1));
+          await send();
+          return;
+        }
+        final midpoint = assets.length ~/ 2;
+        onProgress?.call('در حال تلاش دوباره با دسته‌های کوچک‌تر...');
+        // Upload keys are content hashes. Repeating an upload is safe if a
+        // timed-out request had already stored some of its files.
+        await sendBatch(assets.sublist(0, midpoint));
+        await sendBatch(assets.sublist(midpoint));
+      }
+    }
+
+    Future<void> uploadBatch() async {
+      if (batch.isEmpty) return;
+      await sendBatch(batch);
       uploadedBytes += batchSize;
       onProgress?.call(
         'بارگذاری فایل‌ها: ${(uploadedBytes * 100 / (totalBytesToUpload == 0 ? 1 : totalBytesToUpload)).round()}٪',
@@ -671,8 +742,9 @@ class StudioApiClient implements StudioApiGateway {
       final hash = entry.key;
       if (!missingHashes.contains(hash)) continue;
       if (batch.isNotEmpty &&
-          batchSize + entry.value.bytes.length >
-              _maxCloudflareUploadBatchBytes) {
+          (batch.length >= _maxCloudflareUploadBatchFiles ||
+              batchSize + entry.value.bytes.length >
+                  _maxCloudflareUploadBatchBytes)) {
         await uploadBatch();
       }
       batch.add({
@@ -700,10 +772,6 @@ class StudioApiClient implements StudioApiGateway {
       body: {'hashes': hashes.keys.toList()},
     );
 
-    final manifest = <String, String>{
-      for (final entry in _cloudflareBuildFiles.entries)
-        '/${entry.key}': sha256.convert(entry.value).toString(),
-    };
     await _refreshCloudflareBearerToken();
     final request = http.MultipartRequest(
       'POST',
@@ -714,15 +782,23 @@ class StudioApiClient implements StudioApiGateway {
     request.fields['branch'] = environment == 'production'
         ? (_cloudflareProjectProductionBranch ?? 'main')
         : 'studio-preview';
-    final streamed = await _http
-        .send(request)
-        .timeout(const Duration(minutes: 5));
-    final response = await http.Response.fromStream(
-      streamed,
-    ).timeout(const Duration(minutes: 5));
     late final Map<String, dynamic> deploymentResponse;
     try {
-      deploymentResponse = _parseCloudflareResponse(response);
+      final streamed = await _http
+          .send(request)
+          .timeout(const Duration(minutes: 5));
+      final response = await http.Response.fromStream(
+        streamed,
+      ).timeout(const Duration(minutes: 5));
+      deploymentResponse = _parseCloudflareResponse(
+        response,
+        operation: 'ثبت انتشار',
+      );
+    } on TimeoutException {
+      throw const ApiException(
+        'ثبت انتشار ناموفق بود (HTTP 504). Cloudflare در مهلت تعیین‌شده پاسخ نداد.',
+        statusCode: 504,
+      );
     } on ApiException catch (error) {
       if (error.statusCode == 401) {
         await _cloudflareAuth.clearLocalSession();
@@ -731,29 +807,61 @@ class StudioApiClient implements StudioApiGateway {
       rethrow;
     }
     onProgress?.call('Cloudflare استقرار را پذیرفت؛ دریافت نشانی انتشار...');
-    final deployment = _cloudflareResult(deploymentResponse);
+    var deployment = _cloudflareResult(deploymentResponse);
+    String? stageStatus() {
+      final stage = deployment['latest_stage'];
+      return stage is Map<String, dynamic> ? stage['status'] as String? : null;
+    }
+
+    final deploymentId = deployment['id'];
+    if (deploymentId is String && deploymentId.isNotEmpty) {
+      for (var attempt = 0; attempt < 5; attempt++) {
+        if (const {'success', 'failure', 'canceled'}.contains(stageStatus())) {
+          break;
+        }
+        await Future<void>.delayed(const Duration(seconds: 2));
+        deployment = _cloudflareResult(await _cloudflareRequest(
+          'GET',
+          '$projectPath/deployments/${Uri.encodeComponent(deploymentId)}',
+        ));
+      }
+    }
     final rawUrl = deployment['url'] as String?;
-    final aliases = (deployment['aliases'] as List<dynamic>? ?? const [])
+    final subdomain = _cloudflareProjects
+        .where((project) => project.name == projectName)
+        .firstOrNull
+        ?.subdomain;
+    final pagesHost = RegExp(r'^[a-z0-9-]+\.pages\.dev$');
+    final productionAlias = (deployment['aliases'] as List<dynamic>? ?? const [])
         .whereType<String>()
-        .where((alias) => alias.startsWith('https://'))
-        .toList();
-    final url = (environment == 'production' && aliases.isNotEmpty)
-        ? aliases.first
-        : (rawUrl ?? 'https://$projectName.pages.dev/');
-    final latestStage = deployment['latest_stage'];
-    final stageStatus = latestStage is Map<String, dynamic>
-        ? latestStage['status'] as String?
-        : null;
-    final uploadedFileCount = _cloudflareBuildFiles.values
-        .where(
-          (bytes) => missingHashes.contains(sha256.convert(bytes).toString()),
-        )
-        .length;
-    final unchangedFileCount =
-        _cloudflareBuildFiles.length - uploadedFileCount;
-    final verified =
-        stageStatus == 'success' ||
-        (rawUrl != null && rawUrl.startsWith('https://'));
+        .map(Uri.tryParse)
+        .whereType<Uri>()
+        .where((alias) => alias.scheme == 'https' && pagesHost.hasMatch(alias.host))
+        .firstOrNull;
+    final url = environment == 'production'
+        ? (subdomain != null && pagesHost.hasMatch(subdomain)
+              ? 'https://$subdomain'
+              : productionAlias?.toString() ?? 'https://$projectName.pages.dev')
+        : (rawUrl ?? 'https://studio-preview.$projectName.pages.dev');
+    final status = stageStatus();
+    if (status == 'failure' || status == 'canceled') {
+      throw const ApiException('Cloudflare استقرار سایت را تکمیل نکرد.');
+    }
+    final uploadedFileCount = manifest.values.where(missingHashes.contains).length;
+    final unchangedFileCount = manifest.length - uploadedFileCount;
+    var verified = false;
+    if (status == 'success') {
+      onProgress?.call('در حال بررسی دسترسی به نشانی عمومی سایت...');
+      try {
+        final response = await _http.head(Uri.parse(url))
+            .timeout(const Duration(seconds: 10));
+        verified = response.statusCode >= 200 && response.statusCode < 300;
+      } on http.ClientException {
+        // The browser may be unable to reach the public origin.
+      } on TimeoutException {
+        // Cloudflare can finish deployment before the site responds.
+      }
+    }
     return CloudflarePublishResult(
       url: url,
       verified: verified,
@@ -761,11 +869,13 @@ class StudioApiClient implements StudioApiGateway {
       totalFiles: _cloudflareBuildFiles.length,
       uploadedFiles: uploadedFileCount,
       unchangedFiles: unchangedFileCount,
-      message: stageStatus == 'success'
+      message: verified
           ? (uploadedFileCount == 0
                 ? 'نسخهٔ جدید روی Cloudflare Pages منتشر شد (تمام $unchangedFileCount فایل از کش ابری استفاده شد).'
                 : 'سایت با موفقیت در Cloudflare Pages منتشر شد ($uploadedFileCount فایل تغییریافته آپلود و $unchangedFileCount فایل از قبل استفاده شد).')
-          : 'استقرار سایت در Cloudflare Pages ثبت شد و در حال فعال‌سازی است.',
+          : status == 'success'
+                ? 'استقرار Cloudflare موفق بود، اما دسترسی به نشانی عمومی تأیید نشد.'
+                : 'استقرار سایت در Cloudflare Pages ثبت شد و در حال فعال‌سازی است.',
       environment: environment,
       projectName: projectName,
       publishedAt: deployment['created_on'] as String?,

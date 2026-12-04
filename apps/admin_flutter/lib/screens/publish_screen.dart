@@ -29,6 +29,7 @@ class _PublishScreenState extends State<PublishScreen>
   final TextEditingController _cfTokenController = TextEditingController();
   final TextEditingController _cfProjectController = TextEditingController();
   bool _cfUseTokenAuth = false;
+  bool _cfShowOptions = false;
   bool _cfAuthChoiceInitialized = false;
   bool _cfObscureToken = true;
   bool _cfHydrated = false;
@@ -40,6 +41,7 @@ class _PublishScreenState extends State<PublishScreen>
   final TextEditingController _ghBranchController = TextEditingController(
     text: 'gh-pages',
   );
+  bool _ghShowOptions = false;
   bool _ghObscureToken = true;
   bool _ghHydrated = false;
 
@@ -470,7 +472,8 @@ class _PublishScreenState extends State<PublishScreen>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ..._buildSharedAlerts(progress: progress, error: error),
-          if (!connected) ...[
+          if (!connected &&
+              (_cfShowOptions || !controller.cloudflareOAuthConfigured)) ...[
             Wrap(
               spacing: StudioSpacing.sm,
               runSpacing: StudioSpacing.xs,
@@ -530,7 +533,7 @@ class _PublishScreenState extends State<PublishScreen>
               const SizedBox(height: StudioSpacing.md),
             ],
           ],
-          if (connected && accounts.length > 1) ...[
+          if (_cfShowOptions && connected && accounts.length > 1) ...[
             DropdownButtonFormField<String>(
               initialValue: accounts.any((a) => a.id == status?.accountId)
                   ? status!.accountId
@@ -558,16 +561,17 @@ class _PublishScreenState extends State<PublishScreen>
             ),
             const SizedBox(height: StudioSpacing.md),
           ],
-          TextField(
-            controller: _cfProjectController,
-            enabled: !controller.busy,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
-              labelText: 'نام پروژه Cloudflare Pages',
-              hintText: 'my-site (حروف کوچک انگلیسی، عدد و خط تیره)',
+          if (_cfShowOptions)
+            TextField(
+              controller: _cfProjectController,
+              enabled: !controller.busy,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                labelText: 'نام پروژه Cloudflare Pages',
+                hintText: 'my-site (حروف کوچک انگلیسی، عدد و خط تیره)',
+              ),
             ),
-          ),
-          if (connected && projects.isNotEmpty) ...[
+          if (_cfShowOptions && connected && projects.isNotEmpty) ...[
             const SizedBox(height: StudioSpacing.xs),
             Wrap(
               spacing: StudioSpacing.xs,
@@ -622,16 +626,17 @@ class _PublishScreenState extends State<PublishScreen>
                   icon: const Icon(Icons.vpn_key_outlined),
                   label: const Text('اتصال با توکن Cloudflare'),
                 ),
-              FilledButton.icon(
-                onPressed: controller.canPublishCloudflareProduction
-                    ? () => controller.publishCloudflare(
-                        'production',
-                        projectName: _cfProjectController.text.trim(),
-                      )
-                    : null,
-                icon: const Icon(Icons.rocket_launch_outlined),
-                label: const Text('انتشار در Cloudflare'),
-              ),
+              if (connected)
+                FilledButton.icon(
+                  onPressed: controller.canPublishCloudflareProduction
+                      ? () => controller.publishCloudflare(
+                          'production',
+                          projectName: _cfProjectController.text.trim(),
+                        )
+                      : null,
+                  icon: const Icon(Icons.rocket_launch_outlined),
+                  label: const Text('انتشار در Cloudflare'),
+                ),
               OutlinedButton.icon(
                 onPressed: controller.busy || controller.content == null
                     ? null
@@ -653,6 +658,20 @@ class _PublishScreenState extends State<PublishScreen>
                   icon: const Icon(Icons.open_in_new_rounded),
                   label: const Text('باز کردن سایت منتشرشده'),
                 ),
+              TextButton(
+                onPressed: controller.busy
+                    ? null
+                    : () => setState(() {
+                        _cfShowOptions = !_cfShowOptions;
+                        if (!_cfShowOptions &&
+                            controller.cloudflareOAuthConfigured) {
+                          _cfUseTokenAuth = false;
+                        }
+                      }),
+                child: Text(
+                  _cfShowOptions ? 'بستن گزینه‌ها' : 'گزینه‌های پیشرفته',
+                ),
+              ),
             ],
           ),
           if (!connected &&
@@ -806,26 +825,34 @@ class _PublishScreenState extends State<PublishScreen>
             ),
             const SizedBox(height: StudioSpacing.md),
           ],
-          TextField(
-            controller: _ghRepoController,
-            enabled: !controller.busy,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
-              labelText: 'نام مخزن GitHub',
-              hintText: 'my-site یا username.github.io',
-            ),
+          TextButton(
+            onPressed: controller.busy
+                ? null
+                : () => setState(() => _ghShowOptions = !_ghShowOptions),
+            child: Text(_ghShowOptions ? 'بستن گزینه‌ها' : 'گزینه‌های پیشرفته'),
           ),
-          const SizedBox(height: StudioSpacing.md),
-          TextField(
-            controller: _ghBranchController,
-            enabled: !controller.busy,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
-              labelText: 'شاخه انتشار (Branch)',
-              hintText: 'gh-pages',
+          if (_ghShowOptions) ...[
+            TextField(
+              controller: _ghRepoController,
+              enabled: !controller.busy,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                labelText: 'نام مخزن GitHub',
+                hintText: 'my-site یا username.github.io',
+              ),
             ),
-          ),
-          const SizedBox(height: StudioSpacing.md),
+            const SizedBox(height: StudioSpacing.md),
+            TextField(
+              controller: _ghBranchController,
+              enabled: !controller.busy,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                labelText: 'شاخه انتشار (Branch)',
+                hintText: 'gh-pages',
+              ),
+            ),
+            const SizedBox(height: StudioSpacing.md),
+          ],
           if (hasPublishedUrl && url != null)
             _DestinationPreviewBox(
               label: 'نشانی زنده سایت در GitHub Pages',
@@ -850,16 +877,17 @@ class _PublishScreenState extends State<PublishScreen>
                   icon: const Icon(Icons.login_rounded),
                   label: const Text('اتصال به GitHub'),
                 ),
-              FilledButton.icon(
-                onPressed: controller.canPublishGitHub
-                    ? () => controller.publishGitHub(
-                        repoName: _ghRepoController.text.trim(),
-                        branch: branch,
-                      )
-                    : null,
-                icon: const Icon(Icons.rocket_launch_outlined),
-                label: const Text('انتشار در GitHub Pages'),
-              ),
+              if (connected)
+                FilledButton.icon(
+                  onPressed: controller.canPublishGitHub
+                      ? () => controller.publishGitHub(
+                          repoName: _ghRepoController.text.trim(),
+                          branch: branch,
+                        )
+                      : null,
+                  icon: const Icon(Icons.rocket_launch_outlined),
+                  label: const Text('انتشار در GitHub Pages'),
+                ),
               OutlinedButton.icon(
                 onPressed: controller.busy || controller.content == null
                     ? null

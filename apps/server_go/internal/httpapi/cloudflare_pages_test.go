@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,19 @@ type cloudflareTestTransport func(*http.Request) (*http.Response, error)
 
 func (f cloudflareTestTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	return f(r)
+}
+
+func TestCloudflarePagesProjectTimeout(t *testing.T) {
+	transport := cloudflareTestTransport(func(req *http.Request) (*http.Response, error) {
+		return nil, context.DeadlineExceeded
+	})
+	req := httptest.NewRequest(http.MethodPost, cloudflarePagesPrefix+"accounts/owner/pages/projects", strings.NewReader("{}"))
+	req.Header.Set("Authorization", "Bearer test-oauth")
+	rec := httptest.NewRecorder()
+	cloudflarePagesProxy(transport).ServeHTTP(rec, req)
+	if rec.Code != http.StatusGatewayTimeout || !strings.Contains(rec.Body.String(), "Cloudflare") {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
 }
 
 func TestCloudflarePagesProxy(t *testing.T) {

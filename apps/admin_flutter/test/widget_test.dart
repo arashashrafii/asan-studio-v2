@@ -48,6 +48,9 @@ class _WidgetPublishingApi extends StudioApiClient {
   Future<List<CloudflareProject>> getCloudflareProjects() async => const [];
 
   @override
+  Future<CloudflareProject?> findCloudflareProject(String name) async => null;
+
+  @override
   Future<void> connectCloudflare() async {
     _pending = true;
     throw const ApiException('پنجره ورود بسته شد.');
@@ -221,13 +224,24 @@ void main() {
     final connect = find.widgetWithText(FilledButton, 'Connect Cloudflare');
     expect(connect, findsOneWidget);
     expect(tester.widget<FilledButton>(connect).onPressed, isNotNull);
+    expect(find.text('نام پروژه Cloudflare Pages'), findsNothing);
+    expect(find.text('اتصال با توکن API (مستقل از دامنه)'), findsNothing);
+    final advancedOptions = find.text('گزینه‌های پیشرفته');
+    await tester.ensureVisible(advancedOptions);
+    await tester.pumpAndSettle();
+    await tester.tap(advancedOptions);
+    await tester.pumpAndSettle();
     expect(find.text('ورود سریع (OAuth)'), findsOneWidget);
     expect(find.text('اتصال با توکن API (مستقل از دامنه)'), findsOneWidget);
     expect(find.text('تکمیل دستی بازگشت OAuth'), findsNothing);
 
-    await tester.tap(
-      find.widgetWithText(ChoiceChip, 'اتصال با توکن API (مستقل از دامنه)'),
+    final tokenOption = find.widgetWithText(
+      ChoiceChip,
+      'اتصال با توکن API (مستقل از دامنه)',
     );
+    await tester.ensureVisible(tokenOption);
+    await tester.pumpAndSettle();
+    await tester.tap(tokenOption);
     await tester.pumpAndSettle();
 
     expect(find.text('توکن API کلودفلر'), findsOneWidget);
@@ -331,15 +345,37 @@ void main() {
 
     await tester.tap(find.widgetWithText(ChoiceChip, 'GitHub Pages'));
     await tester.pumpAndSettle();
-    expect(find.text('انتشار در GitHub Pages'), findsOneWidget);
+    expect(find.text('اتصال به GitHub'), findsOneWidget);
+    expect(find.text('نام مخزن GitHub'), findsNothing);
 
     await tester.tap(find.widgetWithText(ChoiceChip, 'ابر آروان'));
     await tester.pumpAndSettle();
     expect(find.text('انتشار در ابر آروان'), findsOneWidget);
+    final arvanConnect = find.text('اتصال به ابر آروان');
+    await tester.ensureVisible(arvanConnect);
+    await tester.pumpAndSettle();
+    await tester.tap(arvanConnect);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Access Key و Secret Key ابر آروان الزامی هستند.'),
+      findsOneWidget,
+    );
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'FTP / FTPS'));
+    final ftpProvider = find.widgetWithText(ChoiceChip, 'FTP / FTPS');
+    await tester.ensureVisible(ftpProvider);
+    await tester.pumpAndSettle();
+    await tester.tap(ftpProvider);
     await tester.pumpAndSettle();
     expect(find.text('انتشار روی FTP'), findsOneWidget);
+    final ftpConnect = find.text('بررسی و ذخیره اتصال');
+    await tester.ensureVisible(ftpConnect);
+    await tester.pumpAndSettle();
+    await tester.tap(ftpConnect);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('آدرس سرور، نام کاربری و رمز عبور FTP الزامی هستند.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Create page dialog closes without a controller error', (

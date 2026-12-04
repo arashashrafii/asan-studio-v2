@@ -1,6 +1,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'browser_host_secrets_stub.dart'
+    if (dart.library.js_interop) 'browser_host_secrets.dart'
+    as browser;
+
 abstract interface class HostSecretStore {
   Future<String?> readSecret(String key);
   Future<void> writeSecret(String key, String value);
@@ -8,8 +12,7 @@ abstract interface class HostSecretStore {
 }
 
 /// Uses Android Keystore AES-GCM on Android and iOS Keychain on iOS (via shared
-/// platform channel) with in-memory storage on Web/other native platforms so
-/// sensitive credentials never touch plaintext browser storage.
+/// platform channel), browser storage on local Web origins, and memory elsewhere.
 class PlatformHostSecretStore implements HostSecretStore {
   static const _channel = MethodChannel('com.asanstudio/cloudflare_oauth');
   final Map<String, String> _memory = {};
@@ -21,6 +24,7 @@ class PlatformHostSecretStore implements HostSecretStore {
 
   @override
   Future<String?> readSecret(String key) async {
+    if (kIsWeb) return browser.readHostSecret(key);
     if (_useNativeSecretStore) {
       try {
         return await _channel.invokeMethod<String>('secure.read', {'key': key});
@@ -33,6 +37,7 @@ class PlatformHostSecretStore implements HostSecretStore {
 
   @override
   Future<void> writeSecret(String key, String value) async {
+    if (kIsWeb) return browser.writeHostSecret(key, value);
     if (_useNativeSecretStore) {
       try {
         await _channel.invokeMethod<void>('secure.write', {
@@ -50,6 +55,7 @@ class PlatformHostSecretStore implements HostSecretStore {
 
   @override
   Future<void> deleteSecret(String key) async {
+    if (kIsWeb) return browser.deleteHostSecret(key);
     _memory.remove(key);
     if (_useNativeSecretStore) {
       try {

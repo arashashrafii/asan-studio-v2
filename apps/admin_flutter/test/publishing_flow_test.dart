@@ -19,6 +19,8 @@ class _FakePublishingApi implements PublishingApiGateway {
   bool pendingAuth = false;
   bool throwOnPublish = false;
   Set<String> takenGlobalProjectNames = {};
+  bool failAfterCreatingProject = false;
+  int createProjectCalls = 0;
 
   @override
   bool get cloudflareOAuthConfigured => true;
@@ -122,6 +124,7 @@ class _FakePublishingApi implements PublishingApiGateway {
 
   @override
   Future<CloudflareProject> createCloudflareProject(String projectName) async {
+    createProjectCalls++;
     if (takenGlobalProjectNames.contains(projectName)) {
       throw const ApiException(
         'A project with this name already exists.',
@@ -133,6 +136,9 @@ class _FakePublishingApi implements PublishingApiGateway {
       productionBranch: 'main',
     );
     projectsResponse = [...projectsResponse, created];
+    if (failAfterCreatingProject) {
+      throw const ApiException('Cloudflare internal error', statusCode: 500);
+    }
     statusResponse = CloudflareStatus(
       authenticated: true,
       accounts: statusResponse.accounts,
@@ -174,6 +180,12 @@ class _ProductionApi extends StudioApiClient {
 
   @override
   Future<List<CloudflareProject>> getCloudflareProjects() async => [];
+
+  @override
+  Future<CloudflareProject?> findCloudflareProject(String name) async =>
+      name == projectName
+          ? CloudflareProject(name: name, productionBranch: 'main')
+          : null;
 
   @override
   Future<CloudflareProject> createCloudflareProject(String name) async {
@@ -369,6 +381,20 @@ void main() {
       );
     },
   );
+
+  test('first publish recovers a project created despite a server error', () async {
+    final api = _FakePublishingApi()..failAfterCreatingProject = true;
+    await api.connectCloudflare();
+    final controller = PublishingController(api: api);
+    await controller.loadCloudflareState();
+
+    await controller.useCloudflareProject('my-portfolio');
+    final result = await controller.publishCloudflare('production');
+
+    expect(api.createProjectCalls, 1);
+    expect(controller.cloudflareStatus?.projectName, 'my-portfolio');
+    expect(result.verified, isTrue);
+  });
 
   test('invalid project slug is rejected without calling API', () async {
     final controller = PublishingController(api: _FakePublishingApi());

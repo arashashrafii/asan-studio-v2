@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
 import 'api_client.dart';
+import 'host_secret_store.dart';
 import 'cloudflare_oauth_web_stub.dart'
     if (dart.library.js_interop) 'cloudflare_oauth_web.dart'
     as web_oauth;
@@ -209,14 +210,20 @@ class WebCloudflareOAuthBridge implements CloudflareOAuthBridge {
   void prepareAuthorization() => web_oauth.prepareAuthorization();
 
   @override
-  Future<String?> readSecret(String key) => web_oauth.readSecret(key);
+  Future<String?> readSecret(String key) => key == _pendingAuthorizationKey
+      ? web_oauth.readSecret(key)
+      : _hostSecrets.readSecret(key);
 
   @override
   Future<void> writeSecret(String key, String value) =>
-      web_oauth.writeSecret(key, value);
+      key == _pendingAuthorizationKey
+          ? web_oauth.writeSecret(key, value)
+          : _hostSecrets.writeSecret(key, value);
 
   @override
-  Future<void> deleteSecret(String key) => web_oauth.deleteSecret(key);
+  Future<void> deleteSecret(String key) => key == _pendingAuthorizationKey
+      ? web_oauth.deleteSecret(key)
+      : _hostSecrets.deleteSecret(key);
 
   @override
   Future<String> launchAuthorization(String url) =>
@@ -225,6 +232,9 @@ class WebCloudflareOAuthBridge implements CloudflareOAuthBridge {
   @override
   Future<String?> takePendingCallback() async => null;
 }
+
+final _hostSecrets = PlatformHostSecretStore();
+const _pendingAuthorizationKey = 'cloudflare.oauth.pending';
 
 class CloudflareOAuthSession implements CloudflareAuth {
   static const _authorizationEndpoint =
@@ -235,7 +245,7 @@ class CloudflareOAuthSession implements CloudflareAuth {
       'account-settings.read page.read page.write offline_access';
   static const _sessionKey = 'cloudflare.oauth.session';
   static const _apiTokenKey = 'cloudflare.api.token';
-  static const _pendingKey = 'cloudflare.oauth.pending';
+  static const _pendingKey = _pendingAuthorizationKey;
   static const _preferencePrefix = 'cloudflare.preference.';
 
   static const defaultPublicClientId = '19daf717fdf794dfcc0020abfc08dcd7';

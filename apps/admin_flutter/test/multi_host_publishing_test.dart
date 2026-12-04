@@ -153,6 +153,7 @@ void main() {
         var commitCount = 0;
         var currentTree = <String, String>{};
         var pagesEnabled = false;
+        var publicStatus = 200;
         String? branchHeadSha;
 
         final mockHttp = MockClient((req) async {
@@ -249,6 +250,13 @@ void main() {
               path == '/repos/sara/portfolio/git/refs/heads/gh-pages') {
             return http.Response(jsonEncode({'ref': 'heads/gh-pages'}), 200);
           }
+          if (method == 'GET' && path == '/repos/sara/portfolio/pages/builds/latest') {
+            return http.Response(jsonEncode({'status': 'built', 'commit': branchHeadSha}), 200);
+          }
+          if (method == 'HEAD' && req.url.host == 'sara.github.io') {
+            expect(req.headers['authorization'], isNull);
+            return http.Response('', publicStatus);
+          }
           if (method == 'GET' && path == '/repos/sara/portfolio/pages') {
             if (!pagesEnabled) {
               return http.Response(jsonEncode({'message': 'Not Found'}), 404);
@@ -288,6 +296,7 @@ void main() {
           derivedRepoSlug: 'portfolio',
         );
         expect(r1.url, 'https://sara.github.io/portfolio/');
+        expect(r1.verified, isTrue);
         expect(commitCount, 1);
         expect(currentTree.keys, containsAll(['index.html', 'assets/style.css', 'legacy.html', '.nojekyll']));
 
@@ -315,6 +324,7 @@ void main() {
 
         // 3rd publish with identical files creates 0 commits
         uploadedBlobPaths.clear();
+        publicStatus = 404;
         final r3 = await publisher.publish(
           rawFiles: siteV2,
           derivedRepoSlug: 'portfolio',
@@ -322,6 +332,7 @@ void main() {
         expect(commitCount, 2);
         expect(uploadedBlobPaths, isEmpty);
         expect(r3.uploadedFiles, 0);
+        expect(r3.verified, isFalse);
       },
     );
   });

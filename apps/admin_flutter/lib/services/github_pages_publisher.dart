@@ -338,9 +338,13 @@ class GitHubPagesPublisher {
         token: token,
         isUserRootSite: isUserRootSite,
       );
+      final ready = await _waitForPages(
+        owner: owner, repo: repo, token: token,
+        commit: headCommitSha!, url: pagesUrl, onProgress: onProgress,
+      );
       return CloudflarePublishResult(
         url: pagesUrl,
-        verified: true,
+        verified: ready,
         providerId: 'github-pages',
         projectName: '$owner/$repo',
         environment: targetBranch,
@@ -349,7 +353,9 @@ class GitHubPagesPublisher {
         modifiedFiles: 0,
         unchangedFiles: unchangedPaths.length,
         deletedFiles: 0,
-        message: IncrementalPublishHelper.formatIncrementalSummary(
+        message: !ready
+            ? 'انتشار GitHub Pages ثبت شد، اما دسترسی عمومی به نسخهٔ جدید هنوز تأیید نشده است.'
+            : IncrementalPublishHelper.formatIncrementalSummary(
           hostLabel: 'GitHub Pages',
           added: 0,
           modified: 0,
@@ -438,9 +444,13 @@ class GitHubPagesPublisher {
       isUserRootSite: isUserRootSite,
     );
 
+    final ready = await _waitForPages(
+      owner: owner, repo: repo, token: token,
+      commit: newCommitSha, url: pagesUrl, onProgress: onProgress,
+    );
     return CloudflarePublishResult(
       url: pagesUrl,
-      verified: true,
+      verified: ready,
       providerId: 'github-pages',
       projectName: '$owner/$repo',
       environment: targetBranch,
@@ -449,7 +459,9 @@ class GitHubPagesPublisher {
       modifiedFiles: modifiedPaths.length,
       unchangedFiles: unchangedPaths.length,
       deletedFiles: deletedPaths.length,
-      message: IncrementalPublishHelper.formatIncrementalSummary(
+      message: !ready
+            ? 'انتشار GitHub Pages ثبت شد، اما دسترسی عمومی به نسخهٔ جدید هنوز تأیید نشده است.'
+            : IncrementalPublishHelper.formatIncrementalSummary(
         hostLabel: 'GitHub Pages',
         added: addedPaths.length,
         modified: modifiedPaths.length,
@@ -469,44 +481,66 @@ class GitHubPagesPublisher {
     final fallbackUrl = isUserRootSite
         ? 'https://$owner.github.io/'
         : 'https://$owner.github.io/$repo/';
+    final path = '/repos/$owner/$repo/pages';
+    final source = {'source': {'branch': branch, 'path': '/'}};
+
+    Map<String, dynamic> info;
     try {
-      final info = await _requestJson(
-        'GET',
-        '/repos/$owner/$repo/pages',
-        token: token,
-      );
-      final source = info['source'] as Map<String, dynamic>?;
-      if (source?['branch'] != branch) {
-        try {
-          await _requestJson(
-            'PUT',
-            '/repos/$owner/$repo/pages',
-            token: token,
-            body: {
-              'source': {'branch': branch, 'path': '/'},
-            },
-          );
-        } catch (_) {}
-      }
+      info = await _requestJson('GET', path, token: token);
+    } on ApiException catch (error) {
+      if (error.statusCode != 404) rethrow;
+      info = await _requestJson('POST', path, token: token, body: source);
       final url = info['html_url'] as String?;
-      return (url != null && url.startsWith('https://')) ? url : fallbackUrl;
-    } on ApiException catch (e) {
-      if (e.statusCode != 404) return fallbackUrl;
-      try {
-        final created = await _requestJson(
-          'POST',
-          '/repos/$owner/$repo/pages',
-          token: token,
-          body: {
-            'source': {'branch': branch, 'path': '/'},
-          },
-        );
-        final url = created['html_url'] as String?;
-        return (url != null && url.startsWith('https://')) ? url : fallbackUrl;
-      } catch (_) {
-        return fallbackUrl;
-      }
+      return url != null && url.startsWith('https://') ? url : fallbackUrl;
     }
+    final currentSource = info['source'] as Map<String, dynamic>?;
+    if (currentSource?['branch'] != branch || currentSource?['path'] != '/') {
+      await _send('PUT', path, token: token, body: source);
+    }
+    final url = info['html_url'] as String?;
+    return url != null && url.startsWith('https://') ? url : fallbackUrl;
+  }
+
+  Future<bool> _waitForPages({
+    required String owner,
+    required String repo,
+    required String token,
+    required String commit,
+    required String url,
+    void Function(String message)? onProgress,
+  }) async {
+    onProgress?.call('در حال بررسی ساخت نسخهٔ جدید در GitHub Pages...');
+    for (var attempt = 0; attempt < 5; attempt++) {
+      Map<String, dynamic>? build;
+      try {
+        build = await _requestJson(
+          'GET', '/repos/$owner/$repo/pages/builds/latest', token: token,
+        );
+      } on ApiException catch (error) {
+        if (error.statusCode != 404) rethrow;
+      }
+      if (build != null && build['commit'] == commit) {
+        if (build['status'] == 'errored') {
+          final error = build['error'];
+          final detail = error is Map ? error['message'] : null;
+          throw ApiException(detail is String && detail.isNotEmpty
+              ? 'ساخت GitHub Pages ناموفق بود. $detail'
+              : 'ساخت GitHub Pages ناموفق بود.');
+        }
+        if (build['status'] == 'built') {
+          try {
+            // Never send the GitHub API token to the website.
+            final response = await _http.head(Uri.parse(url))
+                .timeout(const Duration(seconds: 8));
+            return response.statusCode >= 200 && response.statusCode < 300;
+          } on Exception {
+            return false;
+          }
+        }
+      }
+      if (attempt < 4) await Future<void>.delayed(const Duration(seconds: 2));
+    }
+    return false;
   }
 
   Future<Map<String, dynamic>> _requestJson(

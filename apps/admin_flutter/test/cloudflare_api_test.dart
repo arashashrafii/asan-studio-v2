@@ -82,9 +82,16 @@ class _FakeCloudflareAuth implements CloudflareAuth {
 class _CloudflareMockClient extends http.BaseClient {
   final List<String> calls = [];
   final List<String?> authorizationHeaders = [];
+  bool failProjectCreation = false;
+  bool splitOnTimeout = false;
+  int publicStatus = 200;
+  final uploadBatchSizes = <int>[];
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    if (request.method == 'HEAD' && request.url.host == 'demo-site-live.pages.dev') {
+      return http.StreamedResponse(const Stream.empty(), publicStatus);
+    }
     expect(
       request.url.origin,
       kIsWeb ? Uri.base.origin : 'https://api.cloudflare.com',
@@ -102,8 +109,18 @@ class _CloudflareMockClient extends http.BaseClient {
     } else if (path.endsWith('/pages/projects') && request.method == 'GET') {
       expect(request.url.query, isEmpty);
       result = [
-        {'name': 'demo-site', 'production_branch': 'main'},
+        {'name': 'demo-site', 'production_branch': 'main', 'subdomain': 'demo-site-live.pages.dev'},
       ];
+    } else if (path.endsWith('/pages/projects') &&
+        request.method == 'POST' &&
+        failProjectCreation) {
+      return http.StreamedResponse(
+        Stream.value(utf8.encode(jsonEncode({
+          'success': false,
+          'errors': [{'code': 8000000, 'message': 'An unknown error occurred.'}],
+        }))),
+        500,
+      );
     } else if (path.endsWith('/pages/projects/demo-site') &&
         request.method == 'GET') {
       result = {'name': 'demo-site', 'production_branch': 'main'};
@@ -113,12 +130,21 @@ class _CloudflareMockClient extends http.BaseClient {
       final body =
           jsonDecode((request as http.Request).body) as Map<String, dynamic>;
       result = body['hashes'];
-    } else if (path == '$_apiPrefix/pages/assets/upload' ||
-        path == '$_apiPrefix/pages/assets/upsert-hashes') {
+    } else if (path == '$_apiPrefix/pages/assets/upload') {
+      final batch = jsonDecode((request as http.Request).body) as List;
+      uploadBatchSizes.add(batch.length);
+      for (final asset in batch.cast<Map<String, dynamic>>()) {
+        expect(asset['key'], matches(r'^[0-9a-f]{32}$'));
+      }
+      if (splitOnTimeout && batch.length > 1) {
+        return http.StreamedResponse(Stream.value(utf8.encode('{}')), 504);
+      }
+      result = {};
+    } else if (path == '$_apiPrefix/pages/assets/upsert-hashes') {
       result = {};
     } else if (path.endsWith('/pages/projects/demo-site/deployments')) {
       result = {
-        'url': 'https://demo-site.pages.dev',
+        'url': 'https://build-id.demo-site-live.pages.dev',
         'created_on': '2026-11-23T12:00:00Z',
         'latest_stage': {'name': 'deploy', 'status': 'success'},
       };
@@ -138,6 +164,22 @@ class _CloudflareMockClient extends http.BaseClient {
 }
 
 void main() {
+  test('project creation errors include the operation and provider codes', () async {
+    final api = StudioApiClient(
+      httpClient: _CloudflareMockClient()..failProjectCreation = true,
+      cloudflareAuth: _FakeCloudflareAuth(),
+    );
+    await api.connectCloudflare();
+
+    await expectLater(
+      api.createCloudflareProject('demo-site'),
+      throwsA(isA<ApiException>()
+          .having((error) => error.statusCode, 'status', 500)
+          .having((error) => error.message, 'message',
+              contains('ساخت پروژه ناموفق بود (HTTP 500, Cloudflare 8000000)'))),
+    );
+  });
+
   test(
     'connects, lists accounts and projects, uploads assets, and deploys',
     () async {
@@ -162,7 +204,7 @@ void main() {
         'production',
         onProgress: progressMessages.add,
       );
-      expect(result.url, 'https://demo-site.pages.dev');
+      expect(result.url, 'https://demo-site-live.pages.dev');
       expect(result.verified, isTrue);
       expect(result.projectName, 'demo-site');
       expect((await api.findCloudflareProject('demo-site'))?.name, 'demo-site');
@@ -203,6 +245,38 @@ void main() {
       expect((await restoredApi.getCloudflareStatus()).authenticated, isFalse);
     },
   );
+
+  test('splits a timed-out batch and caps regular batches by file count', () async {
+    final client = _CloudflareMockClient()..splitOnTimeout = true;
+    final api = StudioApiClient(httpClient: client, cloudflareAuth: _FakeCloudflareAuth());
+    await api.connectCloudflare();
+    await api.getCloudflareProjects();
+    await api.selectCloudflareProject('demo-site');
+    api.setCloudflareBuildFiles({
+      for (var index = 0; index < 33; index++)
+        'asset-$index.txt': Uint8List.fromList([index]),
+    });
+
+    final result = await api.publishCloudflare('production');
+
+    expect(client.uploadBatchSizes.first, 32);
+    expect(client.uploadBatchSizes, contains(16));
+    expect(client.uploadBatchSizes.where((size) => size == 1), hasLength(33));
+    expect(result.uploadedFiles, 33);
+    expect(result.url, 'https://demo-site-live.pages.dev');
+  });
+
+  test('deployment success does not verify a public URL returning 500', () async {
+    final client = _CloudflareMockClient()..publicStatus = 500;
+    final api = StudioApiClient(httpClient: client, cloudflareAuth: _FakeCloudflareAuth());
+    await api.connectCloudflare();
+    await api.getCloudflareProjects();
+    await api.selectCloudflareProject('demo-site');
+    api.setCloudflareBuildFiles({'index.html': Uint8List.fromList([1])});
+    final result = await api.publishCloudflare('production');
+    expect(result.verified, isFalse);
+    expect(result.url, 'https://demo-site-live.pages.dev');
+  });
 
   test('rejects unsafe output paths before making an upload request', () async {
     final client = _CloudflareMockClient();

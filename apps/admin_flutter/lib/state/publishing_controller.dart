@@ -433,15 +433,13 @@ class PublishingController {
       await selectCloudflareProject(name);
       return;
     }
-    if (projects.length >= 10) {
-      final existing = await api.findCloudflareProject(name);
-      if (existing != null) {
-        await selectCloudflareProject(existing.name);
-        return;
-      }
+    final existing = await api.findCloudflareProject(name);
+    if (existing != null) {
+      await selectCloudflareProject(existing.name);
+      return;
     }
     try {
-      await createCloudflareProject(name);
+      await _createCloudflareProjectForPublish(name);
     } on ApiException catch (e) {
       if (!_isProjectNameConflict(e)) rethrow;
       final existingInAccount = await api.findCloudflareProject(name);
@@ -459,7 +457,24 @@ class PublishingController {
         await selectCloudflareProject(existingFallback.name);
         return;
       }
-      await createCloudflareProject(fallback);
+      await _createCloudflareProjectForPublish(fallback);
+    }
+  }
+
+  Future<void> _createCloudflareProjectForPublish(String name) async {
+    try {
+      await createCloudflareProject(name);
+    } on ApiException catch (error) {
+      final status = error.statusCode;
+      if (status == null || status < 500 || status >= 600) rethrow;
+      await Future<void>.delayed(const Duration(seconds: 1));
+      // Cloudflare may have created the project before returning a server error.
+      final existing = await api.findCloudflareProject(name);
+      if (existing != null) {
+        await selectCloudflareProject(existing.name);
+      } else {
+        await createCloudflareProject(name);
+      }
     }
   }
 

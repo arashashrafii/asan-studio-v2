@@ -39,6 +39,8 @@ flutter build web --release
 - نیازی به اینترنت یا سرور جانبی روی گوشی نیست؛ اتصال اینترنت فقط هنگام بارگذاری خروجی نهایی روی هاست مقصد لازم می‌شود.
 
 ### پیکربندی دامنه بازگشت OAuth (`asan-studio.raynab.ir`):
+نشانی ثبت‌شده در Cloudflare برای وب، اندروید و iOS همان `https://asan-studio.raynab.ir/oauth/callback` است. هنگام انتشار، فایل `oauth/callback/index.html` را از باندل همان نسخه روی این دامنه منتشر کنید. در وب، کالبک به تب آغازکنندهٔ ورود برمی‌گردد و در صورت قطع ارتباط با پنجرهٔ بازشو، صفحهٔ کالبک امکان کپی نشانی برای تکمیل دستی در همان تب را فراهم می‌کند.
+
 برای فعال شدن بازگشت مستقیم App Link (اندروید) و Universal Link (iOS) روی سرور Go میزبان `asan-studio.raynab.ir`، متغیرهای محیطی زیر را تنظیم کنید تا مسیرهای `/.well-known/assetlinks.json` و `/.well-known/apple-app-site-association` به‌صورت خودکار سرو شوند:
 - `ANDROID_SHA256_FINGERPRINTS`: اثرانگشت SHA-256 گواهی امضای APK/AAB (قابل دریافت با `keytool -list -v -keystore release-keystore.jks`).
 - `APPLE_APP_IDS`: شناسه `<TEAM_ID>.com.asanstudio.asanStudio` برای امضای iOS (اختیاری در حالت `ASWebAuthenticationSession` روی iOS 17.4+ و الزامی برای Universal Links).
