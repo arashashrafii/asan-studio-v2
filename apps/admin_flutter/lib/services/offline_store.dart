@@ -136,7 +136,9 @@ class OfflineStore implements StudioLocalStorage, ThemeModeStorage {
     if (raw == null || raw.isEmpty) return bundledAtelierTheme;
     try {
       final map = jsonDecode(raw);
-      if (map is Map<String, dynamic> && map['id'] == bundledAtelierTheme.id) {
+      if (map is Map<String, dynamic> &&
+          map['id'] is String &&
+          (map['id'] as String).trim().isNotEmpty) {
         return InstalledTheme.fromJson(map);
       }
     } catch (_) {}

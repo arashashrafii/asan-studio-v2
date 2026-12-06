@@ -1,0 +1,6 @@
+{{- with .media -}}
+<figure class="v2-page-image v2-image-align-{{ $.align }} v2-image-size-{{ $.size }}">
+  <img src="{{ .src }}" alt="{{ .alt }}"/>
+  {{- with .title -}}<figcaption>{{ . }}</figcaption>{{- end -}}
+</figure>
+{{- end -}}

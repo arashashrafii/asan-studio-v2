@@ -319,7 +319,35 @@ func projectFallbackRoute(content ContentV2, routes map[string]any, routeMeta *[
 	})
 }
 
-func StageHugoWorkspace(workDir, sourceDir string, projection *StudioProjection) error {
+func copyOptionalDir(srcDir, dstDir string) error {
+	info, err := os.Stat(srcDir)
+	if os.IsNotExist(err) || (err == nil && !info.IsDir()) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return filepath.WalkDir(srcDir, func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		rel, err := filepath.Rel(srcDir, path)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(dstDir, rel)
+		if d.IsDir() {
+			return os.MkdirAll(target, 0755)
+		}
+		bytes, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(target, bytes, 0600)
+	})
+}
+
+func StageHugoWorkspace(themeDir, sourceDir string, projection *StudioProjection) error {
 	if err := os.RemoveAll(sourceDir); err != nil {
 		return fmt.Errorf("clean Hugo source dir: %w", err)
 	}
@@ -329,7 +357,7 @@ func StageHugoWorkspace(workDir, sourceDir string, projection *StudioProjection)
 		}
 	}
 
-	hugoCfg, err := os.ReadFile(filepath.Join(workDir, "hugo.json"))
+	hugoCfg, err := os.ReadFile(filepath.Join(themeDir, "hugo.json"))
 	if err != nil {
 		return fmt.Errorf("read hugo.json: %w", err)
 	}
@@ -337,27 +365,14 @@ func StageHugoWorkspace(workDir, sourceDir string, projection *StudioProjection)
 		return fmt.Errorf("write source hugo.json: %w", err)
 	}
 
-	layoutsSrc := filepath.Join(workDir, "layouts")
-	layoutsDst := filepath.Join(sourceDir, "layouts")
-	if err := filepath.WalkDir(layoutsSrc, func(path string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		rel, err := filepath.Rel(layoutsSrc, path)
-		if err != nil {
-			return err
-		}
-		target := filepath.Join(layoutsDst, rel)
-		if d.IsDir() {
-			return os.MkdirAll(target, 0755)
-		}
-		bytes, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		return os.WriteFile(target, bytes, 0600)
-	}); err != nil {
+	if err := copyOptionalDir(filepath.Join(themeDir, "layouts"), filepath.Join(sourceDir, "layouts")); err != nil {
 		return fmt.Errorf("copy Hugo layouts: %w", err)
+	}
+	if err := copyOptionalDir(filepath.Join(themeDir, "assets"), filepath.Join(sourceDir, "assets")); err != nil {
+		return fmt.Errorf("copy Hugo theme assets: %w", err)
+	}
+	if err := copyOptionalDir(filepath.Join(themeDir, "static"), filepath.Join(sourceDir, "static")); err != nil {
+		return fmt.Errorf("copy Hugo theme static files: %w", err)
 	}
 
 	studioBytes, err := json.Marshal(projection.Data)

@@ -1,9 +1,7 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../core/theme/studio_theme.dart';
 import '../state/studio_controller.dart';
 import 'hugo_preview_frame.dart';
-import 'site_preview_view.dart';
 
 class OfflinePreviewDialog extends StatelessWidget {
   final StudioController controller;
@@ -51,34 +49,22 @@ class OfflinePreviewDialog extends StatelessWidget {
             ],
           ],
         ),
-        body: kIsWeb
-            ? ListenableBuilder(
-                listenable: controller,
-                builder: (context, _) {
-                  final files = controller.webPreviewFiles;
-                  if (files != null) return HugoPreviewFrame(files: files);
-                  if (controller.busy) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  return Center(
-                    child: OutlinedButton(
-                      onPressed: controller.buildLocalSite,
-                      child: const Text('ساخت پیش‌نمایش Hugo'),
-                    ),
-                  );
-                },
-              )
-            : Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: StudioBreakpoints.contentMaxWidth,
-                  ),
-                  child: ListView(
-                    padding: EdgeInsets.all(StudioSpacing.pagePadding(width)),
-                    children: [SitePreviewView(controller: controller)],
-                  ),
-                ),
+        body: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) {
+            final files = controller.previewFiles;
+            if (files != null) return HugoPreviewFrame(files: files);
+            if (controller.busy) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            return Center(
+              child: OutlinedButton(
+                onPressed: controller.buildLocalSite,
+                child: const Text('ساخت پیش‌نمایش Hugo'),
               ),
+            );
+          },
+        ),
       ),
     );
   }

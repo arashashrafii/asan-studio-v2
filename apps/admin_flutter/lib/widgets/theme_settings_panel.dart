@@ -8,12 +8,18 @@ class ThemeSettingsPanel extends StatefulWidget {
   final ThemeGateway themeGateway;
   final ThemeSelectionStorage themeStorage;
   final bool serverAvailable;
+  final String? activeThemeId;
+  final Future<ThemeStateInfo> Function(String themeId)? onApplyTheme;
+  final Future<List<InstalledTheme>> Function()? onRefreshThemes;
 
   const ThemeSettingsPanel({
     super.key,
     required this.themeGateway,
     required this.themeStorage,
     required this.serverAvailable,
+    this.activeThemeId,
+    this.onApplyTheme,
+    this.onRefreshThemes,
   });
 
   @override
@@ -35,15 +41,32 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
     _load();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool announceCatalog = false}) async {
     setState(() => _loading = true);
     try {
       final result = await widget.themeGateway.getThemeState();
-      await widget.themeStorage.writeOfflineTheme(result.selectedTheme);
+      final saved = await widget.themeStorage.readOfflineTheme();
+      final themes = result.installedThemes.isNotEmpty
+          ? result.installedThemes
+          : [saved];
+      final activeId = widget.activeThemeId ?? saved.id;
+      final active = themes.where((t) => t.id == activeId).firstOrNull ??
+          result.selectedTheme;
+      await widget.themeStorage.writeOfflineTheme(active);
       if (!mounted) return;
       setState(() {
-        _info = result;
-        _choice = result.selectedTheme.id;
+        _info = ThemeStateInfo(
+          selectedTheme: active,
+          installedThemes: themes,
+          warnings: result.warnings,
+          configAvailable: result.configAvailable,
+        );
+        _choice = active.id;
+        if (announceCatalog) {
+          final names = themes.map((t) => t.name).join('، ');
+          _catalogMessage =
+              '${themes.length} قالب استاندارد Hugo به‌صورت آفلاین شناسایی شد ($names).';
+        }
       });
     } catch (_) {
       final saved = await widget.themeStorage.readOfflineTheme();
@@ -51,7 +74,7 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
       setState(() {
         _info = ThemeStateInfo(
           selectedTheme: saved,
-          installedThemes: const [bundledAtelierTheme],
+          installedThemes: [saved],
           warnings: const [],
           configAvailable: true,
         );
@@ -63,11 +86,8 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
   }
 
   String _presentDiagnostic(String msg) {
-    if (msg.startsWith('License metadata for theme atelier is unknown')) {
-      return 'اطلاعات مجوز توزیع Atelier در مخزن تأیید نشده است؛ حق بازتوزیع آن را مفروض نمی‌گیریم.';
-    }
     if (msg.contains('not valid JSON')) {
-      return 'فایل تنظیمات قالب قابل‌خواندن نیست. «اعمال و ساخت قالب» را بزنید تا تنظیم پیش‌فرض Atelier جایگزین شود؛ محتوای سایت تغییر نمی‌کند.';
+      return 'فایل تنظیمات قالب قابل‌خواندن نیست. «اعمال قالب» را بزنید؛ محتوای سایت تغییر نمی‌کند.';
     }
     return msg;
   }
@@ -80,31 +100,21 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
       _error = '';
     });
     try {
-      final result = await widget.themeGateway.selectTheme(_choice);
+      final result = widget.onApplyTheme != null
+          ? await widget.onApplyTheme!(_choice)
+          : await widget.themeGateway.selectTheme(_choice);
       await widget.themeStorage.writeOfflineTheme(result.selectedTheme);
       if (!mounted) return;
       setState(() {
         _info = result;
         _choice = result.selectedTheme.id;
         _message =
-            'قالب ${result.selectedTheme.name} ساخته و فعال شد. پیش‌نمایش قبلی تا پایان ساخت در دسترس بود.';
+            'قالب ${result.selectedTheme.name} ساخته و فعال شد.';
       });
-    } catch (_) {
-      final selected = _info?.installedThemes
-              .where((t) => t.id == _choice)
-              .firstOrNull ??
-          bundledAtelierTheme;
-      await widget.themeStorage.writeOfflineTheme(selected);
+    } catch (e) {
       if (!mounted) return;
       setState(() {
-        _info = ThemeStateInfo(
-          selectedTheme: selected,
-          installedThemes: const [bundledAtelierTheme],
-          warnings: const [],
-          configAvailable: true,
-        );
-        _message =
-            'قالب پیش‌فرض ${selected.name} به‌صورت آفلاین روی دستگاه فعال و ذخیره شد.';
+        _error = e.toString();
       });
     } finally {
       if (mounted) setState(() => _applying = false);
@@ -142,9 +152,27 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
                 onChanged: _applying
                     ? null
                     : (v) => setState(() => _choice = v ?? t.id),
-                title: Text(t.name),
+                title: Row(
+                  children: [
+                    if (t.previewBytes != null && t.previewBytes!.isNotEmpty) ...[
+                      ClipRRect(
+                        borderRadius: StudioRadius.small,
+                        child: Image.memory(
+                          t.previewBytes!,
+                          width: 48,
+                          height: 36,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                      const SizedBox(width: StudioSpacing.sm),
+                    ],
+                    Expanded(child: Text(t.name)),
+                  ],
+                ),
                 subtitle: Text(
-                  'نسخهٔ ${t.version} · قالب پیش‌فرض داخلی (بدون نیاز به اینترنت)',
+                  t.description.isNotEmpty
+                      ? 'نسخهٔ ${t.version} · ${t.description}'
+                      : 'نسخهٔ ${t.version} · قالب داخلی Hugo (بدون نیاز به اینترنت)',
                 ),
                 secondary: t.id == info.selectedTheme.id
                     ? const StudioStatusBadge(
@@ -191,12 +219,12 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
                   ),
                 ),
                 OutlinedButton.icon(
-                  onPressed: () {
-                    setState(() {
-                      _catalogMessage =
-                          'قالب پیش‌فرض Atelier به‌صورت آفلاین داخل برنامه نصب و فعال است.';
-                    });
-                  },
+                  onPressed: _applying
+                      ? null
+                      : () async {
+                          await widget.onRefreshThemes?.call();
+                          await _load(announceCatalog: true);
+                        },
                   icon: const Icon(
                     Icons.manage_search_rounded,
                     size: StudioIconSize.md,
@@ -217,7 +245,7 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'مخزن داخلی قالب‌ها: قالب Atelier درون برنامه تعبیه شده و ۱۰۰٪ آفلاین کار می‌کند.',
+                    'مخزن داخلی قالب‌ها: تمام قالب‌های استاندارد Hugo درون برنامه تعبیه شده‌اند و ۱۰۰٪ آفلاین کار می‌کنند.',
                     style: theme.textTheme.bodySmall,
                   ),
                   if (_catalogMessage.isNotEmpty) ...[

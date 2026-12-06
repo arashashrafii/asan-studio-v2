@@ -46,11 +46,15 @@ void writeHostSecret(String key, String value) {
 void deleteHostSecret(String key) {
   _tabSecrets.remove(key);
   if (!_isLocal) return;
-  final saved = _savedSecrets();
-  if (saved.remove(key) == null) return;
-  if (saved.isEmpty) {
-    web.window.localStorage.removeItem(_storageKey);
-  } else {
-    web.window.localStorage.setItem(_storageKey, jsonEncode(saved));
+  try {
+    final saved = _savedSecrets();
+    if (saved.remove(key) == null) return;
+    if (saved.isEmpty) {
+      web.window.localStorage.removeItem(_storageKey);
+    } else {
+      web.window.localStorage.setItem(_storageKey, jsonEncode(saved));
+    }
+  } on Object {
+    // Ignore storage access errors in restricted browser contexts.
   }
 }

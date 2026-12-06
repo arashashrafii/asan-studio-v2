@@ -1,0 +1,12 @@
+{
+  "id": "corporate",
+  "name": "Corporate",
+  "version": "1.0.0",
+  "description": "قالب رسمی و شرکتی با چیدمان ساختاریافته برای معرفی خدمات، پروژه‌ها و جذب مشتری",
+  "preview": "preview.png",
+  "tokens": {
+    "background": "#f8fafc",
+    "foreground": "#0f172a",
+    "accent": "#1e40af"
+  }
+}

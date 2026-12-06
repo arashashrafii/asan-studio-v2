@@ -1,0 +1,86 @@
+{{- $ctx := . -}}
+{{- $isFa := eq (partialCached "studio-data.html" .).site.language "fa" -}}
+{{- $listing := $ctx -}}
+{{- if isset $ctx "listing" -}}
+  {{- $listing = $ctx.listing -}}
+  {{- $isFa = $ctx.isFa -}}
+{{- end -}}
+{{- with $listing -}}
+{{- if .categoryFilter -}}
+  <nav class="category-filters" aria-label="{{ .categoryFilter.ariaLabel }}">
+    <button type="button" class="active" aria-pressed="true" data-v2-filter="all">{{ if $isFa }}همه{{ else }}All{{ end }}</button>
+    {{- range .categoryFilter.categories -}}
+      <button type="button" aria-pressed="false" data-v2-filter="{{ .id }}">{{ .name }}</button>
+    {{- end -}}
+  </nav>
+{{- end -}}
+{{- if .cards -}}
+  <div class="v2-collection-items v2-view-{{ .listLayout }} v2-kind-{{ .kind }}" id="v2-collection-items" data-loading="{{ .loading }}" data-page-size="{{ .pageSize }}">
+    {{- range .cards -}}
+      <a class="v2-item-card" data-v2-categories="{{ .categoriesAttr }}" data-v2-index="{{ .index }}" href="{{ .href }}">
+        {{- if .image -}}
+          <img src="{{ .image.src }}" alt="{{ .image.alt }}" loading="{{ if .eagerLoading }}eager{{ else }}lazy{{ end }}"/>
+        {{- end -}}
+        {{- with .title -}}<h2>{{ . }}</h2>{{- end -}}
+        {{- with .date -}}<time>{{ . }}</time>{{- end -}}
+        {{- if .showExcerpt -}}<p>{{ .excerpt }}</p>{{- end -}}
+      </a>
+    {{- end -}}
+  </div>
+  {{- if .showPagination -}}
+    <nav class="v2-pagination" aria-label="{{ if $isFa }}صفحه‌های مجموعه{{ else }}Collection pages{{ end }}">
+      {{- if .pagination.hasPrev -}}<a rel="prev" href="{{ .pagination.prevHref }}">{{ if $isFa }}صفحهٔ قبل{{ else }}Previous{{ end }}</a>{{- end -}}
+      <span>{{ if $isFa }}صفحهٔ {{ .pagination.pageFa }} از {{ .pagination.totalPagesFa }}{{ else }}Page {{ .pagination.page }} of {{ .pagination.totalPages }}{{ end }}</span>
+      {{- if .pagination.hasNext -}}<a rel="next" href="{{ .pagination.nextHref }}">{{ if $isFa }}صفحهٔ بعد{{ else }}Next{{ end }}</a>{{- end -}}
+    </nav>
+  {{- end -}}
+  {{- if .showMore -}}
+    <button class="v2-show-more" type="button">{{ if $isFa }}نمایش موارد بیشتر{{ else }}Show more{{ end }}</button>
+  {{- end -}}
+{{- else -}}
+  <p class="muted">{{ if $isFa }}هنوز موردی برای نمایش نیست.{{ else }}No items to display yet.{{ end }}</p>
+{{- end -}}
+{{- end -}}
+<script>
+  (function () {
+    var list = document.querySelector('#v2-collection-items');
+    var cards = Array.prototype.slice.call(document.querySelectorAll('#v2-collection-items [data-v2-index]'));
+    var filterButtons = Array.prototype.slice.call(document.querySelectorAll('[data-v2-filter]'));
+    var showMoreButton = document.querySelector('.v2-show-more');
+    if (list) {
+      var loading = list.dataset.loading;
+      var pageSize = Number(list.dataset.pageSize || '12');
+      var visible = pageSize;
+      var filter = 'all';
+      var render = function () {
+        var shown = 0;
+        cards.forEach(function (card) {
+          var tags = card.dataset.v2Categories ? card.dataset.v2Categories.split('|') : [];
+          var matches = filter === 'all' || tags.indexOf(filter) !== -1;
+          var withinRange = loading !== 'show-more' || shown < visible;
+          card.hidden = !matches || !withinRange;
+          if (matches) shown += 1;
+        });
+        if (showMoreButton) {
+          showMoreButton.hidden = cards.filter(function (card) { return !card.hidden; }).length >= shown;
+        }
+      };
+      filterButtons.forEach(function (button) {
+        button.addEventListener('click', function () {
+          filter = button.dataset.v2Filter || 'all';
+          visible = pageSize;
+          filterButtons.forEach(function (option) {
+            var selected = option === button;
+            option.classList.toggle('active', selected);
+            option.setAttribute('aria-pressed', String(selected));
+          });
+          render();
+        });
+      });
+      if (showMoreButton) {
+        showMoreButton.addEventListener('click', function () { visible += pageSize; render(); });
+      }
+      render();
+    }
+  })();
+</script>

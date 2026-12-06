@@ -170,8 +170,32 @@ func (s *Server) handleFlutterWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if isStaticAssetRequest(cleaned) {
+		http.NotFound(w, r)
+		return
+	}
 	w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
 	http.ServeFile(w, r, indexPath)
+}
+
+func isStaticAssetRequest(relPath string) bool {
+	if relPath == "" || relPath == "." {
+		return false
+	}
+	normalized := filepath.ToSlash(relPath)
+	for _, prefix := range []string{"assets/", "canvaskit/", "hugo/", "icons/", "branding/", ".well-known/"} {
+		if strings.HasPrefix(normalized, prefix) {
+			return true
+		}
+	}
+	switch strings.ToLower(filepath.Ext(normalized)) {
+	case ".js", ".mjs", ".wasm", ".gz", ".css", ".map", ".json",
+		".png", ".svg", ".webp", ".jpg", ".jpeg", ".gif", ".ico",
+		".woff", ".woff2", ".ttf", ".otf", ".txt", ".xml":
+		return true
+	default:
+		return false
+	}
 }
 
 func serveStaticAsset(w http.ResponseWriter, r *http.Request, candidate, relPath string) {

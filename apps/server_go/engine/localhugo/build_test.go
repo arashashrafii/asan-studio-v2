@@ -82,3 +82,62 @@ func TestLocalHugoBuildSaraSample(t *testing.T) {
 	}
 }
 
+func TestDiscoverThemesAndBuildCorporate(t *testing.T) {
+	themes, err := DiscoverThemes()
+	if err != nil {
+		t.Fatalf("discover themes: %v", err)
+	}
+	if len(themes) < 2 {
+		t.Fatalf("expected at least 2 themes (atelier + corporate), got %d", len(themes))
+	}
+	if themes[0].ID != "atelier" {
+		t.Fatalf("expected atelier first, got %q", themes[0].ID)
+	}
+	var corp *ThemeManifest
+	for i := range themes {
+		if themes[i].ID == "corporate" {
+			corp = &themes[i]
+			break
+		}
+	}
+	if corp == nil {
+		t.Fatalf("corporate theme not discovered")
+	}
+	if corp.PreviewBase64 == "" || corp.PreviewMime != "image/png" {
+		t.Fatalf("expected corporate preview png, got mime=%q len=%d", corp.PreviewMime, len(corp.PreviewBase64))
+	}
+
+	samplePath := filepath.Join("..", "..", "..", "admin_flutter", "assets", "sample", "sara_rahanjam.json")
+	raw, err := os.ReadFile(samplePath)
+	if err != nil {
+		t.Fatalf("read canonical sample: %v", err)
+	}
+	work := t.TempDir()
+	if err := os.WriteFile(filepath.Join(work, "content.json"), raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(work, "theme.txt"), []byte("corporate"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(work, "public"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := Build(work); err != nil {
+		t.Fatalf("build with corporate theme: %v", err)
+	}
+	indexHTML, err := os.ReadFile(filepath.Join(work, "output", "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rendered := string(indexHTML)
+	if !strings.Contains(rendered, "corp-hero") || !strings.Contains(rendered, "#1e40af") {
+		t.Fatalf("expected corporate template markup and accent token in rendered index.html")
+	}
+
+	badWork := t.TempDir()
+	_ = os.WriteFile(filepath.Join(badWork, "content.json"), raw, 0600)
+	_ = os.WriteFile(filepath.Join(badWork, "theme.txt"), []byte("nonexistent"), 0600)
+	if err := Build(badWork); err == nil {
+		t.Fatalf("expected error for unknown theme")
+	}
+}

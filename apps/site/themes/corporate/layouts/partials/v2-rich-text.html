@@ -1,0 +1,1 @@
+<div class="v2-rich-document">{{- range .blocks -}}{{- if eq .type "gallery" -}}<section class="gallery">{{- range .images -}}<figure><img src="{{ .src }}" alt="{{ .alt }}"/>{{- with .alt -}}<figcaption>{{ . }}</figcaption>{{- end -}}</figure>{{- end -}}</section>{{- else -}}{{- partial "v2-text-block.html" . -}}{{- end -}}{{- end -}}</div>

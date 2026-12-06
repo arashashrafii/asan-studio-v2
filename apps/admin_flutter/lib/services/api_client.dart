@@ -8,6 +8,7 @@ import '../core/interfaces/studio_interfaces.dart';
 import '../models/theme_config.dart';
 import 'pure_dart_zip.dart';
 import 'cloudflare_oauth.dart';
+import 'local_hugo_engine.dart';
 
 class ApiException implements Exception {
   final String message;
@@ -439,20 +440,35 @@ class StudioApiClient implements StudioApiGateway {
 
   @override
   Future<ThemeStateInfo> getThemeState() async {
-    return const ThemeStateInfo(
-      selectedTheme: bundledAtelierTheme,
-      installedThemes: [bundledAtelierTheme],
-      warnings: [],
+    final discovered = await listLocalHugoThemes();
+    final themes = discovered.isNotEmpty
+        ? discovered
+        : const [bundledAtelierTheme];
+    return ThemeStateInfo(
+      selectedTheme: themes.first,
+      installedThemes: themes,
+      warnings: const [],
       configAvailable: true,
     );
   }
 
   @override
   Future<ThemeStateInfo> selectTheme(String themeId) async {
-    if (themeId.trim() != bundledAtelierTheme.id) {
-      throw const ApiException('فقط قالب پیش‌فرض atelier نصب و قابل انتخاب است.');
+    final discovered = await listLocalHugoThemes();
+    final themes = discovered.isNotEmpty
+        ? discovered
+        : const [bundledAtelierTheme];
+    final normalized = themeId.trim();
+    final match = themes.where((t) => t.id == normalized).firstOrNull;
+    if (match == null) {
+      throw ApiException('قالب «$normalized» در فهرست قالب‌های Hugo نصب نیست.');
     }
-    return getThemeState();
+    return ThemeStateInfo(
+      selectedTheme: match,
+      installedThemes: themes,
+      warnings: const [],
+      configAvailable: true,
+    );
   }
 
   @override

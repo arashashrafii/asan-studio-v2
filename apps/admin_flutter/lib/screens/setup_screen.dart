@@ -27,8 +27,10 @@ class _SetupScreenState extends State<SetupScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final busy = widget.controller.busy;
-    final atelierSelected = _selectedTheme == bundledAtelierTheme;
+    final controller = widget.controller;
+    final busy = controller.busy;
+    final themes = controller.installedThemes;
+    final selectedId = _selectedTheme?.id;
     final canStart = !busy && _selectedTheme != null;
     final isDark = theme.brightness == Brightness.dark;
 
@@ -42,8 +44,7 @@ class _SetupScreenState extends State<SetupScreen> {
             icon: Icon(
               isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
             ),
-            onPressed: () =>
-                widget.controller.toggleThemeMode(theme.brightness),
+            onPressed: () => controller.toggleThemeMode(theme.brightness),
           ),
           const SizedBox(width: StudioSpacing.sm),
         ],
@@ -52,7 +53,7 @@ class _SetupScreenState extends State<SetupScreen> {
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(StudioSpacing.xxl),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
+            constraints: const BoxConstraints(maxWidth: 740),
             child: Card(
               child: Padding(
                 padding: const EdgeInsets.all(StudioSpacing.xxxl - 4),
@@ -77,64 +78,48 @@ class _SetupScreenState extends State<SetupScreen> {
                       ),
                       textAlign: TextAlign.center,
                     ),
-                    if (widget.controller.message != null) ...[
+                    if (controller.message != null) ...[
                       const SizedBox(height: StudioSpacing.lg),
                       StudioAlertBanner(
-                        tone: widget.controller.messageIsError
+                        tone: controller.messageIsError
                             ? StudioTone.danger
                             : StudioTone.info,
-                        message: widget.controller.message!,
-                        onDismiss: widget.controller.clearMessage,
+                        message: controller.message!,
+                        onDismiss: controller.clearMessage,
                       ),
                     ],
                     const SizedBox(height: StudioSpacing.xxl),
                     Text('قالب سایت', style: theme.textTheme.titleSmall),
                     const SizedBox(height: StudioSpacing.sm),
-                    Card(
-                      margin: EdgeInsets.zero,
-                      clipBehavior: Clip.antiAlias,
-                      color: atelierSelected
-                          ? theme.colorScheme.primaryContainer
-                          : theme.colorScheme.surface,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: StudioRadius.medium,
-                        side: BorderSide(
-                          color: atelierSelected
-                              ? theme.colorScheme.primary
-                              : theme.colorScheme.outlineVariant,
+                    if (themes.isEmpty && !controller.themesLoaded)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(
+                          vertical: StudioSpacing.xl,
                         ),
-                      ),
-                      child: InkWell(
-                        onTap: busy
-                            ? null
-                            : () => setState(
-                                () => _selectedTheme = bundledAtelierTheme,
-                              ),
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            AspectRatio(
-                              aspectRatio: 720 / 520,
-                              child: Image.asset(
-                                'assets/themes/atelier.png',
-                                fit: BoxFit.contain,
-                                semanticLabel: 'پیش‌نمایش قالب Atelier',
-                              ),
-                            ),
-                            ListTile(
-                              title: const Text('Atelier'),
-                              selected: atelierSelected,
-                              trailing: Icon(
-                                atelierSelected
-                                    ? Icons.check_circle
-                                    : Icons.radio_button_unchecked,
-                              ),
-                              enabled: !busy,
-                            ),
+                            LinearProgressIndicator(),
+                            SizedBox(height: StudioSpacing.sm),
+                            Text('در حال بارگذاری قالب‌های Hugo…'),
                           ],
                         ),
+                      )
+                    else
+                      StudioResponsiveGrid(
+                        minColumnWidth: 260,
+                        maxColumns: 2,
+                        spacing: StudioSpacing.md,
+                        children: [
+                          for (final item in themes)
+                            _ThemeChoiceCard(
+                              item: item,
+                              selected: selectedId == item.id,
+                              enabled: !busy,
+                              onTap: () =>
+                                  setState(() => _selectedTheme = item),
+                            ),
+                        ],
                       ),
-                    ),
                     const SizedBox(height: StudioSpacing.md),
                     TextField(
                       controller: _nameController,
@@ -146,7 +131,10 @@ class _SetupScreenState extends State<SetupScreen> {
                     FilledButton.icon(
                       onPressed: !canStart
                           ? null
-                          : () => widget.controller.initializeSite('sample'),
+                          : () => controller.initializeSite(
+                              'sample',
+                              themeId: _selectedTheme!.id,
+                            ),
                       icon: const Icon(Icons.play_lesson_outlined),
                       label: const Text('داده نمونه'),
                     ),
@@ -154,9 +142,10 @@ class _SetupScreenState extends State<SetupScreen> {
                     OutlinedButton.icon(
                       onPressed: !canStart
                           ? null
-                          : () => widget.controller.initializeSite(
+                          : () => controller.initializeSite(
                               'new-site',
                               siteName: _nameController.text,
+                              themeId: _selectedTheme!.id,
                             ),
                       icon: const Icon(Icons.add_circle_outline_rounded),
                       label: const Text('سایت خالی'),
@@ -166,6 +155,101 @@ class _SetupScreenState extends State<SetupScreen> {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ThemeChoiceCard extends StatelessWidget {
+  final InstalledTheme item;
+  final bool selected;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  const _ThemeChoiceCard({
+    required this.item,
+    required this.selected,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  static Color? _parseHexColor(String? hex) {
+    if (hex == null) return null;
+    final clean = hex.trim().replaceFirst('#', '');
+    if (clean.length != 6) return null;
+    final val = int.tryParse(clean, radix: 16);
+    if (val == null) return null;
+    return Color(0xFF000000 | val);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final previewBytes = item.previewBytes;
+    final bgColor =
+        _parseHexColor(item.tokens['background']) ??
+        theme.colorScheme.surfaceContainerLow;
+    final accentColor =
+        _parseHexColor(item.tokens['accent']) ?? theme.colorScheme.primary;
+
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      color: selected
+          ? theme.colorScheme.primaryContainer
+          : theme.colorScheme.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: StudioRadius.medium,
+        side: BorderSide(
+          width: selected ? 2 : 1,
+          color: selected
+              ? theme.colorScheme.primary
+              : theme.colorScheme.outlineVariant,
+        ),
+      ),
+      child: InkWell(
+        onTap: enabled ? onTap : null,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AspectRatio(
+              aspectRatio: 720 / 520,
+              child: previewBytes != null && previewBytes.isNotEmpty
+                  ? Image.memory(
+                      previewBytes,
+                      fit: BoxFit.contain,
+                      semanticLabel: 'پیش‌نمایش قالب ${item.name}',
+                    )
+                  : Container(
+                      color: bgColor,
+                      alignment: Alignment.center,
+                      child: Semantics(
+                        label: 'پیش‌نمایش قالب ${item.name}',
+                        child: Icon(
+                          Icons.web_asset_rounded,
+                          size: 56,
+                          color: accentColor,
+                        ),
+                      ),
+                    ),
+            ),
+            ListTile(
+              title: Text(item.name),
+              subtitle: item.description.isNotEmpty
+                  ? Text(
+                      item.description,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    )
+                  : null,
+              selected: selected,
+              trailing: Icon(
+                selected ? Icons.check_circle : Icons.radio_button_unchecked,
+              ),
+              enabled: enabled,
+            ),
+          ],
         ),
       ),
     );

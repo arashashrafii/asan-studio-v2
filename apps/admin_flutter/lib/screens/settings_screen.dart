@@ -91,6 +91,9 @@ class SettingsScreen extends StatelessWidget {
           themeGateway: controller.themeGateway,
           themeStorage: controller.themeStorage,
           serverAvailable: controller.serverAvailable,
+          activeThemeId: controller.selectedTheme.id,
+          onApplyTheme: controller.selectTheme,
+          onRefreshThemes: controller.loadThemes,
         ),
         const SizedBox(height: StudioSpacing.lg),
 

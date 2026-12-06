@@ -44,6 +44,7 @@ flutter build web --release
 برای فعال شدن بازگشت مستقیم App Link (اندروید) و Universal Link (iOS) روی سرور Go میزبان `asan-studio.raynab.ir`، متغیرهای محیطی زیر را تنظیم کنید تا مسیرهای `/.well-known/assetlinks.json` و `/.well-known/apple-app-site-association` به‌صورت خودکار سرو شوند:
 - `ANDROID_SHA256_FINGERPRINTS`: اثرانگشت SHA-256 گواهی امضای APK/AAB (قابل دریافت با `keytool -list -v -keystore release-keystore.jks`).
 - `APPLE_APP_IDS`: شناسه `<TEAM_ID>.com.asanstudio.asanStudio` برای امضای iOS (اختیاری در حالت `ASWebAuthenticationSession` روی iOS 17.4+ و الزامی برای Universal Links).
+- **شناسه‌های برنامه و نسخه‌گذاری:** اندروید (`applicationId`) و لینوکس (`APPLICATION_ID`) از `com.asanstudio.asan_studio` استفاده می‌کنند، اما شناسهٔ iOS طبق قرارداد پیش‌فرض Flutter و قوانین Apple بدون آندرلاین و به‌صورت `com.asanstudio.asanStudio` تنظیم شده است. نسخهٔ پایه در همه‌جا `1.0.0` است (`pubspec.yaml` با شمارهٔ بیلد `1.0.0+1` که در `version.json` به شکل `"version": "1.0.0"` و `"build_number": "1"` خروجی می‌گیرد و `package.json` مقدار `"1.0.0"` دارد؛ فایل `metadata.json` مربوط به تنظیمات محیط میزبان است و فیلد نسخه ندارد).
 
 ---
 

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import '../models/content_v2.dart';
+import '../models/theme_config.dart';
 
 class StaticSiteDesignTokens {
   final String background;
@@ -12,6 +13,13 @@ class StaticSiteDesignTokens {
     this.foreground = '#272b27',
     this.accent = '#9b4937',
   });
+
+  factory StaticSiteDesignTokens.fromTheme(InstalledTheme theme) =>
+      StaticSiteDesignTokens(
+        background: theme.tokens['background'] ?? '#f5f2eb',
+        foreground: theme.tokens['foreground'] ?? '#272b27',
+        accent: theme.tokens['accent'] ?? '#9b4937',
+      );
 }
 
 /// Pure-Dart multi-page static website generator following the Atelier theme structure.

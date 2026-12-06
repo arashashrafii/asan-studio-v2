@@ -1,11 +1,9 @@
 import 'dart:math' as math;
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../core/theme/studio_theme.dart';
 import '../state/studio_controller.dart';
 import '../widgets/hugo_preview_frame.dart';
 import '../widgets/offline_preview_dialog.dart';
-import '../widgets/site_preview_view.dart';
 import '../widgets/studio_ui.dart';
 
 enum _PreviewViewport { desktop, tablet, mobile }
@@ -29,7 +27,7 @@ class _PreviewScreenState extends State<PreviewScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final c = widget.controller;
-      if (!c.busy && kIsWeb && c.webPreviewFiles == null) {
+      if (!c.busy && c.previewFiles == null) {
         c.buildLocalSite();
       }
     });
@@ -43,8 +41,7 @@ class _PreviewScreenState extends State<PreviewScreen> {
 
     final theme = Theme.of(context);
     final screenSize = MediaQuery.of(context).size;
-    final files = controller.webPreviewFiles;
-    final showLiveHugo = kIsWeb && files != null;
+    final files = controller.previewFiles;
     final frameHeight = math.max(560.0, screenSize.height - 270);
 
     return Column(
@@ -52,11 +49,10 @@ class _PreviewScreenState extends State<PreviewScreen> {
       children: [
         StudioPageHeader(
           title: 'پیش‌نمایش سایت',
-          subtitle: kIsWeb
-              ? 'خروجی واقعی ساخته شده با Hugo؛ صفحه‌ها و مسیرها را مستقیماً بررسی کنید.'
-              : 'نمای شبیه‌سازی‌شده از محتوای فعلی سایت',
+          subtitle:
+              'خروجی واقعی ساخته شده با Hugo (${controller.selectedTheme.name})؛ صفحه‌ها و مسیرها را مستقیماً بررسی کنید.',
           actions: [
-            if (showLiveHugo && !StudioBreakpoints.isMobile(screenSize.width))
+            if (files != null && !StudioBreakpoints.isMobile(screenSize.width))
               SegmentedButton<_PreviewViewport>(
                 showSelectedIcon: false,
                 segments: const [
@@ -113,13 +109,13 @@ class _PreviewScreenState extends State<PreviewScreen> {
             ),
           ],
         ),
-        if (kIsWeb && controller.busy && files == null)
+        if (controller.busy && files == null)
           const Card(
             child: StudioLoadingState(
               label: 'در حال ساخت پیش‌نمایش واقعی Hugo…',
             ),
           )
-        else if (showLiveHugo)
+        else if (files != null)
           LayoutBuilder(
             builder: (context, constraints) {
               final targetWidth = switch (_viewport) {
@@ -161,15 +157,13 @@ class _PreviewScreenState extends State<PreviewScreen> {
               );
             },
           )
-        else if (kIsWeb)
+        else
           Center(
             child: OutlinedButton(
               onPressed: controller.busy ? null : controller.buildLocalSite,
               child: const Text('ساخت پیش‌نمایش Hugo'),
             ),
-          )
-        else
-          SitePreviewView(controller: controller),
+          ),
       ],
     );
   }

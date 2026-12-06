@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
@@ -6,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../core/interfaces/studio_interfaces.dart';
 import '../core/routing/studio_route.dart';
 import '../models/content_v2.dart';
+import '../models/theme_config.dart';
 import '../services/api_client.dart';
 import '../services/arvan_cloud_publisher.dart';
 import '../services/content_mutations.dart';
@@ -40,11 +42,20 @@ class StudioController extends ChangeNotifier {
   bool _loading = true;
   bool _needsSetup = false;
   bool _previewAvailable = false;
-  ContentV2? _webBuildContent;
-  Map<String, Uint8List>? _webBuildFiles;
+  ContentV2? _buildContent;
+  String? _buildThemeId;
+  Map<String, Uint8List>? _buildFiles;
+  List<InstalledTheme> _installedThemes = const [];
+  InstalledTheme _selectedTheme = bundledAtelierTheme;
+  bool _themesLoaded = false;
 
-  Map<String, Uint8List>? get webPreviewFiles =>
-      identical(_webBuildContent, _content) ? _webBuildFiles : null;
+  Map<String, Uint8List>? get previewFiles =>
+      identical(_buildContent, _content) && _buildThemeId == _selectedTheme.id
+          ? _buildFiles
+          : null;
+  List<InstalledTheme> get installedThemes => _installedThemes;
+  InstalledTheme get selectedTheme => _selectedTheme;
+  bool get themesLoaded => _themesLoaded;
 
   int _previewRevision = 0;
   ThemeMode _themeMode = ThemeMode.system;
@@ -158,6 +169,12 @@ class StudioController extends ChangeNotifier {
     } else {
       _themeMode = ThemeMode.system;
     }
+    _selectedTheme = await store.readOfflineTheme();
+    if (kIsWeb) {
+      unawaited(loadThemes());
+    } else {
+      await loadThemes();
+    }
     _activities = await store.readActivities();
     try {
       final legacyPendingSync = await store.readPendingSync();
@@ -192,6 +209,70 @@ class StudioController extends ChangeNotifier {
       _loading = false;
       notifyListeners();
     }
+  }
+
+  Future<List<InstalledTheme>> loadThemes() async {
+    try {
+      final state = await api.getThemeState();
+      final saved = await store.readOfflineTheme();
+      final themes = state.installedThemes.isNotEmpty
+          ? state.installedThemes
+          : [saved];
+      final matched = themes.where((t) => t.id == saved.id).firstOrNull;
+      _installedThemes = themes;
+      _selectedTheme = matched ?? state.selectedTheme;
+    } catch (_) {
+      final saved = await store.readOfflineTheme();
+      if (_installedThemes.isEmpty) {
+        _installedThemes = [saved];
+      }
+      _selectedTheme = saved;
+    } finally {
+      _themesLoaded = true;
+      notifyListeners();
+    }
+    return _installedThemes;
+  }
+
+  Future<ThemeStateInfo> selectTheme(String themeId) async {
+    final normalized = themeId.trim();
+    late final ThemeStateInfo result;
+    try {
+      result = await api.selectTheme(normalized);
+    } catch (_) {
+      final match = _installedThemes
+          .where((t) => t.id == normalized)
+          .firstOrNull;
+      if (match == null) rethrow;
+      result = ThemeStateInfo(
+        selectedTheme: match,
+        installedThemes: _installedThemes,
+      );
+    }
+    _installedThemes = result.installedThemes;
+    _selectedTheme = result.selectedTheme;
+    _buildContent = null;
+    _buildThemeId = null;
+    _buildFiles = null;
+    _previewAvailable = false;
+    _previewRevision++;
+    publishing.setCloudflareBuildFiles({});
+    await store.writeOfflineTheme(_selectedTheme);
+    notifyListeners();
+    if (_content != null) {
+      final files = await _buildStaticSiteFiles(_content!);
+      publishing.setCloudflareBuildFiles(files);
+      _previewAvailable = true;
+      _previewRevision++;
+      await _record('theme', 'تغییر قالب سایت به ${_selectedTheme.name}');
+      notifyListeners();
+    }
+    return ThemeStateInfo(
+      selectedTheme: _selectedTheme,
+      installedThemes: _installedThemes,
+      warnings: result.warnings,
+      configAvailable: result.configAvailable,
+    );
   }
 
   Future<void> refreshMediaStats() async {
@@ -290,7 +371,11 @@ class StudioController extends ChangeNotifier {
     }
   }
 
-  Future<void> initializeSite(String mode, {String? siteName}) async {
+  Future<void> initializeSite(
+    String mode, {
+    String? siteName,
+    String? themeId,
+  }) async {
     await _runBusy(() async {
       final emptySite = ContentV2.empty();
       final name = siteName?.trim();
@@ -301,11 +386,32 @@ class StudioController extends ChangeNotifier {
                 name: name == null || name.isEmpty ? emptySite.site.name : name,
               ),
             );
+      if (themeId != null && themeId.trim().isNotEmpty) {
+        final targetId = themeId.trim();
+        final matched = _installedThemes
+            .where((t) => t.id == targetId)
+            .firstOrNull;
+        if (matched != null) {
+          _selectedTheme = matched;
+        } else {
+          try {
+            final res = await api.selectTheme(targetId);
+            _installedThemes = res.installedThemes;
+            _selectedTheme = res.selectedTheme;
+          } catch (_) {}
+        }
+        await store.writeOfflineTheme(_selectedTheme);
+      }
       await store.writeOfflineContent(created);
       await store.writeDraft(null);
       await store.writePendingSync(false);
       _content = created;
       _savedSnapshot = created;
+      _buildContent = null;
+      _buildThemeId = null;
+      _buildFiles = null;
+      _previewAvailable = false;
+      publishing.setCloudflareBuildFiles({});
       _needsSetup = false;
       _dirty = false;
       _previewRevision++;
@@ -638,16 +744,27 @@ class StudioController extends ChangeNotifier {
   Future<Map<String, Uint8List>> _buildStaticSiteFiles(
     ContentV2 content,
   ) async {
-    if (kIsWeb && identical(_webBuildContent, content)) {
-      final files = _webBuildFiles;
+    final theme = _selectedTheme;
+    if (identical(_buildContent, content) && _buildThemeId == theme.id) {
+      final files = _buildFiles;
       if (files != null) return files;
     }
     final media = await _resolveStaticSiteMedia(content);
-    final files = await buildWithLocalHugo(jsonEncode(content.toJson()), media) ??
-        StaticSiteGenerator.generate(content, mediaBytes: media);
-    if (kIsWeb && identical(_content, content)) {
-      _webBuildContent = content;
-      _webBuildFiles = files;
+    final files =
+        await buildWithLocalHugo(
+          jsonEncode(content.toJson()),
+          media,
+          themeId: theme.id,
+        ) ??
+        StaticSiteGenerator.generate(
+          content,
+          mediaBytes: media,
+          tokens: StaticSiteDesignTokens.fromTheme(theme),
+        );
+    if (identical(_content, content) && _selectedTheme.id == theme.id) {
+      _buildContent = content;
+      _buildThemeId = theme.id;
+      _buildFiles = files;
     }
     return files;
   }
@@ -665,12 +782,10 @@ class StudioController extends ChangeNotifier {
 
   Future<void> buildLocalSite() async {
     if (_busy || _content == null) return;
-    if (!kIsWeb && _dirty) {
-      final ok = await saveContent(activityLabel: 'ذخیره پیش از ساخت');
-      if (!ok) return;
-    }
     await _runBusy(() async {
-      if (kIsWeb) _webBuildFiles = null;
+      _buildFiles = null;
+      _buildContent = null;
+      _buildThemeId = null;
       final files = await _buildStaticSiteFiles(_content!);
       publishing.setCloudflareBuildFiles(files);
       _previewAvailable = true;

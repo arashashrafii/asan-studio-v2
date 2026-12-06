@@ -1,0 +1,18 @@
+{{- define "main" -}}
+{{- $studio := partialCached "studio-data.html" . -}}
+{{- $isFa := eq $studio.site.language "fa" -}}
+{{- $route := index $studio.routes .Params.routeKey -}}
+<div class="corp-page-head">
+  {{- if $route.isMissingProjectsFallback -}}
+    <span class="corp-eyebrow">{{ $studio.site.name }}</span>
+    <h1>{{ $route.heading }}</h1>
+    <p class="muted">{{ if $isFa }}هنوز موردی منتشر نشده است.{{ else }}No items have been published yet.{{ end }}</p>
+  {{- else -}}
+    <span class="corp-eyebrow">{{ $route.eyebrow }}</span>
+    <h1>{{ $route.heading }}</h1>
+  {{- end -}}
+</div>
+{{- if not $route.isMissingProjectsFallback -}}
+  {{- partial "v2-collection-listing.html" (dict "listing" $route.listing "isFa" $isFa) -}}
+{{- end -}}
+{{- end -}}

@@ -62,6 +62,15 @@ func TestHandleFlutterWebBlocksPathTraversalAndServesOAuthCallback(t *testing.T)
 			t.Fatalf("expected oauth-callback index.html for %s, got %d: %s", path, cbRec.Code, cbRec.Body.String())
 		}
 	}
+
+	for _, missingAsset := range []string{"/main.dart.js", "/hugo/engine.wasm.gz", "/assets/missing.png"} {
+		assetReq := httptest.NewRequest(http.MethodGet, missingAsset, nil)
+		assetRec := httptest.NewRecorder()
+		s.handleFlutterWeb(assetRec, assetReq)
+		if assetRec.Code != http.StatusNotFound {
+			t.Fatalf("expected 404 for missing asset %s, got %d", missingAsset, assetRec.Code)
+		}
+	}
 }
 
 func TestRemovedCmsApiEndpointsReturn404(t *testing.T) {

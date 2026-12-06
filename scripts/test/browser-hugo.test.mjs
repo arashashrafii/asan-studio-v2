@@ -1,11 +1,42 @@
 import assert from 'node:assert/strict';
-import { createReadStream } from 'node:fs';
+import { createReadStream, existsSync, readdirSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
+
+function findPlaywrightShell(browsersDir) {
+  if (!browsersDir || !existsSync(browsersDir)) return null;
+  for (const entry of readdirSync(browsersDir)) {
+    if (!entry.startsWith('chromium')) continue;
+    const candidates = [
+      path.join(browsersDir, entry, 'chrome-headless-shell-linux64', 'chrome-headless-shell'),
+      path.join(browsersDir, entry, 'chrome-linux64', 'chrome'),
+      path.join(browsersDir, entry, 'chrome-linux', 'chrome'),
+    ];
+    for (const candidate of candidates) {
+      if (existsSync(candidate)) return candidate;
+    }
+  }
+  return null;
+}
+
+function browserLaunchOptions() {
+  if (process.env.CHROME_BIN) {
+    return { executablePath: process.env.CHROME_BIN };
+  }
+  const bundled = chromium.executablePath();
+  if (bundled && existsSync(bundled)) {
+    return { executablePath: bundled };
+  }
+  const cached = findPlaywrightShell(process.env.PLAYWRIGHT_BROWSERS_PATH || '/ms-playwright');
+  if (cached) {
+    return { executablePath: cached };
+  }
+  return { channel: 'chrome' };
+}
 
 const webRoot = fileURLToPath(
   new URL('../../apps/admin_flutter/build/web/', import.meta.url),
@@ -51,9 +82,7 @@ test('Flutter previews and exports one Hugo build with the network disabled', {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   t.after(() => server.close());
 
-  const browser = await chromium.launch(process.env.CHROME_BIN
-    ? { executablePath: process.env.CHROME_BIN }
-    : { channel: 'chrome' });
+  const browser = await chromium.launch(browserLaunchOptions());
   t.after(() => browser.close());
   const context = await browser.newContext({ acceptDownloads: true });
   const page = await context.newPage();
@@ -124,4 +153,65 @@ test('Flutter previews and exports one Hugo build with the network disabled', {
   assert.ok(imagePaths.size > 0);
   assert.equal(rendered.mediaCount, imagePaths.size);
   for (const imagePath of imagePaths) assert.ok(files.has(imagePath), imagePath);
+});
+
+test('User sees dynamic Hugo themes, selects Corporate, and switches themes offline in single viewer', {
+  timeout: 240_000,
+}, async (t) => {
+  await stat(path.join(webRoot, 'hugo/engine.wasm'));
+  const server = createServer(async (request, response) => {
+    const { pathname } = new URL(request.url, 'http://localhost');
+    const file = path.join(webRoot, pathname === '/' ? 'index.html' : pathname);
+    try {
+      if (!(await stat(file)).isFile()) throw new Error('Not a static file');
+      response.setHeader('Content-Type', contentTypes[path.extname(file)] ?? 'application/octet-stream');
+      createReadStream(file).pipe(response);
+    } catch {
+      response.writeHead(404).end();
+    }
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+
+  const browser = await chromium.launch(browserLaunchOptions());
+  t.after(() => browser.close());
+  const context = await browser.newContext({ acceptDownloads: true });
+  const page = await context.newPage();
+
+  await page.goto(`http://127.0.0.1:${server.address().port}/`);
+  await page.locator('flt-semantics-placeholder').evaluate((node) => node.click());
+  await page.getByRole('button', { name: 'سایت خالی' }).waitFor({ state: 'attached' });
+  await page.evaluate(async () => {
+    await window.asanHugoReady;
+    await window.asanHugoAssetsReady;
+    const origBuild = window.asanHugoBuild;
+    window.asanHugoBuild = async (...input) => {
+      const files = await origBuild(...input);
+      window.lastHugoFileNames = files.map(([name]) => name);
+      const map = new Map(files);
+      window.lastHugoIndex = new TextDecoder().decode(map.get('index.html'));
+      return files;
+    };
+  });
+
+  await context.setOffline(true);
+  await page.getByRole('img', { name: 'پیش‌نمایش قالب Atelier' }).waitFor();
+  await page.getByRole('img', { name: 'پیش‌نمایش قالب Corporate' }).click();
+  await page.getByRole('button', { name: 'داده نمونه' }).click();
+  await page.getByRole('button', { name: 'پیش‌نمایش سایت', exact: true }).first().click();
+
+  const frameSelector = 'iframe[title="پیش‌نمایش Hugo"]';
+  const frame = page.frameLocator(frameSelector);
+  await frame.locator('.corp-hero').first().waitFor({ timeout: 180_000 });
+  const corpFiles = await page.evaluate(() => window.lastHugoFileNames);
+  assert.ok(corpFiles.includes('assets/corporate.css'));
+  assert.match(await page.evaluate(() => window.lastHugoIndex), /corp-hero/);
+
+  await page.getByText('تنظیمات').first().click();
+  await page.getByText('Atelier').first().click();
+  await page.getByRole('button', { name: 'اعمال قالب' }).click();
+  await page.getByText('قالب Atelier ساخته و فعال شد.').waitFor({ timeout: 180_000 });
+  const switchedFiles = await page.evaluate(() => window.lastHugoFileNames);
+  assert.ok(switchedFiles.includes('assets/atelier.css'));
+  assert.ok(!switchedFiles.includes('assets/corporate.css'));
 });

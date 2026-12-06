@@ -130,12 +130,16 @@ void main() {
       expect(find.text('راه‌اندازی Asan Studio').hitTestable(), findsOneWidget);
       expect(find.text('سایت خالی'), findsOneWidget);
       expect(find.text('داده نمونه'), findsOneWidget);
-      final preview = find.byType(Image).hitTestable();
-      expect(preview, findsOneWidget);
-      expect(tester.getSize(preview).width, greaterThan(200));
+      final previews = find.byType(Image).hitTestable();
+      expect(previews, findsNWidgets(2));
+      expect(tester.getSize(previews.first).width, greaterThan(200));
       final atelier = find.widgetWithText(ListTile, 'Atelier');
+      final corporate = find.widgetWithText(ListTile, 'Corporate');
+      expect(atelier, findsOneWidget);
+      expect(corporate, findsOneWidget);
       expect(tester.widget<ListTile>(atelier).selected, isFalse);
-      await tester.tap(preview);
+      expect(tester.widget<ListTile>(corporate).selected, isFalse);
+      await tester.tap(atelier);
       await tester.pumpAndSettle();
       expect(tester.widget<ListTile>(atelier).selected, isTrue);
       final sample = withSample
@@ -601,5 +605,41 @@ void main() {
       find.descendant(of: drawer, matching: find.text('مجموعه‌ها')),
       findsOneWidget,
     );
+  });
+
+  testWidgets('ThemeSettingsPanel lists Hugo themes dynamically and switches active theme', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final controller = await createTestController();
+    expect(controller.selectedTheme.id, 'atelier');
+
+    await tester.pumpWidget(StudioAdminApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('تنظیمات').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Atelier'), findsOneWidget);
+    expect(find.text('Corporate'), findsOneWidget);
+
+    await tester.tap(find.text('Corporate'));
+    await tester.pumpAndSettle();
+
+    final applyButton = find.widgetWithText(FilledButton, 'اعمال قالب');
+    await tester.ensureVisible(applyButton);
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      await tester.tap(applyButton);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pumpAndSettle();
+
+    expect(controller.selectedTheme.id, 'corporate');
+    expect((await OfflineStore().readOfflineTheme()).id, 'corporate');
+    expect(controller.previewFiles, isNotNull);
   });
 }

@@ -1,0 +1,12 @@
+{
+  "id": "atelier",
+  "name": "Atelier",
+  "version": "1.0.0",
+  "description": "گالری و پورتفولیوی هنری با تایپوگرافی کلاسیک و فضای کاغذی آرام",
+  "preview": "preview.png",
+  "tokens": {
+    "background": "#f5f2eb",
+    "foreground": "#272b27",
+    "accent": "#9b4937"
+  }
+}

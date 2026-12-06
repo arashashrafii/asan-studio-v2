@@ -4,6 +4,7 @@
   let nextId = 0;
   let ready;
   let failed;
+  let cachedThemesJson = '[]';
   const startup = new Promise((resolve, reject) => {
     ready = resolve;
     failed = reject;
@@ -11,12 +12,18 @@
   // Report initialization errors when a build is requested.
   startup.catch(() => {});
   worker.onmessage = ({ data }) => {
-    if (data.ready) ready();
+    if (data.ready) {
+      if (typeof data.themesJson === 'string') {
+        cachedThemesJson = data.themesJson;
+      }
+      ready(cachedThemesJson);
+    }
     if (data.startupError) failed(new Error(data.startupError));
     const task = pending.get(data.id);
     if (!task) return;
     pending.delete(data.id);
     if (data.error) task.reject(new Error(data.error));
+    else if (typeof data.themesJson === 'string') task.resolve(data.themesJson);
     else task.resolve(data.files);
   };
   worker.onerror = (event) => {
@@ -26,6 +33,7 @@
     pending.clear();
     worker.terminate();
     globalThis.asanHugoBuild = async () => { throw error; };
+    globalThis.asanHugoThemes = async () => { throw error; };
   };
   // The canonical sample's media can be read after the network is disabled.
   const sampleCache = 'asan-hugo-sample-v1';
@@ -49,13 +57,17 @@
   };
 
   globalThis.asanHugoReady = startup;
-  globalThis.asanHugoBuild = async (content, media) => {
+  globalThis.asanHugoThemes = async () => {
+    await startup;
+    return cachedThemesJson;
+  };
+  globalThis.asanHugoBuild = async (content, media, themeId = '') => {
     await startup;
     return new Promise((resolve, reject) => {
       const id = nextId++;
       pending.set(id, { resolve, reject });
       try {
-        worker.postMessage({ id, content, media });
+        worker.postMessage({ id, content, media, themeId });
       } catch (error) {
         pending.delete(id);
         reject(error);

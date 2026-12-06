@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:isolate';
@@ -5,20 +6,33 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 
+import '../models/theme_config.dart';
+
 typedef _BuildNative = Int Function(Pointer<Utf8>);
 typedef _BuildDart = int Function(Pointer<Utf8>);
 final _mediaPath = RegExp(r'^/media/[a-zA-Z0-9_.-]+$');
+final _slugPattern = RegExp(r'^[a-z0-9]+(?:-[a-z0-9]+)*$');
+
+final _isFlutterTest = Platform.environment.containsKey('FLUTTER_TEST');
 
 Future<Map<String, Uint8List>?> buildWithLocalHugo(
   String contentJson,
-  Map<String, Uint8List> media,
-) {
-  return Isolate.run(() => _build(contentJson, media));
+  Map<String, Uint8List> media, {
+  String themeId = 'atelier',
+}) async {
+  if (_isFlutterTest || _openLibrary() == null) return null;
+  return Isolate.run(() => _build(contentJson, media, themeId));
+}
+
+Future<List<InstalledTheme>> listLocalHugoThemes() {
+  if (_isFlutterTest) return _listThemes();
+  return Isolate.run(_listThemes);
 }
 
 Future<Map<String, Uint8List>?> _build(
   String contentJson,
   Map<String, Uint8List> media,
+  String themeId,
 ) async {
   final library = _openLibrary();
   if (library == null) return null;
@@ -28,6 +42,10 @@ Future<Map<String, Uint8List>?> _build(
   final path = workspace.path.toNativeUtf8();
   try {
     await File('${workspace.path}/content.json').writeAsString(contentJson);
+    final normalizedTheme = themeId.trim();
+    if (normalizedTheme.isNotEmpty) {
+      await File('${workspace.path}/theme.txt').writeAsString(normalizedTheme);
+    }
     for (final entry in media.entries) {
       if (!_mediaPath.hasMatch(entry.key) ||
           entry.key.endsWith('/.') ||
@@ -60,6 +78,104 @@ Future<Map<String, Uint8List>?> _build(
     malloc.free(path);
     await workspace.delete(recursive: true);
   }
+}
+
+Future<List<InstalledTheme>> _listThemes() async {
+  final library = _openLibrary();
+  if (library != null) {
+    final listFn =
+        library.lookupFunction<_BuildNative, _BuildDart>('AsanListThemes');
+    final workspace = await Directory.systemTemp.createTemp('asan-hugo-themes-');
+    final path = workspace.path.toNativeUtf8();
+    try {
+      if (listFn(path) == 0) {
+        final raw = await File('${workspace.path}/themes.json').readAsString();
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          return decoded
+              .whereType<Map<String, dynamic>>()
+              .map(InstalledTheme.fromJson)
+              .toList();
+        }
+      }
+    } catch (_) {
+    } finally {
+      malloc.free(path);
+      await workspace.delete(recursive: true);
+    }
+  }
+  return _scanRepoHugoThemes();
+}
+
+List<InstalledTheme> _scanRepoHugoThemes() {
+  final candidates = [
+    Directory('${Directory.current.path}/../site/themes'),
+    Directory('${Directory.current.path}/../../apps/site/themes'),
+    Directory('${Directory.current.path}/apps/site/themes'),
+  ];
+  Directory? themesDir;
+  for (final dir in candidates) {
+    if (dir.existsSync()) {
+      themesDir = dir;
+      break;
+    }
+  }
+  if (themesDir == null) return const [];
+
+  final discovered = <InstalledTheme>[];
+  for (final entry in themesDir.listSync(followLinks: false)) {
+    if (entry is! Directory) continue;
+    final dirName = entry.uri.pathSegments
+        .where((s) => s.isNotEmpty)
+        .lastOrNull;
+    if (dirName == null || !_slugPattern.hasMatch(dirName)) continue;
+
+    final hugoCfg = File('${entry.path}/hugo.json');
+    final baseof = File('${entry.path}/layouts/_default/baseof.html');
+    if (!hugoCfg.existsSync() || !baseof.existsSync()) continue;
+
+    final manifest = <String, dynamic>{
+      'id': dirName,
+      'name': dirName[0].toUpperCase() + dirName.substring(1),
+      'version': '1.0.0',
+    };
+    final themeJson = File('${entry.path}/theme.json');
+    if (themeJson.existsSync()) {
+      try {
+        final parsed = jsonDecode(themeJson.readAsStringSync());
+        if (parsed is Map<String, dynamic>) {
+          manifest.addAll(parsed);
+        }
+      } catch (_) {}
+    }
+
+    final declaredPreview = manifest['preview'] as String?;
+    final previewCandidates = [
+      if (declaredPreview != null &&
+          declaredPreview.isNotEmpty &&
+          !declaredPreview.contains('..'))
+        declaredPreview,
+      'preview.png',
+      'preview.jpg',
+      'preview.webp',
+      'static/preview.png',
+    ];
+    for (final rel in previewCandidates) {
+      final previewFile = File('${entry.path}/$rel');
+      if (previewFile.existsSync()) {
+        manifest['previewBase64'] = base64Encode(previewFile.readAsBytesSync());
+        break;
+      }
+    }
+    discovered.add(InstalledTheme.fromJson(manifest));
+  }
+
+  discovered.sort((a, b) {
+    if (a.id == 'atelier') return -1;
+    if (b.id == 'atelier') return 1;
+    return a.id.compareTo(b.id);
+  });
+  return discovered;
 }
 
 DynamicLibrary? _openLibrary() {

@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -42,11 +43,74 @@ const FLUTTER_DIR = path.join(TOOLCHAIN_DIR, 'flutter');
 const SERVER_DIR = path.join(ROOT_DIR, 'apps', 'server_go');
 const SERVER_BIN = path.join(SERVER_DIR, 'build', 'studio');
 const FLUTTER_DIR_APP = path.join(ROOT_DIR, 'apps', 'admin_flutter');
-const FLUTTER_WEB_INDEX = path.join(FLUTTER_DIR_APP, 'build', 'web', 'index.html');
-const FLUTTER_WEB_HUGO = path.join(FLUTTER_DIR_APP, 'build', 'web', 'hugo', 'engine.wasm');
+const FLUTTER_WEB_DIR = path.join(FLUTTER_DIR_APP, 'build', 'web');
+const FLUTTER_WEB_OUTPUTS = [
+  path.join(FLUTTER_WEB_DIR, 'index.html'),
+  path.join(FLUTTER_WEB_DIR, 'flutter_bootstrap.js'),
+  path.join(FLUTTER_WEB_DIR, 'main.dart.js'),
+  path.join(FLUTTER_WEB_DIR, 'hugo', 'engine.wasm'),
+  path.join(FLUTTER_WEB_DIR, 'hugo', 'engine.wasm.gz'),
+];
+const GENERATED_WEB_HUGO_FILES = new Set([
+  'engine.wasm',
+  'engine.wasm.gz',
+  'wasm_exec.js',
+  'wasm-exec.LICENSE.txt',
+  'browserfs.min.js',
+  'browserfs.LICENSE.txt',
+]);
 
 function webBundleExists() {
-  return fs.existsSync(FLUTTER_WEB_INDEX) && fs.existsSync(FLUTTER_WEB_HUGO);
+  return FLUTTER_WEB_OUTPUTS.every((filePath) => fs.existsSync(filePath));
+}
+
+function newestMtimeMs(paths, shouldSkip) {
+  let latest = 0;
+  const walk = (target) => {
+    if (!fs.existsSync(target) || (shouldSkip && shouldSkip(target))) return;
+    const stat = fs.statSync(target);
+    if (stat.isDirectory()) {
+      for (const entry of fs.readdirSync(target)) {
+        walk(path.join(target, entry));
+      }
+      return;
+    }
+    if (stat.mtimeMs > latest) latest = stat.mtimeMs;
+  };
+  for (const p of paths) walk(p);
+  return latest;
+}
+
+function goServerNeedsRebuild() {
+  if (!fs.existsSync(SERVER_BIN)) return true;
+  const binMtime = fs.statSync(SERVER_BIN).mtimeMs;
+  const latestSrc = newestMtimeMs([
+    path.join(SERVER_DIR, 'cmd'),
+    path.join(SERVER_DIR, 'internal'),
+    path.join(SERVER_DIR, 'go.mod'),
+    path.join(SERVER_DIR, 'go.sum'),
+  ]);
+  return latestSrc > binMtime;
+}
+
+function webBundleNeedsRebuild() {
+  if (!webBundleExists()) return true;
+  const oldestOutput = Math.min(...FLUTTER_WEB_OUTPUTS.map((p) => fs.statSync(p).mtimeMs));
+  const webHugoDir = path.join(FLUTTER_DIR_APP, 'web', 'hugo');
+  const latestSrc = newestMtimeMs(
+    [
+      path.join(FLUTTER_DIR_APP, 'lib'),
+      path.join(FLUTTER_DIR_APP, 'web'),
+      path.join(FLUTTER_DIR_APP, 'assets'),
+      path.join(FLUTTER_DIR_APP, 'pubspec.yaml'),
+      path.join(SERVER_DIR, 'engine'),
+      path.join(ROOT_DIR, 'apps', 'site'),
+    ],
+    (target) =>
+      path.dirname(target) === webHugoDir &&
+      GENERATED_WEB_HUGO_FILES.has(path.basename(target)),
+  );
+  return latestSrc > oldestOutput;
 }
 
 function log(msg) {
@@ -324,9 +388,9 @@ function buildFlutterWeb() {
 }
 
 function ensureWebBuilt(force = false) {
-  if (force || !webBundleExists()) {
+  if (force || webBundleNeedsRebuild()) {
     withToolchainLock('flutter-build', () => {
-      if (force || !webBundleExists()) {
+      if (force || webBundleNeedsRebuild()) {
         buildFlutterWeb();
       }
     });
@@ -334,19 +398,62 @@ function ensureWebBuilt(force = false) {
 }
 
 function ensureBuilt(force = false) {
-  if (force || !fs.existsSync(SERVER_BIN)) {
+  if (force || goServerNeedsRebuild()) {
     buildGoServer();
   }
   ensureWebBuilt(force);
 }
 
-function startServer(defaultPort = '46219') {
-  if (!fs.existsSync(SERVER_BIN)) {
-    buildGoServer();
+const WARMUP_HTML = `<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta http-equiv="refresh" content="4"><title>Asan Studio</title></head><body style="font-family:system-ui;padding:2rem;max-width:660px;margin:auto;background:#f7f5f1;color:#232724;line-height:1.8"><h1>Asan Studio در حال آماده‌سازی است…</h1><p>سرور وب در حال کامپایل است و این صفحه به‌صورت خودکار تازه‌سازی می‌شود.</p></body></html>`;
+
+function createWarmupServer(port) {
+  const server = http.createServer((req, res) => {
+    if ((req.url || '').startsWith('/api/')) {
+      res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end('{"error":"سرور در حال آماده‌سازی است"}');
+      return;
+    }
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-cache, no-store, must-revalidate',
+    });
+    res.end(WARMUP_HTML);
+  });
+  return new Promise((resolve) => server.listen(Number(port), '0.0.0.0', () => resolve(server)));
+}
+
+function runCommandAsync(cmd, args, opts = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd, args, { stdio: 'inherit', ...opts });
+    child.on('error', reject);
+    child.on('exit', (code) => {
+      if (code === 0) resolve();
+      else reject(new Error(`Command failed (${code}): ${cmd} ${args.join(' ')}`));
+    });
+  });
+}
+
+async function startServer(defaultPort = '46219') {
+  const port = process.env.PORT || defaultPort;
+  if (goServerNeedsRebuild()) {
+    const warmup = await createWarmupServer(port);
+    log(`Go server missing or stale; building while keeping port ${port} responsive...`);
+    try {
+      await runCommandAsync(process.execPath, [__filename, 'build-server'], {
+        cwd: ROOT_DIR,
+        env: process.env,
+      });
+    } finally {
+      if (typeof warmup.closeAllConnections === 'function') {
+        warmup.closeAllConnections();
+      }
+      await new Promise((resolve) => warmup.close(resolve));
+    }
   }
+
   const env = {
     ...buildEnv(),
-    PORT: process.env.PORT || defaultPort,
+    PORT: port,
   };
 
   log(`Starting Asan Studio Web host on 0.0.0.0:${env.PORT}...`);
@@ -357,8 +464,8 @@ function startServer(defaultPort = '46219') {
   });
 
   let webBuilder = null;
-  if (!webBundleExists()) {
-    log('Flutter Web bundle missing; compiling in background without blocking server port...');
+  if (webBundleNeedsRebuild()) {
+    log('Flutter Web bundle missing or stale; compiling in background without blocking server port...');
     webBuilder = spawn(process.execPath, [__filename, 'build-web'], {
       cwd: ROOT_DIR,
       env: process.env,
@@ -398,24 +505,28 @@ function startServer(defaultPort = '46219') {
 
 function lintProject() {
   run(process.execPath, ['--check', __filename]);
+  run(process.execPath, ['--check', path.join(ROOT_DIR, 'scripts', 'test', 'browser-hugo.test.mjs')]);
   const goBin = findInPath('go') || (fs.existsSync(path.join(GO_DIR, 'bin', 'go')) ? path.join(GO_DIR, 'bin', 'go') : null);
   if (goBin) {
-    run(goBin, ['vet', './...'], {
-      cwd: SERVER_DIR,
-      env: buildEnv([path.dirname(goBin)]),
-    });
+    const env = buildEnv([path.dirname(goBin)]);
+    run(goBin, ['vet', './...'], { cwd: SERVER_DIR, env });
+    run(goBin, ['vet', './...'], { cwd: path.join(SERVER_DIR, 'engine'), env });
   }
   log('Lint checks passed.');
 }
 
 const command = process.argv[2] || 'dev';
+const forceFlag = process.argv.includes('--force');
 
 switch (command) {
   case 'build':
     ensureBuilt(true);
     break;
+  case 'build-server':
+    if (forceFlag || goServerNeedsRebuild()) buildGoServer();
+    break;
   case 'build-web':
-    ensureWebBuilt(false);
+    ensureWebBuilt(forceFlag);
     break;
   case 'dev':
     startServer('3000');

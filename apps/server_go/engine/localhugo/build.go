@@ -7,10 +7,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
-	"asan-studio/site"
 	"github.com/gohugoio/hugo/config"
 	"github.com/gohugoio/hugo/config/allconfig"
 	"github.com/gohugoio/hugo/deps"
@@ -21,7 +21,7 @@ import (
 var buildMutex sync.Mutex
 
 // Build renders the content and media staged in workDir into its output directory.
-// The embedded engine serializes builds within the host app.
+// Optional workDir/theme.txt selects an installed Hugo theme (defaults to atelier).
 func Build(workDir string) error {
 	buildMutex.Lock()
 	defer buildMutex.Unlock()
@@ -37,22 +37,40 @@ func Build(workDir string) error {
 	if err := ValidateContentV2(content); err != nil {
 		return err
 	}
-	projection, err := ProjectStudioData(content, map[string]string{
-		"background": "#f5f2eb",
-		"foreground": "#272b27",
-		"accent":     "#9b4937",
-	}, time.Now().UTC().Year())
+
+	selectedThemeID := DefaultThemeID
+	if themeBytes, err := os.ReadFile(filepath.Join(workDir, "theme.txt")); err == nil {
+		if trimmed := strings.TrimSpace(string(themeBytes)); trimmed != "" {
+			selectedThemeID = trimmed
+		}
+	}
+	themeMeta, themeFS, err := ResolveTheme(selectedThemeID)
 	if err != nil {
 		return err
 	}
-	if err := os.CopyFS(workDir, site.Templates); err != nil {
+
+	projection, err := ProjectStudioData(content, themeMeta.Tokens, time.Now().UTC().Year())
+	if err != nil {
+		return err
+	}
+	projection.Data["theme"] = map[string]any{
+		"id":      themeMeta.ID,
+		"name":    themeMeta.Name,
+		"version": themeMeta.Version,
+	}
+
+	themeWorkDir := filepath.Join(workDir, "theme")
+	if err := os.RemoveAll(themeWorkDir); err != nil {
+		return err
+	}
+	if err := os.CopyFS(themeWorkDir, themeFS); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(filepath.Join(workDir, "public"), 0755); err != nil {
 		return err
 	}
 	source := filepath.Join(workDir, "source")
-	if err := StageHugoWorkspace(workDir, source, projection); err != nil {
+	if err := StageHugoWorkspace(themeWorkDir, source, projection); err != nil {
 		return err
 	}
 	output := filepath.Join(workDir, "output")

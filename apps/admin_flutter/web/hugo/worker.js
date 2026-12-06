@@ -116,32 +116,82 @@ async function fetchWasmBytesOrCompile(url) {
 }
 
 async function fetchCompressedWasm() {
+  if (typeof DecompressionStream === 'undefined') {
+    throw new Error('Browser cannot decompress gzipped Hugo engine');
+  }
   const response = await fetch('engine.wasm.gz');
   if (!response.ok) {
     throw new Error(`Hugo engine download failed (${response.status})`);
   }
-  if (typeof DecompressionStream === 'undefined' || !response.body) {
-    throw new Error('Browser cannot decompress gzipped Hugo engine');
+  const encoding = (response.headers.get('Content-Encoding') || '').toLowerCase();
+  if (encoding.includes('gzip')) {
+    return WebAssembly.compile(await response.arrayBuffer());
+  }
+  if (!response.body) {
+    throw new Error('Hugo engine response body is empty');
   }
   const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
   const bytes = await new Response(stream).arrayBuffer();
   return WebAssembly.compile(bytes);
 }
 
+function clearGoTimers(go) {
+  if (!go._scheduledTimeouts) return;
+  for (const timerId of go._scheduledTimeouts.values()) clearTimeout(timerId);
+  go._scheduledTimeouts.clear();
+}
+
+async function runHugoWasm(module, argv) {
+  globalThis.process.cwd = () => '/';
+  const go = new Go();
+  go.env = { HOME: '/', TMPDIR: '/tmp' };
+  go.argv = argv;
+  let exitCode = 0;
+  go.exit = (code) => {
+    exitCode = code;
+    clearGoTimers(go);
+  };
+  await go.run(await WebAssembly.instantiate(module, go.importObject));
+  clearGoTimers(go);
+  return exitCode;
+}
+
+async function readThemesCatalog(module) {
+  const fs = memoryFileSystem();
+  fs.mkdirSync('/tmp');
+  const exitCode = await runHugoWasm(module, ['hugo', '--list-themes', '/themes.json']);
+  if (fs.existsSync('/error.txt')) {
+    throw new Error(fs.readFileSync('/error.txt', 'utf8'));
+  }
+  if (exitCode !== 0) {
+    throw new Error(`Hugo theme discovery exited with code ${exitCode}`);
+  }
+  return fs.readFileSync('/themes.json', 'utf8');
+}
+
 const engine = (async () => {
-  try {
-    return await fetchWasmBytesOrCompile('engine.wasm');
-  } catch (primaryError) {
+  if (typeof DecompressionStream !== 'undefined') {
     try {
       return await fetchCompressedWasm();
-    } catch (_) {
-      throw primaryError;
+    } catch (gzipError) {
+      try {
+        return await fetchWasmBytesOrCompile('engine.wasm');
+      } catch (_) {
+        throw gzipError;
+      }
     }
   }
+  return fetchWasmBytesOrCompile('engine.wasm');
 })();
 
-engine.then(() => postMessage({ ready: true }),
-  (error) => postMessage({ startupError: String(error) }));
+let cachedThemesJson = null;
+
+engine
+  .then(async (module) => {
+    cachedThemesJson = await readThemesCatalog(module);
+    postMessage({ ready: true, themesJson: cachedThemesJson });
+  })
+  .catch((error) => postMessage({ startupError: String(error) }));
 
 function collectFiles(fs, root, relative = '') {
   return fs.readdirSync(root).flatMap((name) => {
@@ -153,40 +203,34 @@ function collectFiles(fs, root, relative = '') {
   });
 }
 
-function clearGoTimers(go) {
-  if (!go._scheduledTimeouts) return;
-  for (const timerId of go._scheduledTimeouts.values()) clearTimeout(timerId);
-  go._scheduledTimeouts.clear();
-}
-
 let queue = Promise.resolve();
 self.onmessage = ({ data }) => {
   queue = queue.then(async () => {
-    const { id, content, media } = data;
+    const { id, action, content, media, themeId } = data;
     try {
       const module = await engine;
+      if (action === 'listThemes') {
+        if (!cachedThemesJson) {
+          cachedThemesJson = await readThemesCatalog(module);
+        }
+        postMessage({ id, themesJson: cachedThemesJson });
+        return;
+      }
       const fs = memoryFileSystem();
-      globalThis.process.cwd = () => '/';
-      const go = new Go();
-      go.env = { HOME: '/', TMPDIR: '/tmp' };
-      go.argv = ['hugo', '/site'];
       fs.mkdirSync('/tmp');
       fs.mkdirSync('/site');
       fs.mkdirSync('/site/public');
       fs.mkdirSync('/site/public/media');
       fs.writeFileSync('/site/content.json', content);
+      if (typeof themeId === 'string' && themeId.trim()) {
+        fs.writeFileSync('/site/theme.txt', themeId.trim());
+      }
       for (const [path, bytes] of media) {
         if (/^\/media\/[a-zA-Z0-9_.-]+$/.test(path) && !/\/\.{1,2}$/.test(path)) {
           fs.writeFileSync('/site/public' + path, Buffer.from(bytes));
         }
       }
-      let exitCode = 0;
-      go.exit = (code) => {
-        exitCode = code;
-        clearGoTimers(go);
-      };
-      await go.run(await WebAssembly.instantiate(module, go.importObject));
-      clearGoTimers(go);
+      const exitCode = await runHugoWasm(module, ['hugo', '/site']);
       if (fs.existsSync('/site/error.txt')) {
         throw new Error(fs.readFileSync('/site/error.txt', 'utf8'));
       }

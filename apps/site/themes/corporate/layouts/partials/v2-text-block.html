@@ -1,0 +1,8 @@
+{{- $classes := printf "v2-rich-block v2-align-%s v2-size-%s" .align .size -}}
+{{- if eq .type "heading" -}}
+  {{- if eq (int .level) 2 -}}<h2 class="{{ $classes }}">{{- range .children -}}{{- partial "v2-inline-node.html" . -}}{{- end -}}</h2>
+  {{- else if eq (int .level) 3 -}}<h3 class="{{ $classes }}">{{- range .children -}}{{- partial "v2-inline-node.html" . -}}{{- end -}}</h3>
+  {{- else -}}<h4 class="{{ $classes }}">{{- range .children -}}{{- partial "v2-inline-node.html" . -}}{{- end -}}</h4>
+  {{- end -}}
+{{- else -}}<p class="{{ $classes }}">{{- range .children -}}{{- partial "v2-inline-node.html" . -}}{{- end -}}</p>
+{{- end -}}

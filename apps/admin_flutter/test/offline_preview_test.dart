@@ -1,9 +1,28 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:asan_studio/models/content_v2.dart';
-import 'package:asan_studio/services/offline_preview_builder.dart';
+import 'package:asan_studio/services/local_hugo_engine.dart';
+import 'package:asan_studio/services/static_site_generator.dart';
+import 'package:asan_studio/widgets/hugo_preview_frame.dart';
 
 void main() {
-  test('buildOfflinePreviewHtml escapes HTML and renders RTL published blocks', () {
+  test('listLocalHugoThemes discovers installed Hugo themes dynamically', () async {
+    final themes = await listLocalHugoThemes();
+    expect(themes.map((t) => t.id), containsAll(['atelier', 'corporate']));
+
+    final corporate = themes.firstWhere((t) => t.id == 'corporate');
+    expect(corporate.name, 'Corporate');
+    expect(corporate.tokens['accent'], '#1e40af');
+    expect(corporate.previewBytes, isNotNull);
+    expect(corporate.previewBytes!.isNotEmpty, isTrue);
+  });
+
+  test('StaticSiteGenerator escapes HTML, renders RTL blocks, and applies theme tokens', () async {
+    final themes = await listLocalHugoThemes();
+    final corporate = themes.firstWhere((t) => t.id == 'corporate');
     const data = ContentV2(
       site: SiteConfig(
         name: 'استودیو <تست>',
@@ -41,15 +60,40 @@ void main() {
       ],
     );
 
-    final html = buildOfflinePreviewHtml(
+    final files = StaticSiteGenerator.generate(
       data,
-      resolveMediaSrc: (src) => 'data:image/png;base64,TEST#$src',
+      tokens: StaticSiteDesignTokens.fromTheme(corporate),
     );
+    final html = utf8.decode(files['index.html']!);
+    final css = utf8.decode(files['assets/atelier.css']!);
 
     expect(html.contains('dir="rtl"'), isTrue);
     expect(html.contains('استودیو &lt;تست&gt;'), isTrue);
     expect(html.contains('<script>'), isFalse);
-    expect(html.contains('data:image/png;base64,TEST#/media/aaaaaaaa'), isTrue);
+    expect(html.contains('/media/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.webp'), isTrue);
     expect(html.contains('<strong>متن &lt;script&gt;alert(1)&lt;/script&gt;</strong>'), isTrue);
+    expect(css.contains('#1e40af'), isTrue);
+    expect(css.contains('#f8fafc'), isTrue);
+  });
+
+  testWidgets('HugoPreviewFrame renders unified output summary in headless test mode', (
+    tester,
+  ) async {
+    final files = <String, Uint8List>{
+      'index.html': Uint8List.fromList(
+        utf8.encode('<html><head><title>Corporate Preview</title></head><body>Hi</body></html>'),
+      ),
+      'about/index.html': Uint8List.fromList(utf8.encode('<html><body>About</body></html>')),
+    };
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: HugoPreviewFrame(files: files)),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Corporate Preview'), findsOneWidget);
+    expect(find.textContaining('2 فایل، 2 مسیر HTML'), findsOneWidget);
   });
 }
