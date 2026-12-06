@@ -67,7 +67,8 @@
       const id = nextId++;
       pending.set(id, { resolve, reject });
       try {
-        worker.postMessage({ id, content, media, themeId, themeBundle }, [themeBundle.buffer]);
+        const bundle = themeBundle.slice();
+        worker.postMessage({ id, content, media, themeId, themeBundle: bundle }, [bundle.buffer]);
       } catch (error) {
         pending.delete(id);
         reject(error);
