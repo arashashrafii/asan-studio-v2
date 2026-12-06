@@ -2,13 +2,17 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:blake3_dart/blake3_dart.dart';
+import 'package:crypto/crypto.dart';
+import 'package:blake3_dart/blake3_dart.dart' show blake3Hex;
 import 'package:http/http.dart' as http;
 import '../core/interfaces/studio_interfaces.dart';
 import '../models/theme_config.dart';
+import '../models/content_v2.dart';
 import 'pure_dart_zip.dart';
 import 'cloudflare_oauth.dart';
 import 'local_hugo_engine.dart';
+import 'offline_store.dart';
+import 'bundled_sample_assets.dart';
 
 class ApiException implements Exception {
   final String message;
@@ -18,6 +22,51 @@ class ApiException implements Exception {
 
   @override
   String toString() => message;
+}
+
+const defaultThemeRepository = String.fromEnvironment('ASAN_THEME_REPOSITORY', defaultValue: '');
+const defaultThemeVersion = String.fromEnvironment('ASAN_THEME_VERSION', defaultValue: '1.0.0');
+
+Future<List<InstalledTheme>> discoverThemeCatalog({String? repository}) async {
+  final store = OfflineStore();
+  final repo = repository ?? defaultThemeRepository;
+  try {
+    if (repo.isEmpty) throw StateError('Theme repository is not configured');
+    final forks = <dynamic>[];
+    for (var page = 1; ; page++) {
+      final response = await http.get(Uri.parse('https://api.github.com/repos/$repo/forks?per_page=100&sort=newest&page=$page'), headers: {'Accept': 'application/vnd.github+json'}).timeout(const Duration(seconds: 8));
+      if (response.statusCode != 200) throw StateError('GitHub returned ${response.statusCode}');
+      final batch = jsonDecode(response.body) as List<dynamic>;
+      forks.addAll(batch);
+      if (batch.length < 100) break;
+    }
+    final catalog = <InstalledTheme>[];
+    for (final fork in forks.whereType<Map<String, dynamic>>()) {
+      final fullName = fork['full_name'] as String?;
+      if (fullName == null) continue;
+      final branch = (fork['default_branch'] as String?) ?? 'main';
+      final raw = await http.get(Uri.https('raw.githubusercontent.com', '/$fullName/$branch/theme.json')).timeout(const Duration(seconds: 5));
+      if (raw.statusCode == 200) {
+        try {
+          final manifest = Map<String, dynamic>.from(jsonDecode(raw.body) as Map);
+          manifest['bundle'] ??= 'https://github.com/$fullName/releases/download/v${manifest['version']}/theme.zip';
+          manifest['repository'] = fullName;
+          manifest['status'] = 'available';
+          final compatible = manifest['studioContractVersion'] == '1' && (manifest['bundleSha256'] is String) && (manifest['bundle'] is String);
+          manifest['compatible'] = compatible;
+          catalog.add(InstalledTheme.fromJson(manifest));
+        } catch (_) {
+          catalog.add(InstalledTheme(id: fullName.split('/').last.toLowerCase().replaceAll(RegExp(r'[^a-z0-9-]'), '-'), name: fullName, version: '—', compatible: false, status: 'invalid-manifest', error: 'theme.json معتبر نیست'));
+        }
+      }
+    }
+    await store.writeThemeCatalog(jsonEncode(catalog.map((t) => t.toJson()).toList()));
+    return catalog;
+  } catch (_) {
+    final cached = await store.readThemeCatalog();
+    if (cached == null) return const [];
+    try { return (jsonDecode(cached) as List).whereType<Map<String, dynamic>>().map(InstalledTheme.fromJson).toList(); } catch (_) { return const []; }
+  }
 }
 
 class MediaStats {
@@ -441,12 +490,30 @@ class StudioApiClient implements StudioApiGateway {
   @override
   Future<ThemeStateInfo> getThemeState() async {
     final discovered = await listLocalHugoThemes();
-    final themes = discovered.isNotEmpty
+    var themes = discovered.isNotEmpty
         ? discovered
         : const [bundledAtelierTheme];
+    final bundled = await loadBundledTheme(defaultThemeVersion);
+    registerLocalThemeBundle('atelier', bundled);
+    final installed = await OfflineStore().readInstalledThemeBundle('atelier');
+    if (installed == null) {
+      final built = await buildWithLocalHugo(jsonEncode(ContentV2.empty().toJson()), const {}, themeId: 'atelier');
+      if (built == null || !built.containsKey('index.html')) throw ApiException('بستهٔ قالب پیش‌فرض قابل ساخت نیست.');
+      await OfflineStore().writeInstalledThemeBundle('atelier', base64Encode(bundled));
+    }
+    final catalog = await discoverThemeCatalog();
+    final store = OfflineStore();
+    final catalogInstalled = <InstalledTheme>[];
+    for (final item in catalog) {
+      final saved = await store.readInstalledThemeBundle(item.id);
+      if (saved != null) {
+        registerLocalThemeBundle(item.id, base64Decode(saved));
+        catalogInstalled.add(item.copyWith(status: 'installed'));
+      }
+    }
     return ThemeStateInfo(
       selectedTheme: themes.first,
-      installedThemes: themes,
+      installedThemes: [...themes, ...catalogInstalled.where((candidate) => !themes.any((installed) => installed.id == candidate.id)), ...catalog.where((candidate) => !themes.any((installed) => installed.id == candidate.id) && !catalogInstalled.any((installed) => installed.id == candidate.id))],
       warnings: const [],
       configAvailable: true,
     );
@@ -469,6 +536,31 @@ class StudioApiClient implements StudioApiGateway {
       warnings: const [],
       configAvailable: true,
     );
+  }
+
+  Future<InstalledTheme> installTheme(InstalledTheme theme) async {
+    if (!theme.compatible || theme.bundleUrl.isEmpty) throw ApiException('این قالب مانیفست یا بستهٔ سازگار ندارد.');
+    final response = await http.get(Uri.parse(theme.bundleUrl)).timeout(const Duration(seconds: 30));
+    if (response.statusCode != 200) throw ApiException('دریافت بستهٔ قالب ناموفق بود (${response.statusCode}).');
+    final bytes = response.bodyBytes;
+    if (bytes.length < 4 || bytes[0] != 0x50 || bytes[1] != 0x4b) throw ApiException('بستهٔ دریافتی ZIP معتبر نیست.');
+    if (theme.bundleSha256 == null || theme.bundleSha256!.isEmpty || sha256.convert(bytes).toString() != theme.bundleSha256) {
+      throw ApiException('هش بسته با مانیفست تطبیق ندارد.');
+    }
+    final old = await OfflineStore().readInstalledThemeBundle(theme.id);
+    registerLocalThemeBundle(theme.id, bytes);
+    final validation = await buildWithLocalHugo(jsonEncode(ContentV2.empty().toJson()), const {}, themeId: theme.id);
+    if (validation == null || !validation.containsKey('index.html')) {
+      if (old != null) registerLocalThemeBundle(theme.id, base64Decode(old));
+      throw ApiException('قالب با موتور Hugo این برنامه ساخته نشد؛ قالب فعال تغییر نکرد.');
+    }
+    final store = OfflineStore();
+    try { await store.writeInstalledThemeBundle(theme.id, base64Encode(bytes)); }
+    catch (e) {
+      if (old != null) registerLocalThemeBundle(theme.id, base64Decode(old));
+      throw ApiException('ذخیرهٔ آفلاین بستهٔ قالب ناموفق بود: $e');
+    }
+    return theme.copyWith(status: 'installed');
   }
 
   @override

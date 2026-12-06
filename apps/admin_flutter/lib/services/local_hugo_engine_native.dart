@@ -12,6 +12,12 @@ typedef _BuildNative = Int Function(Pointer<Utf8>);
 typedef _BuildDart = int Function(Pointer<Utf8>);
 final _mediaPath = RegExp(r'^/media/[a-zA-Z0-9_.-]+$');
 final _slugPattern = RegExp(r'^[a-z0-9]+(?:-[a-z0-9]+)*$');
+final Map<String, Uint8List> _themeBundles = {};
+
+void registerLocalThemeBundle(String id, Uint8List bytes) {
+  if (!_slugPattern.hasMatch(id)) throw ArgumentError.value(id, 'id');
+  _themeBundles[id] = Uint8List.fromList(bytes);
+}
 
 final _isFlutterTest = Platform.environment.containsKey('FLUTTER_TEST');
 
@@ -45,6 +51,8 @@ Future<Map<String, Uint8List>?> _build(
     final normalizedTheme = themeId.trim();
     if (normalizedTheme.isNotEmpty) {
       await File('${workspace.path}/theme.txt').writeAsString(normalizedTheme);
+      final bundle = _themeBundles[normalizedTheme];
+      if (bundle != null) await File('${workspace.path}/theme.zip').writeAsBytes(bundle);
     }
     for (final entry in media.entries) {
       if (!_mediaPath.hasMatch(entry.key) ||

@@ -4,11 +4,18 @@ import 'dart:typed_data';
 
 import '../models/theme_config.dart';
 
+void registerLocalThemeBundle(String id, Uint8List bytes) {
+  _themeBundles[id] = bytes;
+}
+
+final Map<String, Uint8List> _themeBundles = {};
+
 @JS('asanHugoBuild')
 external JSPromise<JSArray<JSArray<JSAny>>> _build(
   JSString content,
   JSArray<JSArray<JSAny>> media,
   JSString themeId,
+  JSUint8Array themeBundle,
 );
 
 @JS('asanHugoThemes')
@@ -28,6 +35,7 @@ Future<Map<String, Uint8List>?> buildWithLocalHugo(
       contentJson.toJS,
       inputs,
       themeId.toJS,
+      (_themeBundles[themeId]?.toJS ?? Uint8List(0).toJS),
     ).toDart;
     return {
       for (final entry in outputs.toDart)

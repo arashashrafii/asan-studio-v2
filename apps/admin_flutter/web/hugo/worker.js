@@ -206,7 +206,7 @@ function collectFiles(fs, root, relative = '') {
 let queue = Promise.resolve();
 self.onmessage = ({ data }) => {
   queue = queue.then(async () => {
-    const { id, action, content, media, themeId } = data;
+    const { id, action, content, media, themeId, themeBundle } = data;
     try {
       const module = await engine;
       if (action === 'listThemes') {
@@ -225,6 +225,7 @@ self.onmessage = ({ data }) => {
       if (typeof themeId === 'string' && themeId.trim()) {
         fs.writeFileSync('/site/theme.txt', themeId.trim());
       }
+      if (themeBundle && themeBundle.length) fs.writeFileSync('/site/theme.zip', Buffer.from(themeBundle));
       for (const [path, bytes] of media) {
         if (/^\/media\/[a-zA-Z0-9_.-]+$/.test(path) && !/\/\.{1,2}$/.test(path)) {
           fs.writeFileSync('/site/public' + path, Buffer.from(bytes));

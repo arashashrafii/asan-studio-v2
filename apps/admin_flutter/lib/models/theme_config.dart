@@ -6,6 +6,15 @@ class InstalledTheme {
   final String name;
   final String version;
   final String description;
+  final String category;
+  final String contractVersion;
+  final String bundleUrl;
+  final bool compatible;
+  final String status;
+  final String? error;
+  final String? previewUrl;
+  final String? bundleSha256;
+  final String? sampleUrl;
   final Map<String, String> tokens;
   final Uint8List? previewBytes;
 
@@ -14,6 +23,15 @@ class InstalledTheme {
     required this.name,
     required this.version,
     this.description = '',
+    this.category = 'عمومی',
+    this.contractVersion = '1',
+    this.bundleUrl = '',
+    this.compatible = true,
+    this.status = 'installed',
+    this.error,
+    this.previewUrl,
+    this.bundleSha256,
+    this.sampleUrl,
     this.tokens = const {
       'background': '#f5f2eb',
       'foreground': '#272b27',
@@ -45,6 +63,15 @@ class InstalledTheme {
       name: (json['name'] as String? ?? 'Atelier').trim(),
       version: (json['version'] as String? ?? '1.0.0').trim(),
       description: (json['description'] as String? ?? '').trim(),
+      category: (json['category'] as String? ?? 'عمومی').trim(),
+      contractVersion: (json['studioContractVersion'] as String? ?? '1').trim(),
+      bundleUrl: (json['bundle'] as String? ?? '').trim(),
+      compatible: json['compatible'] as bool? ?? true,
+      status: (json['status'] as String? ?? 'installed').trim(),
+      error: json['error'] as String?,
+      previewUrl: json['previewUrl'] as String?,
+      bundleSha256: json['bundleSha256'] as String?,
+      sampleUrl: json['sample'] as String?,
       tokens: tokens.isEmpty ? bundledAtelierTheme.tokens : tokens,
       previewBytes: previewBytes,
     );
@@ -55,8 +82,19 @@ class InstalledTheme {
     'name': name,
     'version': version,
     if (description.isNotEmpty) 'description': description,
+    'category': category,
+    'studioContractVersion': contractVersion,
+    if (bundleUrl.isNotEmpty) 'bundle': bundleUrl,
     if (tokens.isNotEmpty) 'tokens': tokens,
   };
+
+  InstalledTheme copyWith({String? status}) => InstalledTheme(
+    id: id, name: name, version: version, description: description,
+    category: category, contractVersion: contractVersion, bundleUrl: bundleUrl,
+    compatible: compatible, status: status ?? this.status, error: error,
+    previewUrl: previewUrl, bundleSha256: bundleSha256, sampleUrl: sampleUrl,
+    tokens: tokens, previewBytes: previewBytes,
+  );
 
   @override
   bool operator ==(Object other) =>

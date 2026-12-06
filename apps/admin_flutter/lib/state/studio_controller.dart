@@ -48,12 +48,14 @@ class StudioController extends ChangeNotifier {
   List<InstalledTheme> _installedThemes = const [];
   InstalledTheme _selectedTheme = bundledAtelierTheme;
   bool _themesLoaded = false;
+  bool _usingPureDartFallback = false;
 
   Map<String, Uint8List>? get previewFiles =>
       identical(_buildContent, _content) && _buildThemeId == _selectedTheme.id
           ? _buildFiles
           : null;
   List<InstalledTheme> get installedThemes => _installedThemes;
+  bool get usingPureDartFallback => _usingPureDartFallback;
   InstalledTheme get selectedTheme => _selectedTheme;
   bool get themesLoaded => _themesLoaded;
 
@@ -240,39 +242,39 @@ class StudioController extends ChangeNotifier {
     try {
       result = await api.selectTheme(normalized);
     } catch (_) {
-      final match = _installedThemes
-          .where((t) => t.id == normalized)
-          .firstOrNull;
+      final match = _installedThemes.where((t) => t.id == normalized).firstOrNull;
       if (match == null) rethrow;
-      result = ThemeStateInfo(
-        selectedTheme: match,
-        installedThemes: _installedThemes,
-      );
+      result = ThemeStateInfo(selectedTheme: match, installedThemes: _installedThemes);
+    }
+    final nextTheme = result.selectedTheme;
+    Map<String, Uint8List>? nextFiles;
+    if (_content != null) {
+      final previous = _selectedTheme;
+      _selectedTheme = nextTheme;
+      _buildContent = null;
+      _buildThemeId = null;
+      _buildFiles = null;
+      try {
+        nextFiles = await _buildStaticSiteFiles(_content!);
+      } catch (_) {
+        _selectedTheme = previous;
+        rethrow;
+      }
     }
     _installedThemes = result.installedThemes;
-    _selectedTheme = result.selectedTheme;
+    _selectedTheme = nextTheme;
     _buildContent = null;
     _buildThemeId = null;
-    _buildFiles = null;
-    _previewAvailable = false;
+    _buildFiles = nextFiles;
+    _previewAvailable = nextFiles != null;
     _previewRevision++;
-    publishing.setCloudflareBuildFiles({});
     await store.writeOfflineTheme(_selectedTheme);
-    notifyListeners();
-    if (_content != null) {
-      final files = await _buildStaticSiteFiles(_content!);
-      publishing.setCloudflareBuildFiles(files);
-      _previewAvailable = true;
-      _previewRevision++;
+    if (nextFiles != null) {
+      publishing.setCloudflareBuildFiles(nextFiles);
       await _record('theme', 'تغییر قالب سایت به ${_selectedTheme.name}');
-      notifyListeners();
     }
-    return ThemeStateInfo(
-      selectedTheme: _selectedTheme,
-      installedThemes: _installedThemes,
-      warnings: result.warnings,
-      configAvailable: result.configAvailable,
-    );
+    notifyListeners();
+    return ThemeStateInfo(selectedTheme: _selectedTheme, installedThemes: _installedThemes, warnings: result.warnings, configAvailable: result.configAvailable);
   }
 
   Future<void> refreshMediaStats() async {
@@ -750,12 +752,13 @@ class StudioController extends ChangeNotifier {
       if (files != null) return files;
     }
     final media = await _resolveStaticSiteMedia(content);
-    final files =
-        await buildWithLocalHugo(
+    final hugoFiles = await buildWithLocalHugo(
           jsonEncode(content.toJson()),
           media,
           themeId: theme.id,
-        ) ??
+        );
+    _usingPureDartFallback = hugoFiles == null;
+    final files = hugoFiles ??
         StaticSiteGenerator.generate(
           content,
           mediaBytes: media,

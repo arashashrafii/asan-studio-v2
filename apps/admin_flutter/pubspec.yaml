@@ -38,6 +38,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/branding/
+    - assets/themes/atelier-1.0.0.zip
     - assets/sample/sara_rahanjam.json
     # Bundle only the media referenced by the Sara Rahanjam sample.
     - assets/sample_media/011d4b6eb7efb9fda14340bc92081a48.webp

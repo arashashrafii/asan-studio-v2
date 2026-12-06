@@ -45,7 +45,24 @@ func Build(workDir string) error {
 		}
 	}
 	themeMeta, themeFS, err := ResolveTheme(selectedThemeID)
-	if err != nil {
+	if rawTheme, readErr := os.ReadFile(filepath.Join(workDir, "theme.zip")); readErr == nil {
+		unpacked := filepath.Join(workDir, "installed-theme")
+		if err := os.MkdirAll(unpacked, 0755); err != nil {
+			return err
+		}
+		if err := extractThemeZip(rawTheme, unpacked); err != nil {
+			return fmt.Errorf("validate installed theme: %w", err)
+		}
+		themeFS = os.DirFS(unpacked)
+		manifest, err := readThemeManifest(themeFS)
+		if err != nil {
+			return err
+		}
+		if manifest.ID != selectedThemeID {
+			return fmt.Errorf("theme archive id %q does not match selected theme %q", manifest.ID, selectedThemeID)
+		}
+		themeMeta = manifest
+	} else if err != nil {
 		return err
 	}
 

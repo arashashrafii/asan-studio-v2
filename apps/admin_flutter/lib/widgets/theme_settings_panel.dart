@@ -11,6 +11,7 @@ class ThemeSettingsPanel extends StatefulWidget {
   final String? activeThemeId;
   final Future<ThemeStateInfo> Function(String themeId)? onApplyTheme;
   final Future<List<InstalledTheme>> Function()? onRefreshThemes;
+  final bool usingPureDartFallback;
 
   const ThemeSettingsPanel({
     super.key,
@@ -20,6 +21,7 @@ class ThemeSettingsPanel extends StatefulWidget {
     this.activeThemeId,
     this.onApplyTheme,
     this.onRefreshThemes,
+    this.usingPureDartFallback = false,
   });
 
   @override
@@ -34,6 +36,10 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
   String _message = '';
   String _error = '';
   String _catalogMessage = '';
+  String _query = '';
+  String _category = 'همه';
+  final ScrollController _themeScroll = ScrollController();
+  final Set<String> _installing = {};
 
   @override
   void initState() {
@@ -41,12 +47,18 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
     _load();
   }
 
+  @override
+  void dispose() { _themeScroll.dispose(); super.dispose(); }
+
   Future<void> _load({bool announceCatalog = false}) async {
     setState(() => _loading = true);
     try {
       final result = await widget.themeGateway.getThemeState();
+      final refreshed = await widget.onRefreshThemes?.call();
       final saved = await widget.themeStorage.readOfflineTheme();
-      final themes = result.installedThemes.isNotEmpty
+      final themes = refreshed != null && refreshed.isNotEmpty
+          ? refreshed
+          : result.installedThemes.isNotEmpty
           ? result.installedThemes
           : [saved];
       final activeId = widget.activeThemeId ?? saved.id;
@@ -125,6 +137,9 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final info = _info;
+    final allThemes = info?.installedThemes ?? const <InstalledTheme>[];
+    final categories = ['همه', ...(allThemes.map((e) => e.category).toSet().toList()..sort())];
+    final visibleThemes = allThemes.where((t) => (_category == 'همه' || t.category == _category) && ('${t.name} ${t.id} ${t.description}'.toLowerCase().contains(_query.toLowerCase()))).toList();
 
     return StudioSectionCard(
       title: 'قالب سایت (Hugo)',
@@ -137,11 +152,19 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
           if (_loading)
             const LinearProgressIndicator()
           else if (info != null) ...[
+            if (widget.usingPureDartFallback) const StudioAlertBanner(tone: StudioTone.warning, message: 'موتور Hugo در دسترس نیست؛ پیش‌نمایش و ZIP با مولد سادهٔ داخلی ساخته می‌شود و ممکن است با قالب انتخابی یکسان نباشد.'),
+            TextField(decoration: const InputDecoration(prefixIcon: Icon(Icons.search), labelText: 'جست‌وجوی قالب'), onChanged: (v) => setState(() => _query = v)),
+            const SizedBox(height: StudioSpacing.sm),
+            DropdownButtonFormField<String>(value: _category, items: categories.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(), onChanged: (v) => setState(() => _category = v ?? 'همه')),
+            const SizedBox(height: StudioSpacing.sm),
+            SizedBox(height: 360, child: Scrollbar(controller: _themeScroll, thumbVisibility: true, child: ListView(controller: _themeScroll, children: [
+              for (final t in visibleThemes) ...[
+              if (t.previewUrl != null && t.previewUrl!.isNotEmpty) Image.network(t.previewUrl!, height: 110, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox(height: 8)),
             if (_error.isNotEmpty) ...[
               StudioAlertBanner(tone: StudioTone.danger, message: _error),
               const SizedBox(height: StudioSpacing.md),
             ],
-            for (final t in info.installedThemes)
+            for (final t in visibleThemes)
               RadioListTile<String>(
                 contentPadding: const EdgeInsets.symmetric(
                   horizontal: StudioSpacing.sm,
@@ -183,6 +206,10 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
                       )
                     : null,
               ),
+              if (t.status != 'installed') Padding(padding: const EdgeInsets.only(left: 64), child: Text(t.compatible ? 'قابل نصب · ${t.category}' : (t.error ?? 'ناسازگار یا فاقد مانیفست معتبر'), style: theme.textTheme.bodySmall)),
+              if (t.status != 'installed') Align(alignment: AlignmentDirectional.centerEnd, child: TextButton.icon(onPressed: !t.compatible || _installing.contains(t.id) ? null : () async { setState(() => _installing.add(t.id)); try { final updated = await widget.themeGateway.installTheme(t); if (mounted) setState(() { final updatedThemes = [..._info!.installedThemes.where((x) => x.id != t.id), updated]; _info = ThemeStateInfo(selectedTheme: _info!.selectedTheme, installedThemes: updatedThemes, warnings: _info!.warnings, configAvailable: _info!.configAvailable); _choice = updated.id; }); } catch (e) { if (mounted) setState(() => _error = e.toString()); } finally { if (mounted) setState(() => _installing.remove(t.id)); } }, icon: const Icon(Icons.download), label: Text(_installing.contains(t.id) ? 'در حال نصب…' : 'نصب'))),
+            ]
+            ]))),
             for (final w in info.warnings) ...[
               const SizedBox(height: StudioSpacing.sm),
               StudioAlertBanner(

@@ -26,7 +26,7 @@ See [Publishing](docs/PUBLISHING.md) for host-specific details, incremental sync
 
 ## Sample content
 
-The canonical sample is [Sara Rahanjam's portfolio](apps/admin_flutter/assets/sample/sara_rahanjam.json), bundled inside Flutter. When changing sample images, update explicit asset entries in `apps/admin_flutter/pubspec.yaml` and run the sample and offline browser tests.
+Run `bash scripts/prepare-theme-assets.sh` from the repository root before building the engine or running Flutter. The script stages the versioned Atelier release, Corporate source, and the canonical sample and media from the private Artist repository into ignored build input directories. Git must have read access to Artist, or set `ASAN_ARTIST_CHECKOUT` to an authorized local clone. Prepared app builds keep their bundled offline workflows. Distribute builds containing the private sample only to authorized recipients.
 
 ## Changes and checks
 

@@ -94,6 +94,7 @@ class SettingsScreen extends StatelessWidget {
           activeThemeId: controller.selectedTheme.id,
           onApplyTheme: controller.selectTheme,
           onRefreshThemes: controller.loadThemes,
+          usingPureDartFallback: controller.usingPureDartFallback,
         ),
         const SizedBox(height: StudioSpacing.lg),
 

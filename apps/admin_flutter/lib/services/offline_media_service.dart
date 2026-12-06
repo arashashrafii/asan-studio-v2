@@ -41,7 +41,7 @@ class OfflineMediaService extends ChangeNotifier {
     final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
     _bundledAssets = manifest.listAssets().toSet();
     unawaited(prepareBundledSampleAssets(
-      _bundledAssets.where((key) => key.startsWith('assets/sample')),
+      _bundledAssets.where((key) => key.startsWith('assets/sample') || key.startsWith('assets/themes/')),
     ));
     final loaded = await _store.readOfflineMediaMap();
     if (loaded.isNotEmpty) {
