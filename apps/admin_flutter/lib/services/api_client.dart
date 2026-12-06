@@ -493,13 +493,11 @@ class StudioApiClient implements StudioApiGateway {
     var themes = discovered.isNotEmpty
         ? discovered
         : const [bundledAtelierTheme];
-    final bundled = await loadBundledTheme(defaultThemeVersion);
-    registerLocalThemeBundle('atelier', bundled);
-    final installed = await OfflineStore().readInstalledThemeBundle('atelier');
-    if (installed == null) {
-      final built = await buildWithLocalHugo(jsonEncode(ContentV2.empty().toJson()), const {}, themeId: 'atelier');
-      if (built == null || !built.containsKey('index.html')) throw ApiException('بستهٔ قالب پیش‌فرض قابل ساخت نیست.');
-      await OfflineStore().writeInstalledThemeBundle('atelier', base64Encode(bundled));
+    try {
+      final bundled = await loadBundledTheme(defaultThemeVersion);
+      registerLocalThemeBundle('atelier', bundled);
+    } catch (_) {
+      // The embedded catalog remains available if the Flutter asset is absent.
     }
     final catalog = await discoverThemeCatalog();
     final store = OfflineStore();
