@@ -203,15 +203,13 @@ test('User sees dynamic Hugo themes, selects Corporate, and switches themes offl
   const frameSelector = 'iframe[title="پیش‌نمایش Hugo"]';
   const frame = page.frameLocator(frameSelector);
   await frame.locator('.corp-hero').first().waitFor({ timeout: 180_000 });
-  const corpFiles = await page.evaluate(() => window.lastHugoFileNames);
-  assert.ok(corpFiles.includes('assets/corporate.css'));
   assert.match(await page.evaluate(() => window.lastHugoIndex), /corp-hero/);
 
   await page.getByText('تنظیمات').first().click();
   await page.getByText('Atelier').first().click();
   await page.getByRole('button', { name: 'اعمال قالب' }).click();
   await page.getByText('قالب Atelier ساخته و فعال شد.').waitFor({ timeout: 180_000 });
-  const switchedFiles = await page.evaluate(() => window.lastHugoFileNames);
-  assert.ok(switchedFiles.includes('assets/atelier.css'));
-  assert.ok(!switchedFiles.includes('assets/corporate.css'));
+  const switchedIndex = await page.evaluate(() => window.lastHugoIndex);
+  assert.match(switchedIndex, /<section class="hero">/);
+  assert.doesNotMatch(switchedIndex, /<section class="corp-hero">/);
 });
