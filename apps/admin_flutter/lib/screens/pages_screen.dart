@@ -4,6 +4,7 @@ import '../state/studio_controller.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/help_dialog.dart';
 import '../widgets/studio_ui.dart';
+import '../widgets/paged_local_list.dart';
 
 class PagesScreen extends StatelessWidget {
   final StudioController controller;
@@ -99,7 +100,7 @@ class PagesScreen extends StatelessWidget {
             ),
           )
         else
-          for (final page in data.pages) ...[
+          PagedLocalList(items: data.pages, itemBuilder: (context, page) => Column(children: [
             Card(
               clipBehavior: Clip.antiAlias,
               child: ListTile(
@@ -177,7 +178,7 @@ class PagesScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: StudioSpacing.sm),
-          ],
+          ])),
       ],
     );
   }

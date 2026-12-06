@@ -22,3 +22,15 @@ release-artifacts/
 /apps/admin_flutter/web/hugo/wasm_exec.js
 /apps/admin_flutter/web/hugo/browserfs.min.js
 /apps/admin_flutter/web/hugo/*.LICENSE.txt
+
+# Generated from the separate theme and sample repositories
+/apps/site/themes/
+/apps/site/public/media/
+/apps/admin_flutter/assets/themes/
+/apps/admin_flutter/assets/sample/
+/apps/admin_flutter/assets/sample_media/
+
+/content/content.json
+/content/.theme-settings-build-*.json
+
+/apps/admin_flutter/web/hugo/engine.wasm.gz

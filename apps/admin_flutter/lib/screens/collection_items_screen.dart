@@ -5,6 +5,7 @@ import '../state/studio_controller.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/offline_media_image.dart';
 import '../widgets/studio_ui.dart';
+import '../widgets/paged_local_list.dart';
 
 class CollectionItemsScreen extends StatelessWidget {
   final StudioController controller;
@@ -63,7 +64,7 @@ class CollectionItemsScreen extends StatelessWidget {
             ),
           )
         else
-          for (final item in items) ...[
+          PagedLocalList(items: items, itemBuilder: (ctx, item) => Column(children: [
             Builder(builder: (ctx) {
               final thumb = itemThumbnail(collection, item);
               final excerpt = collectionItemDescription(collection, item);
@@ -167,7 +168,7 @@ class CollectionItemsScreen extends StatelessWidget {
               );
             }),
             const SizedBox(height: StudioSpacing.sm),
-          ],
+          ])),
       ],
     );
   }

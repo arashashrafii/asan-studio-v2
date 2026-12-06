@@ -1,4 +1,7 @@
 import 'package:flutter/services.dart';
+import 'dart:typed_data';
+
+Future<Uint8List> loadBundledTheme(String version) async => Uint8List.sublistView(await rootBundle.load('assets/themes/atelier-$version.zip'));
 
 Future<void> prepareBundledSampleAssets(Iterable<String> assets) async {}
 

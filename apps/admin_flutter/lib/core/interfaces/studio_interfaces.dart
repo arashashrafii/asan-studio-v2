@@ -57,6 +57,7 @@ abstract interface class StudioLocalStorage
 abstract interface class ThemeGateway {
   Future<ThemeStateInfo> getThemeState();
   Future<ThemeStateInfo> selectTheme(String themeId);
+  Future<InstalledTheme> installTheme(InstalledTheme theme);
 }
 
 /// Segregated publishing gateway (Cloudflare OAuth / Token + Pages Direct Upload).

@@ -1,11 +1,45 @@
 package localhugo
 
 import (
+	"archive/zip"
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestThemeBundleValidation(t *testing.T) {
+	var buffer bytes.Buffer
+	zw := zip.NewWriter(&buffer)
+	for name, data := range map[string]string{
+		"theme.json":                   `{"id":"demo","name":"Demo","version":"1.0.0","studioContractVersion":"1"}`,
+		"hugo.json":                    `{"baseURL":"/"}`,
+		"layouts/_default/baseof.html": `{{ block "main" . }}{{ end }}`,
+	} {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = w.Write([]byte(data))
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := extractThemeZip(buffer.Bytes(), dir); err != nil {
+		t.Fatalf("valid bundle rejected: %v", err)
+	}
+
+	bad := new(bytes.Buffer)
+	malicious := zip.NewWriter(bad)
+	w, _ := malicious.Create("../escape")
+	_, _ = w.Write([]byte("x"))
+	_ = malicious.Close()
+	if err := extractThemeZip(bad.Bytes(), t.TempDir()); err == nil {
+		t.Fatal("path traversal archive accepted")
+	}
+}
 
 func TestLocalHugoBuild(t *testing.T) {
 	const content = `{

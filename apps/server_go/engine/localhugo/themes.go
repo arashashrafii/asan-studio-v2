@@ -1,29 +1,118 @@
 package localhugo
 
 import (
+	"archive/zip"
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"io/fs"
+	"os"
 	"path"
+	"path/filepath"
 	"sort"
 	"strings"
 
 	"asan-studio/site"
 )
 
+const ThemeContractVersion = "1"
+
+func readThemeManifest(themeFS fs.FS) (ThemeManifest, error) {
+	var m ThemeManifest
+	raw, err := fs.ReadFile(themeFS, "theme.json")
+	if err != nil {
+		return m, fmt.Errorf("theme.json is required: %w", err)
+	}
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return m, fmt.Errorf("invalid theme.json: %w", err)
+	}
+	if !slugRegExp.MatchString(m.ID) || strings.TrimSpace(m.Name) == "" || strings.TrimSpace(m.Version) == "" || m.ContractVersion != ThemeContractVersion {
+		return m, fmt.Errorf("theme manifest is missing required fields or uses an incompatible Studio contract")
+	}
+	if !hasHugoLayoutFiles(themeFS) {
+		return m, fmt.Errorf("theme archive lacks hugo.json or layouts/_default/baseof.html")
+	}
+	m.Compatible, m.Status = true, "installed"
+	return m, nil
+}
+
+// extractThemeZip safely extracts a bundle whose contents are rooted at the theme directory.
+func extractThemeZip(raw []byte, destination string) error {
+	zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+	if err != nil {
+		return fmt.Errorf("invalid ZIP: %w", err)
+	}
+	var total int64
+	for _, f := range zr.File {
+		name := strings.TrimSuffix(f.Name, "/")
+		if name == "" || path.Clean(name) != name || strings.HasPrefix(name, "../") || name == ".." || path.IsAbs(name) || strings.Contains(name, "\\") {
+			return fmt.Errorf("unsafe archive path %q", f.Name)
+		}
+		out := filepath.Join(destination, filepath.FromSlash(name))
+		if !strings.HasPrefix(out, destination+string(os.PathSeparator)) {
+			return fmt.Errorf("unsafe archive path %q", f.Name)
+		}
+		if f.FileInfo().IsDir() {
+			if err := os.MkdirAll(out, 0755); err != nil {
+				return err
+			}
+			continue
+		}
+		total += int64(f.UncompressedSize64)
+		if total > 128<<20 || f.UncompressedSize64 > 64<<20 {
+			return fmt.Errorf("theme archive exceeds 128 MiB extracted size")
+		}
+		r, err := f.Open()
+		if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(filepath.Dir(out), 0755); err != nil {
+			r.Close()
+			return err
+		}
+		w, err := os.OpenFile(out, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0644)
+		if err != nil {
+			r.Close()
+			return err
+		}
+		written, copyErr := io.Copy(w, io.LimitReader(r, (64<<20)+1))
+		closeErr := w.Close()
+		r.Close()
+		if copyErr != nil {
+			return copyErr
+		}
+		if closeErr != nil {
+			return closeErr
+		}
+		if written > 64<<20 {
+			return fmt.Errorf("theme archive file exceeds 64 MiB: %s", f.Name)
+		}
+	}
+	_, err = readThemeManifest(os.DirFS(destination))
+	return err
+}
+
 const DefaultThemeID = "atelier"
 
 // ThemeManifest describes a Hugo theme packaged under apps/site/themes/<id>.
 type ThemeManifest struct {
-	ID            string            `json:"id"`
-	Name          string            `json:"name"`
-	Version       string            `json:"version"`
-	Description   string            `json:"description,omitempty"`
-	Preview       string            `json:"preview,omitempty"`
-	PreviewMime   string            `json:"previewMime,omitempty"`
-	PreviewBase64 string            `json:"previewBase64,omitempty"`
-	Tokens        map[string]string `json:"tokens,omitempty"`
+	ID              string            `json:"id"`
+	Name            string            `json:"name"`
+	Version         string            `json:"version"`
+	Description     string            `json:"description,omitempty"`
+	Category        string            `json:"category,omitempty"`
+	ContractVersion string            `json:"studioContractVersion,omitempty"`
+	Bundle          string            `json:"bundle,omitempty"`
+	Sample          string            `json:"sample,omitempty"`
+	Compatible      bool              `json:"compatible"`
+	Status          string            `json:"status,omitempty"`
+	Error           string            `json:"error,omitempty"`
+	Preview         string            `json:"preview,omitempty"`
+	PreviewMime     string            `json:"previewMime,omitempty"`
+	PreviewBase64   string            `json:"previewBase64,omitempty"`
+	Tokens          map[string]string `json:"tokens,omitempty"`
 }
 
 func defaultThemeTokens() map[string]string {
@@ -101,11 +190,15 @@ func DiscoverThemes() ([]ThemeManifest, error) {
 		}
 
 		manifest := ThemeManifest{
-			ID:      dirName,
-			Name:    strings.ToUpper(dirName[:1]) + dirName[1:],
-			Version: "1.0.0",
-			Tokens:  defaultThemeTokens(),
+			ID:              dirName,
+			Name:            strings.ToUpper(dirName[:1]) + dirName[1:],
+			Version:         "1.0.0",
+			Tokens:          defaultThemeTokens(),
+			Category:        "عمومی",
+			ContractVersion: ThemeContractVersion,
 		}
+		manifest.Compatible = true
+		manifest.Status = "installed"
 		if raw, err := fs.ReadFile(themeFS, "theme.json"); err == nil {
 			var parsed ThemeManifest
 			if err := json.Unmarshal(raw, &parsed); err == nil {
@@ -119,6 +212,10 @@ func DiscoverThemes() ([]ThemeManifest, error) {
 					manifest.Version = strings.TrimSpace(parsed.Version)
 				}
 				manifest.Description = strings.TrimSpace(parsed.Description)
+				manifest.Category = strings.TrimSpace(parsed.Category)
+				manifest.ContractVersion = strings.TrimSpace(parsed.ContractVersion)
+				manifest.Bundle = strings.TrimSpace(parsed.Bundle)
+				manifest.Sample = strings.TrimSpace(parsed.Sample)
 				manifest.Preview = strings.TrimSpace(parsed.Preview)
 				for k, v := range parsed.Tokens {
 					if strings.TrimSpace(v) != "" {
@@ -127,6 +224,8 @@ func DiscoverThemes() ([]ThemeManifest, error) {
 				}
 			}
 		}
+		manifest.Compatible = true
+		manifest.Status = "installed"
 		manifest.PreviewMime, manifest.PreviewBase64 = readThemePreview(themeFS, manifest.Preview)
 		themes = append(themes, manifest)
 	}

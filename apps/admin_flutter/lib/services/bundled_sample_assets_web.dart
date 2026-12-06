@@ -1,4 +1,5 @@
 import 'dart:js_interop';
+import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 
@@ -26,3 +27,5 @@ Future<ByteData> loadBundledSampleAsset(String asset) async {
   if (cached != null) return ByteData.sublistView(cached.toDart);
   return rootBundle.load(asset);
 }
+
+Future<Uint8List> loadBundledTheme(String version) async => Uint8List.sublistView(await loadBundledSampleAsset('assets/themes/atelier-$version.zip'));

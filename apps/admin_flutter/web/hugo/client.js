@@ -61,13 +61,13 @@
     await startup;
     return cachedThemesJson;
   };
-  globalThis.asanHugoBuild = async (content, media, themeId = '') => {
+  globalThis.asanHugoBuild = async (content, media, themeId = '', themeBundle = new Uint8Array()) => {
     await startup;
     return new Promise((resolve, reject) => {
       const id = nextId++;
       pending.set(id, { resolve, reject });
       try {
-        worker.postMessage({ id, content, media, themeId });
+        worker.postMessage({ id, content, media, themeId, themeBundle }, [themeBundle.buffer]);
       } catch (error) {
         pending.delete(id);
         reject(error);

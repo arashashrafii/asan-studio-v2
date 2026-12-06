@@ -151,6 +151,17 @@ class OfflineStore implements StudioLocalStorage, ThemeModeStorage {
     await prefs.setString(themeSelectionKey, jsonEncode(theme.toJson()));
   }
 
+  Future<String?> readThemeCatalog() async => (await _prefs).getString('theme-catalog-v1');
+
+  Future<void> writeThemeCatalog(String json) async =>
+      (await _prefs).setString('theme-catalog-v1', json);
+
+  Future<String?> readInstalledThemeBundle(String id) async =>
+      (await _prefs).getString('theme-bundle-v1-$id');
+
+  Future<void> writeInstalledThemeBundle(String id, String base64) async =>
+      (await _prefs).setString('theme-bundle-v1-$id', base64);
+
   @override
   Future<String> readThemeMode() async {
     final prefs = await _prefs;

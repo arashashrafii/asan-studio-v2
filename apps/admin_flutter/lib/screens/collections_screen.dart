@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../core/theme/studio_theme.dart';
 import '../state/studio_controller.dart';
 import '../widgets/studio_ui.dart';
+import '../widgets/paged_local_list.dart';
 
 class CollectionsScreen extends StatelessWidget {
   final StudioController controller;
@@ -34,7 +35,7 @@ class CollectionsScreen extends StatelessWidget {
             ),
           )
         else
-          for (final collection in data.collections) ...[
+          PagedLocalList(items: data.collections, itemBuilder: (context, collection) => Column(children: [
             Builder(
               builder: (context) {
                 final count = data.items
@@ -114,7 +115,7 @@ class CollectionsScreen extends StatelessWidget {
               },
             ),
             const SizedBox(height: StudioSpacing.sm),
-          ],
+          ])),
       ],
     );
   }
