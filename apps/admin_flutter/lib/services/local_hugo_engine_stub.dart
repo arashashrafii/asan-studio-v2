@@ -4,6 +4,10 @@ import '../models/theme_config.dart';
 
 void registerLocalThemeBundle(String id, Uint8List bytes) {}
 
+void unregisterLocalThemeBundle(String id) {}
+
+bool hasRegisteredLocalThemeBundle(String id) => false;
+
 Future<Map<String, Uint8List>?> buildWithLocalHugo(
   String contentJson,
   Map<String, Uint8List> media, {

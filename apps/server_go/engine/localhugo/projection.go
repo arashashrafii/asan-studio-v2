@@ -357,22 +357,40 @@ func StageHugoWorkspace(themeDir, sourceDir string, projection *StudioProjection
 		}
 	}
 
-	hugoCfg, err := os.ReadFile(filepath.Join(themeDir, "hugo.json"))
-	if err != nil {
-		return fmt.Errorf("read hugo.json: %w", err)
-	}
-	if err := os.WriteFile(filepath.Join(sourceDir, "hugo.json"), hugoCfg, 0600); err != nil {
-		return fmt.Errorf("write source hugo.json: %w", err)
+	copiedConfig := false
+	for _, cfgName := range []string{
+		"hugo.json",
+		"hugo.toml",
+		"hugo.yaml",
+		"hugo.yml",
+		"config.json",
+		"config.toml",
+		"config.yaml",
+		"config.yml",
+	} {
+		hugoCfg, err := os.ReadFile(filepath.Join(themeDir, cfgName))
+		if err == nil {
+			if writeErr := os.WriteFile(filepath.Join(sourceDir, cfgName), hugoCfg, 0600); writeErr != nil {
+				return fmt.Errorf("write source %s: %w", cfgName, writeErr)
+			}
+			copiedConfig = true
+			break
+		}
 	}
 
-	if err := copyOptionalDir(filepath.Join(themeDir, "layouts"), filepath.Join(sourceDir, "layouts")); err != nil {
-		return fmt.Errorf("copy Hugo layouts: %w", err)
+	for _, dirName := range []string{"archetypes", "assets", "config", "content", "data", "i18n", "layouts", "static"} {
+		if err := copyOptionalDir(filepath.Join(themeDir, dirName), filepath.Join(sourceDir, dirName)); err != nil {
+			return fmt.Errorf("copy Hugo %s: %w", dirName, err)
+		}
 	}
-	if err := copyOptionalDir(filepath.Join(themeDir, "assets"), filepath.Join(sourceDir, "assets")); err != nil {
-		return fmt.Errorf("copy Hugo theme assets: %w", err)
-	}
-	if err := copyOptionalDir(filepath.Join(themeDir, "static"), filepath.Join(sourceDir, "static")); err != nil {
-		return fmt.Errorf("copy Hugo theme static files: %w", err)
+
+	if !copiedConfig {
+		if _, err := os.Stat(filepath.Join(sourceDir, "config")); err != nil {
+			defaultCfg := []byte(`{"baseURL":"/","disableKinds":["taxonomy","term"]}`)
+			if writeErr := os.WriteFile(filepath.Join(sourceDir, "hugo.json"), defaultCfg, 0600); writeErr != nil {
+				return fmt.Errorf("write fallback hugo.json: %w", writeErr)
+			}
+		}
 	}
 
 	studioBytes, err := json.Marshal(projection.Data)

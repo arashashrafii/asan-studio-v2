@@ -8,6 +8,12 @@ void registerLocalThemeBundle(String id, Uint8List bytes) {
   _themeBundles[id] = bytes;
 }
 
+void unregisterLocalThemeBundle(String id) {
+  _themeBundles.remove(id);
+}
+
+bool hasRegisteredLocalThemeBundle(String id) => _themeBundles.containsKey(id);
+
 final Map<String, Uint8List> _themeBundles = {};
 
 @JS('asanHugoBuild')

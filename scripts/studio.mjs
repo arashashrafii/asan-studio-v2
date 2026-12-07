@@ -347,9 +347,61 @@ function buildGoServer() {
   });
 }
 
+function ensurePublicThemes(env) {
+  const themeZip = path.join(FLUTTER_DIR_APP, 'assets', 'themes', 'atelier-1.0.0.zip');
+  const atelierDir = path.join(ROOT_DIR, 'apps', 'site', 'themes', 'atelier');
+  const corporateDir = path.join(ROOT_DIR, 'apps', 'site', 'themes', 'corporate');
+  const atelierOk =
+    fs.existsSync(themeZip) &&
+    fs.existsSync(path.join(atelierDir, 'hugo.json')) &&
+    fs.existsSync(path.join(atelierDir, 'layouts', '_default', 'baseof.html'));
+  const corporateOk =
+    fs.existsSync(path.join(corporateDir, 'hugo.json')) &&
+    fs.existsSync(path.join(corporateDir, 'layouts', '_default', 'baseof.html'));
+  if (atelierOk && corporateOk) return;
+
+  log('Preparing public Hugo theme assets (atelier & corporate)...');
+  ensureDir(path.dirname(themeZip));
+  ensureDir(atelierDir);
+  ensureDir(corporateDir);
+  if (!fs.existsSync(themeZip)) {
+    run(
+      'curl',
+      [
+        '-fsSL',
+        'https://github.com/arashashrafii/asan-theme-atelier/releases/download/v1.0.0/asan-theme-atelier-1.0.0.zip',
+        '-o',
+        themeZip,
+      ],
+      { env },
+    );
+  }
+  if (!fs.existsSync(path.join(atelierDir, 'hugo.json'))) {
+    run('unzip', ['-oq', themeZip, '-d', atelierDir], { env });
+  }
+  if (!fs.existsSync(path.join(corporateDir, 'hugo.json'))) {
+    const tmpCorp = path.join(TOOLCHAIN_DIR, `.corporate-stage-${process.pid}`);
+    fs.rmSync(tmpCorp, { recursive: true, force: true });
+    try {
+      run('git', ['clone', '-q', 'https://github.com/arashashrafii/asan-theme-corporate.git', tmpCorp], { env });
+      run(
+        'bash',
+        [
+          '-c',
+          `git -C "${tmpCorp}" archive 7903d2a745ffbdba26272256213ff7a2a175bdd6 | tar -xf - -C "${corporateDir}"`,
+        ],
+        { env },
+      );
+    } finally {
+      fs.rmSync(tmpCorp, { recursive: true, force: true });
+    }
+  }
+}
+
 function buildFlutterWeb() {
   const { flutter, dart } = ensureFlutter();
   const env = buildEnv([path.dirname(flutter), path.dirname(ensureGo())]);
+  ensurePublicThemes(env);
   try {
     run('git', ['config', '--global', '--add', 'safe.directory', FLUTTER_DIR], { env });
   } catch {

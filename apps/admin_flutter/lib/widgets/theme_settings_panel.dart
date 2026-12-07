@@ -29,6 +29,8 @@ class ThemeSettingsPanel extends StatefulWidget {
 }
 
 class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
+  static const int _pageSize = 10;
+
   ThemeStateInfo? _info;
   String _choice = '';
   bool _loading = true;
@@ -38,6 +40,8 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
   String _catalogMessage = '';
   String _query = '';
   String _category = 'همه';
+  int _shown = _pageSize;
+  double _lastLoadedMaxExtent = -1;
   final ScrollController _themeScroll = ScrollController();
   final Set<String> _installing = {};
 
@@ -48,21 +52,37 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
   }
 
   @override
-  void dispose() { _themeScroll.dispose(); super.dispose(); }
+  void dispose() {
+    _themeScroll.dispose();
+    super.dispose();
+  }
 
   Future<void> _load({bool announceCatalog = false}) async {
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _error = '';
+    });
     try {
       final result = await widget.themeGateway.getThemeState();
       final refreshed = await widget.onRefreshThemes?.call();
       final saved = await widget.themeStorage.readOfflineTheme();
-      final themes = refreshed != null && refreshed.isNotEmpty
-          ? refreshed
-          : result.installedThemes.isNotEmpty
+      final baseThemes = result.installedThemes.isNotEmpty
           ? result.installedThemes
-          : [saved];
+          : (refreshed != null && refreshed.isNotEmpty ? refreshed : [saved]);
+      final seenIds = <String>{};
+      final themes = <InstalledTheme>[];
+      for (final theme in baseThemes) {
+        if (seenIds.add(theme.id)) themes.add(theme);
+      }
+      if (refreshed != null) {
+        for (final theme in refreshed) {
+          if (seenIds.add(theme.id)) themes.add(theme);
+        }
+      }
       final activeId = widget.activeThemeId ?? saved.id;
-      final active = themes.where((t) => t.id == activeId).firstOrNull ??
+      final active = themes
+              .where((t) => t.id == activeId && t.status == 'installed')
+              .firstOrNull ??
           result.selectedTheme;
       await widget.themeStorage.writeOfflineTheme(active);
       if (!mounted) return;
@@ -74,10 +94,12 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
           configAvailable: result.configAvailable,
         );
         _choice = active.id;
+        _shown = _pageSize;
+        _lastLoadedMaxExtent = -1;
         if (announceCatalog) {
           final names = themes.map((t) => t.name).join('، ');
           _catalogMessage =
-              '${themes.length} قالب استاندارد Hugo به‌صورت آفلاین شناسایی شد ($names).';
+              '${themes.length} قالب شناسایی شد ($names).';
         }
       });
     } catch (_) {
@@ -91,6 +113,8 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
           configAvailable: true,
         );
         _choice = saved.id;
+        _shown = _pageSize;
+        _lastLoadedMaxExtent = -1;
       });
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -106,6 +130,15 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
 
   Future<void> _apply() async {
     if (_choice.isEmpty || _applying) return;
+    final info = _info;
+    final selectedCandidate =
+        info?.installedThemes.where((t) => t.id == _choice).firstOrNull;
+    if (selectedCandidate != null && selectedCandidate.status != 'installed') {
+      setState(() {
+        _error = 'پیش از فعال‌سازی، ابتدا قالب را نصب کنید.';
+      });
+      return;
+    }
     setState(() {
       _applying = true;
       _message = '';
@@ -120,8 +153,7 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
       setState(() {
         _info = result;
         _choice = result.selectedTheme.id;
-        _message =
-            'قالب ${result.selectedTheme.name} ساخته و فعال شد.';
+        _message = 'قالب ${result.selectedTheme.name} ساخته و فعال شد.';
       });
     } catch (e) {
       if (!mounted) return;
@@ -133,13 +165,112 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
     }
   }
 
+  Future<void> _installTheme(InstalledTheme candidate) async {
+    if (!candidate.compatible || _installing.contains(candidate.id)) return;
+    setState(() {
+      _installing.add(candidate.id);
+      _error = '';
+      _message = '';
+    });
+    try {
+      final updated = await widget.themeGateway.installTheme(candidate);
+      if (!mounted) return;
+      setState(() {
+        final current = _info!;
+        final updatedThemes = current.installedThemes
+            .map((x) => x.id == candidate.id ? updated : x)
+            .toList();
+        _info = ThemeStateInfo(
+          selectedTheme: current.selectedTheme,
+          installedThemes: updatedThemes,
+          warnings: current.warnings,
+          configAvailable: current.configAvailable,
+        );
+        _choice = updated.id;
+        _message =
+            'قالب ${updated.name} بررسی و نصب شد. برای تغییر ظاهر سایت، «اعمال قالب» را بزنید.';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+      });
+    } finally {
+      if (mounted) setState(() => _installing.remove(candidate.id));
+    }
+  }
+
+  Widget _buildPreviewThumbnail(BuildContext context, InstalledTheme t) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final fallback = Container(
+      width: 56,
+      height: 40,
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerHighest,
+        borderRadius: StudioRadius.small,
+      ),
+      child: Icon(
+        Icons.web_asset_rounded,
+        size: 20,
+        color: colorScheme.onSurfaceVariant,
+      ),
+    );
+    if (t.previewBytes != null && t.previewBytes!.isNotEmpty) {
+      return ClipRRect(
+        borderRadius: StudioRadius.small,
+        child: Image.memory(
+          t.previewBytes!,
+          width: 56,
+          height: 40,
+          fit: BoxFit.cover,
+        ),
+      );
+    }
+    final url = t.previewUrl;
+    if (url != null && url.isNotEmpty) {
+      return ClipRRect(
+        borderRadius: StudioRadius.small,
+        child: Image.network(
+          url,
+          width: 56,
+          height: 40,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => fallback,
+        ),
+      );
+    }
+    return fallback;
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final info = _info;
     final allThemes = info?.installedThemes ?? const <InstalledTheme>[];
-    final categories = ['همه', ...(allThemes.map((e) => e.category).toSet().toList()..sort())];
-    final visibleThemes = allThemes.where((t) => (_category == 'همه' || t.category == _category) && ('${t.name} ${t.id} ${t.description}'.toLowerCase().contains(_query.toLowerCase()))).toList();
+    final categorySet = allThemes.expand((e) => e.categories).toSet().toList()
+      ..sort();
+    final categories = ['همه', ...categorySet];
+    final activeCategory = categories.contains(_category) ? _category : 'همه';
+    final queryLower = _query.trim().toLowerCase();
+    final filteredThemes = allThemes.where((t) {
+      final matchesCategory =
+          activeCategory == 'همه' || t.categories.contains(activeCategory);
+      if (!matchesCategory) return false;
+      if (queryLower.isEmpty) return true;
+      final searchable =
+          '${t.name} ${t.id} ${t.version} ${t.description} ${t.categories.join(' ')}'
+              .toLowerCase();
+      return searchable.contains(queryLower);
+    }).toList();
+    final visibleThemes = filteredThemes.take(_shown).toList();
+    final hasMore = _shown < filteredThemes.length;
+    final selectedThemeObj =
+        allThemes.where((t) => t.id == _choice).firstOrNull;
+    final canApply = !_applying &&
+        _choice.isNotEmpty &&
+        (selectedThemeObj == null || selectedThemeObj.status == 'installed') &&
+        info != null &&
+        (_choice != info.selectedTheme.id || !info.configAvailable);
 
     return StudioSectionCard(
       title: 'قالب سایت (Hugo)',
@@ -152,64 +283,204 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
           if (_loading)
             const LinearProgressIndicator()
           else if (info != null) ...[
-            if (widget.usingPureDartFallback) const StudioAlertBanner(tone: StudioTone.warning, message: 'موتور Hugo در دسترس نیست؛ پیش‌نمایش و ZIP با مولد سادهٔ داخلی ساخته می‌شود و ممکن است با قالب انتخابی یکسان نباشد.'),
-            TextField(decoration: const InputDecoration(prefixIcon: Icon(Icons.search), labelText: 'جست‌وجوی قالب'), onChanged: (v) => setState(() => _query = v)),
+            if (widget.usingPureDartFallback)
+              const Padding(
+                padding: EdgeInsets.only(bottom: StudioSpacing.sm),
+                child: StudioAlertBanner(
+                  tone: StudioTone.warning,
+                  message:
+                      'موتور Hugo در دسترس نیست؛ پیش‌نمایش و ZIP با مولد سادهٔ داخلی ساخته می‌شود و ممکن است با قالب انتخابی یکسان نباشد.',
+                ),
+              ),
+            TextField(
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                labelText: 'جست‌وجوی قالب',
+              ),
+              onChanged: (v) => setState(() {
+                _query = v;
+                _shown = _pageSize;
+                _lastLoadedMaxExtent = -1;
+              }),
+            ),
             const SizedBox(height: StudioSpacing.sm),
-            DropdownButtonFormField<String>(value: _category, items: categories.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(), onChanged: (v) => setState(() => _category = v ?? 'همه')),
+            DropdownButtonFormField<String>(
+              initialValue: activeCategory,
+              decoration: const InputDecoration(
+                labelText: 'فیلتر دسته‌بندی',
+              ),
+              items: categories
+                  .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                  .toList(),
+              onChanged: (v) => setState(() {
+                _category = v ?? 'همه';
+                _shown = _pageSize;
+                _lastLoadedMaxExtent = -1;
+              }),
+            ),
             const SizedBox(height: StudioSpacing.sm),
-            SizedBox(height: 360, child: Scrollbar(controller: _themeScroll, thumbVisibility: true, child: ListView(controller: _themeScroll, children: [
-              for (final t in visibleThemes) ...[
-              if (t.previewUrl != null && t.previewUrl!.isNotEmpty) Image.network(t.previewUrl!, height: 110, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox(height: 8)),
             if (_error.isNotEmpty) ...[
               StudioAlertBanner(tone: StudioTone.danger, message: _error),
               const SizedBox(height: StudioSpacing.md),
             ],
-            for (final t in visibleThemes)
-              RadioListTile<String>(
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: StudioSpacing.sm,
-                ),
-                shape: RoundedRectangleBorder(borderRadius: StudioRadius.medium),
-                value: t.id,
-                groupValue: _choice,
-                onChanged: _applying
-                    ? null
-                    : (v) => setState(() => _choice = v ?? t.id),
-                title: Row(
-                  children: [
-                    if (t.previewBytes != null && t.previewBytes!.isNotEmpty) ...[
-                      ClipRRect(
-                        borderRadius: StudioRadius.small,
-                        child: Image.memory(
-                          t.previewBytes!,
-                          width: 48,
-                          height: 36,
-                          fit: BoxFit.cover,
+            SizedBox(
+              height: 360,
+              child: filteredThemes.isEmpty
+                  ? Center(
+                      child: Text(
+                        'قالبی مطابق فیلتر انتخابی یافت نشد.',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
-                      const SizedBox(width: StudioSpacing.sm),
-                    ],
-                    Expanded(child: Text(t.name)),
-                  ],
-                ),
-                subtitle: Text(
-                  t.description.isNotEmpty
-                      ? 'نسخهٔ ${t.version} · ${t.description}'
-                      : 'نسخهٔ ${t.version} · قالب داخلی Hugo (بدون نیاز به اینترنت)',
-                ),
-                secondary: t.id == info.selectedTheme.id
-                    ? const StudioStatusBadge(
-                        label: 'فعال',
-                        tone: StudioTone.success,
-                        icon: Icons.check_rounded,
-                        dense: true,
-                      )
-                    : null,
-              ),
-              if (t.status != 'installed') Padding(padding: const EdgeInsets.only(left: 64), child: Text(t.compatible ? 'قابل نصب · ${t.category}' : (t.error ?? 'ناسازگار یا فاقد مانیفست معتبر'), style: theme.textTheme.bodySmall)),
-              if (t.status != 'installed') Align(alignment: AlignmentDirectional.centerEnd, child: TextButton.icon(onPressed: !t.compatible || _installing.contains(t.id) ? null : () async { setState(() => _installing.add(t.id)); try { final updated = await widget.themeGateway.installTheme(t); if (mounted) setState(() { final updatedThemes = [..._info!.installedThemes.where((x) => x.id != t.id), updated]; _info = ThemeStateInfo(selectedTheme: _info!.selectedTheme, installedThemes: updatedThemes, warnings: _info!.warnings, configAvailable: _info!.configAvailable); _choice = updated.id; }); } catch (e) { if (mounted) setState(() => _error = e.toString()); } finally { if (mounted) setState(() => _installing.remove(t.id)); } }, icon: const Icon(Icons.download), label: Text(_installing.contains(t.id) ? 'در حال نصب…' : 'نصب'))),
-            ]
-            ]))),
+                    )
+                  : NotificationListener<ScrollNotification>(
+                      onNotification: (n) {
+                        if (n.metrics.axisDirection == AxisDirection.down &&
+                            n.metrics.extentAfter < 160 &&
+                            n.metrics.maxScrollExtent != _lastLoadedMaxExtent &&
+                            _shown < filteredThemes.length) {
+                          _lastLoadedMaxExtent = n.metrics.maxScrollExtent;
+                          setState(() {
+                            _shown = (_shown + _pageSize)
+                                .clamp(0, filteredThemes.length);
+                          });
+                        }
+                        return false;
+                      },
+                      child: Scrollbar(
+                        controller: _themeScroll,
+                        thumbVisibility: true,
+                        child: ListView.builder(
+                          controller: _themeScroll,
+                          itemCount: visibleThemes.length + (hasMore ? 1 : 0),
+                          itemBuilder: (context, index) {
+                            if (index >= visibleThemes.length) {
+                              return Padding(
+                                padding:
+                                    const EdgeInsets.all(StudioSpacing.sm),
+                                child: Center(
+                                  child: TextButton.icon(
+                                    onPressed: () => setState(() {
+                                      _shown = (_shown + _pageSize)
+                                          .clamp(0, filteredThemes.length);
+                                    }),
+                                    icon: const Icon(Icons.expand_more_rounded),
+                                    label: Text(
+                                      'نمایش ۱۰ قالب دیگر (${filteredThemes.length - _shown} باقی‌مانده)',
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }
+                            final t = visibleThemes[index];
+                            final isInstalled = t.status == 'installed';
+                            final isActive = t.id == info.selectedTheme.id;
+                            final isInstalling = _installing.contains(t.id);
+                            final categoriesLabel = t.categories.join('، ');
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                RadioListTile<String>(
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: StudioSpacing.sm,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: StudioRadius.medium,
+                                  ),
+                                  value: t.id,
+                                  groupValue: _choice,
+                                  onChanged: (_applying || !isInstalled)
+                                      ? null
+                                      : (v) => setState(
+                                          () => _choice = v ?? t.id),
+                                  title: Row(
+                                    children: [
+                                      _buildPreviewThumbnail(context, t),
+                                      const SizedBox(width: StudioSpacing.sm),
+                                      Expanded(child: Text(t.name)),
+                                    ],
+                                  ),
+                                  subtitle: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        t.description.isNotEmpty
+                                            ? 'نسخهٔ ${t.version} · ${t.description}'
+                                            : 'نسخهٔ ${t.version} · قالب استاندارد Hugo',
+                                      ),
+                                      Text(
+                                        'دسته: $categoriesLabel',
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                          color: theme
+                                              .colorScheme.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  secondary: isActive
+                                      ? const StudioStatusBadge(
+                                          label: 'فعال',
+                                          tone: StudioTone.success,
+                                          icon: Icons.check_rounded,
+                                          dense: true,
+                                        )
+                                      : null,
+                                ),
+                                if (!isInstalled)
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: StudioSpacing.md,
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            t.compatible
+                                                ? 'قابل نصب از GitHub · $categoriesLabel'
+                                                : (t.error ??
+                                                    'ناسازگار یا فاقد مانیفست معتبر'),
+                                            style: theme.textTheme.bodySmall,
+                                          ),
+                                        ),
+                                        TextButton.icon(
+                                          onPressed: (!t.compatible ||
+                                                  isInstalling ||
+                                                  _applying)
+                                              ? null
+                                              : () => _installTheme(t),
+                                          icon: isInstalling
+                                              ? const SizedBox(
+                                                  width: 14,
+                                                  height: 14,
+                                                  child:
+                                                      CircularProgressIndicator(
+                                                    strokeWidth: 2,
+                                                  ),
+                                                )
+                                              : const Icon(
+                                                  Icons.download_rounded,
+                                                ),
+                                          label: Text(
+                                            isInstalling
+                                                ? 'در حال نصب…'
+                                                : 'نصب',
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                              ],
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+            ),
             for (final w in info.warnings) ...[
               const SizedBox(height: StudioSpacing.sm),
               StudioAlertBanner(
@@ -225,12 +496,7 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
               runSpacing: StudioSpacing.sm,
               children: [
                 FilledButton.icon(
-                  onPressed: (_applying ||
-                          _choice.isEmpty ||
-                          (_choice == info.selectedTheme.id &&
-                              info.configAvailable))
-                      ? null
-                      : _apply,
+                  onPressed: canApply ? _apply : null,
                   icon: _applying
                       ? const SizedBox(
                           width: StudioIconSize.sm,
@@ -272,7 +538,7 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'مخزن داخلی قالب‌ها: تمام قالب‌های استاندارد Hugo درون برنامه تعبیه شده‌اند و ۱۰۰٪ آفلاین کار می‌کنند.',
+                    'قالب‌های داخلی به‌صورت ۱۰۰٪ آفلاین کار می‌کنند و قالب‌های عمومی دارای برچسب asan-studio-theme از GitHub به‌صورت خودکار کشف و ذخیره می‌شوند.',
                     style: theme.textTheme.bodySmall,
                   ),
                   if (_catalogMessage.isNotEmpty) ...[

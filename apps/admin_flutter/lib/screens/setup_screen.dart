@@ -35,8 +35,18 @@ class _SetupScreenState extends State<SetupScreen> {
     final theme = Theme.of(context);
     final controller = widget.controller;
     final busy = controller.busy;
-    final themes = controller.installedThemes;
-    final filteredThemes = themes.where((t) => '${t.name} ${t.id} ${t.description}'.toLowerCase().contains(_query.toLowerCase())).toList();
+    final themes = controller.installedThemes
+        .where((t) => t.status == 'installed')
+        .toList();
+    final filteredThemes = themes
+        .where((t) {
+          final q = _query.trim().toLowerCase();
+          if (q.isEmpty) return true;
+          return '${t.name} ${t.id} ${t.description} ${t.categories.join(' ')}'
+              .toLowerCase()
+              .contains(q);
+        })
+        .toList();
     final shownThemes = filteredThemes.take(_shown).toList();
     final selectedId = _selectedTheme?.id;
     final canStart = !busy && _selectedTheme != null;
@@ -114,25 +124,89 @@ class _SetupScreenState extends State<SetupScreen> {
                         ),
                       )
                     else
-                      Column(children: [
-                      TextField(decoration: const InputDecoration(prefixIcon: Icon(Icons.search), labelText: 'جست‌وجوی قالب'), onChanged: (v) => setState(() { _query = v; _shown = 10; })),
-                      const SizedBox(height: StudioSpacing.sm),
-                      SizedBox(height: 340, child: NotificationListener<ScrollNotification>(onNotification: (n) { if (n.metrics.axisDirection == AxisDirection.down && n.metrics.extentAfter < 180 && _shown < filteredThemes.length) setState(() => _shown = (_shown + 10).clamp(0, filteredThemes.length)); return false; }, child: Scrollbar(controller: _themeScroll, thumbVisibility: true, child: ListView(controller: _themeScroll, children: [StudioResponsiveGrid(
-                        minColumnWidth: 260,
-                        maxColumns: 2,
-                        spacing: StudioSpacing.md,
+                      Column(
                         children: [
-                          for (final item in shownThemes)
-                            _ThemeChoiceCard(
-                              item: item,
-                              selected: selectedId == item.id,
-                              enabled: !busy,
-                              onTap: () =>
-                                  setState(() => _selectedTheme = item),
+                          if (themes.length > 2) ...[
+                            TextField(
+                              decoration: const InputDecoration(
+                                prefixIcon: Icon(Icons.search),
+                                labelText: 'جست‌وجوی قالب',
+                              ),
+                              onChanged: (v) => setState(() {
+                                _query = v;
+                                _shown = 10;
+                              }),
+                            ),
+                            const SizedBox(height: StudioSpacing.sm),
+                          ],
+                          if (filteredThemes.length <= 2)
+                            StudioResponsiveGrid(
+                              minColumnWidth: 260,
+                              maxColumns: 2,
+                              spacing: StudioSpacing.md,
+                              children: [
+                                for (final item in shownThemes)
+                                  _ThemeChoiceCard(
+                                    item: item,
+                                    selected: selectedId == item.id,
+                                    enabled: !busy,
+                                    onTap: () =>
+                                        setState(() => _selectedTheme = item),
+                                  ),
+                              ],
+                            )
+                          else
+                            SizedBox(
+                              height: 360,
+                              child: NotificationListener<ScrollNotification>(
+                                onNotification: (n) {
+                                  if (n.metrics.axisDirection ==
+                                          AxisDirection.down &&
+                                      n.metrics.extentAfter < 180 &&
+                                      _shown < filteredThemes.length) {
+                                    setState(
+                                      () => _shown = (_shown + 10)
+                                          .clamp(0, filteredThemes.length),
+                                    );
+                                  }
+                                  return false;
+                                },
+                                child: Scrollbar(
+                                  controller: _themeScroll,
+                                  thumbVisibility: true,
+                                  child: ListView(
+                                    controller: _themeScroll,
+                                    children: [
+                                      StudioResponsiveGrid(
+                                        minColumnWidth: 260,
+                                        maxColumns: 2,
+                                        spacing: StudioSpacing.md,
+                                        children: [
+                                          for (final item in shownThemes)
+                                            _ThemeChoiceCard(
+                                              item: item,
+                                              selected: selectedId == item.id,
+                                              enabled: !busy,
+                                              onTap: () => setState(
+                                                () => _selectedTheme = item,
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                      if (_shown < filteredThemes.length)
+                                        const Padding(
+                                          padding: EdgeInsets.all(
+                                            StudioSpacing.sm,
+                                          ),
+                                          child: LinearProgressIndicator(),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
                             ),
                         ],
-                      ), if (_shown < filteredThemes.length) const Padding(padding: EdgeInsets.all(StudioSpacing.sm), child: LinearProgressIndicator())])))),
-                      ]),
+                      ),
                     const SizedBox(height: StudioSpacing.md),
                     TextField(
                       controller: _nameController,
@@ -234,18 +308,36 @@ class _ThemeChoiceCard extends StatelessWidget {
                       fit: BoxFit.contain,
                       semanticLabel: 'پیش‌نمایش قالب ${item.name}',
                     )
-                  : Container(
-                      color: bgColor,
-                      alignment: Alignment.center,
-                      child: Semantics(
-                        label: 'پیش‌نمایش قالب ${item.name}',
-                        child: Icon(
-                          Icons.web_asset_rounded,
-                          size: 56,
-                          color: accentColor,
-                        ),
-                      ),
-                    ),
+                  : (item.previewUrl != null && item.previewUrl!.isNotEmpty
+                      ? Image.network(
+                          item.previewUrl!,
+                          fit: BoxFit.contain,
+                          semanticLabel: 'پیش‌نمایش قالب ${item.name}',
+                          errorBuilder: (_, _, _) => Container(
+                            color: bgColor,
+                            alignment: Alignment.center,
+                            child: Semantics(
+                              label: 'پیش‌نمایش قالب ${item.name}',
+                              child: Icon(
+                                Icons.web_asset_rounded,
+                                size: 56,
+                                color: accentColor,
+                              ),
+                            ),
+                          ),
+                        )
+                      : Container(
+                          color: bgColor,
+                          alignment: Alignment.center,
+                          child: Semantics(
+                            label: 'پیش‌نمایش قالب ${item.name}',
+                            child: Icon(
+                              Icons.web_asset_rounded,
+                              size: 56,
+                              color: accentColor,
+                            ),
+                          ),
+                        )),
             ),
             ListTile(
               title: Text(item.name),

@@ -26,47 +26,409 @@ class ApiException implements Exception {
 
 const defaultThemeRepository = String.fromEnvironment('ASAN_THEME_REPOSITORY', defaultValue: '');
 const defaultThemeVersion = String.fromEnvironment('ASAN_THEME_VERSION', defaultValue: '1.0.0');
+const themeDiscoveryTopic = 'asan-studio-theme';
 
-Future<List<InstalledTheme>> discoverThemeCatalog({String? repository}) async {
-  final store = OfflineStore();
-  final repo = repository ?? defaultThemeRepository;
-  try {
-    if (repo.isEmpty) throw StateError('Theme repository is not configured');
-    final forks = <dynamic>[];
-    for (var page = 1; ; page++) {
-      final response = await http.get(Uri.parse('https://api.github.com/repos/$repo/forks?per_page=100&sort=newest&page=$page'), headers: {'Accept': 'application/vnd.github+json'}).timeout(const Duration(seconds: 8));
-      if (response.statusCode != 200) throw StateError('GitHub returned ${response.statusCode}');
-      final batch = jsonDecode(response.body) as List<dynamic>;
-      forks.addAll(batch);
-      if (batch.length < 100) break;
+typedef HugoSiteBuilder = Future<Map<String, Uint8List>?> Function(
+  String contentJson,
+  Map<String, Uint8List> media, {
+  String themeId,
+});
+
+typedef LocalThemeLister = Future<List<InstalledTheme>> Function();
+
+class ThemeCatalogResult {
+  final List<InstalledTheme> themes;
+  final bool fromCache;
+  final bool rateLimited;
+  final String? warning;
+
+  const ThemeCatalogResult({
+    required this.themes,
+    this.fromCache = false,
+    this.rateLimited = false,
+    this.warning,
+  });
+}
+
+class _GitHubRateLimitException implements Exception {
+  final String message;
+  const _GitHubRateLimitException(this.message);
+  @override
+  String toString() => message;
+}
+
+final _themeIdSlugPattern = RegExp(r'^[a-z0-9]+(?:-[a-z0-9]+)*$');
+final _sha256HexPattern = RegExp(r'^[a-fA-F0-9]{64}$');
+final _repoFullNamePattern = RegExp(r'^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$');
+
+String? _resolveManifestPreviewUrl(
+  dynamic rawPreviewUrl,
+  dynamic rawPreview, {
+  required String fullName,
+  required String branch,
+}) {
+  String? candidate;
+  if (rawPreviewUrl is String && rawPreviewUrl.trim().isNotEmpty) {
+    candidate = rawPreviewUrl.trim();
+  } else if (rawPreview is String && rawPreview.trim().isNotEmpty) {
+    candidate = rawPreview.trim();
+  }
+  if (candidate == null) return null;
+
+  if (candidate.startsWith('https://')) {
+    final uri = Uri.tryParse(candidate);
+    if (uri != null && uri.scheme == 'https' && uri.host.isNotEmpty) {
+      return uri.toString();
     }
+    return null;
+  }
+  if (candidate.contains('://') ||
+      candidate.startsWith('data:') ||
+      candidate.startsWith('javascript:') ||
+      candidate.contains('..') ||
+      candidate.contains('\\')) {
+    return null;
+  }
+  final cleaned = candidate.replaceFirst(RegExp(r'^/+'), '');
+  if (cleaned.isEmpty) return null;
+  return Uri.https('raw.githubusercontent.com', '/$fullName/$branch/$cleaned')
+      .toString();
+}
+
+InstalledTheme? parseValidatedGitHubThemeManifest(
+  String rawJson, {
+  required String fullName,
+  required String branch,
+}) {
+  dynamic decoded;
+  try {
+    decoded = jsonDecode(rawJson);
+  } catch (_) {
+    return null;
+  }
+  if (decoded is! Map<String, dynamic>) return null;
+
+  final rawId = decoded['id'];
+  final rawName = decoded['name'];
+  final rawVersion = decoded['version'];
+  final rawContract = decoded['studioContractVersion'];
+  final rawSha256 = decoded['bundleSha256'];
+
+  if (rawId is! String ||
+      rawName is! String ||
+      rawVersion is! String ||
+      rawContract is! String ||
+      rawSha256 is! String) {
+    return null;
+  }
+
+  final id = rawId.trim().toLowerCase();
+  final name = rawName.trim();
+  final version = rawVersion.trim();
+  final contract = rawContract.trim();
+  final sha256Hex = rawSha256.trim().toLowerCase();
+
+  if (!_themeIdSlugPattern.hasMatch(id) ||
+      name.isEmpty ||
+      version.isEmpty ||
+      contract != '1' ||
+      !_sha256HexPattern.hasMatch(sha256Hex)) {
+    return null;
+  }
+
+  final String bundleUrl;
+  if (decoded.containsKey('bundle') && decoded['bundle'] != null) {
+    final rawBundle = decoded['bundle'];
+    if (rawBundle is! String || rawBundle.trim().isEmpty) return null;
+    final uri = Uri.tryParse(rawBundle.trim());
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+      return null;
+    }
+    bundleUrl = uri.toString();
+  } else {
+    bundleUrl = Uri.https(
+      'github.com',
+      '/$fullName/releases/download/v${Uri.encodeComponent(version)}/theme.zip',
+    ).toString();
+  }
+
+  final previewUrl = _resolveManifestPreviewUrl(
+    decoded['previewUrl'],
+    decoded['preview'],
+    fullName: fullName,
+    branch: branch,
+  );
+  final categories = InstalledTheme.parseCategories(
+    decoded['categories'],
+    decoded['category'],
+  );
+
+  final tokens = <String, String>{};
+  final rawTokens = decoded['tokens'];
+  if (rawTokens is Map) {
+    rawTokens.forEach((key, value) {
+      if (key is String && value is String && value.trim().isNotEmpty) {
+        tokens[key] = value.trim();
+      }
+    });
+  }
+
+  return InstalledTheme(
+    id: id,
+    name: name,
+    version: version,
+    description: (decoded['description'] as String? ?? '').trim(),
+    categories: categories,
+    contractVersion: contract,
+    bundleUrl: bundleUrl,
+    compatible: true,
+    status: 'available',
+    previewUrl: previewUrl,
+    bundleSha256: sha256Hex,
+    sampleUrl: (decoded['sample'] as String?)?.trim(),
+    repository: fullName,
+    tokens: tokens.isEmpty ? bundledAtelierTheme.tokens : tokens,
+  );
+}
+
+const _hugoStandardDirs = {
+  'archetypes',
+  'assets',
+  'config',
+  'content',
+  'data',
+  'i18n',
+  'layouts',
+  'static',
+};
+
+const _hugoConfigFiles = {
+  'hugo.json',
+  'hugo.toml',
+  'hugo.yaml',
+  'hugo.yml',
+  'config.json',
+  'config.toml',
+  'config.yaml',
+  'config.yml',
+  'theme.toml',
+};
+
+/// Verifies archive entries follow the official Hugo directory structure:
+/// https://gohugo.io/getting-started/directory-structure/
+bool isValidHugoThemeStructure(List<String> entryPaths) {
+  if (entryPaths.isEmpty) return false;
+  var normalized = entryPaths;
+  final topLevels = <String>{};
+  var hasRootFile = false;
+  for (final p in entryPaths) {
+    final slash = p.indexOf('/');
+    if (slash < 0) {
+      hasRootFile = true;
+      break;
+    }
+    topLevels.add(p.substring(0, slash));
+  }
+  if (!hasRootFile &&
+      topLevels.length == 1 &&
+      !_hugoStandardDirs.contains(topLevels.first)) {
+    final prefix = '${topLevels.first}/';
+    normalized = entryPaths
+        .map((p) => p.substring(prefix.length))
+        .where((p) => p.isNotEmpty)
+        .toList();
+  }
+
+  var hasConfig = false;
+  var hasLayoutHtml = false;
+  for (final p in normalized) {
+    final lower = p.toLowerCase();
+    if (_hugoConfigFiles.contains(lower)) {
+      hasConfig = true;
+    } else if (lower.startsWith('config/') &&
+        (lower.endsWith('.toml') ||
+            lower.endsWith('.yaml') ||
+            lower.endsWith('.yml') ||
+            lower.endsWith('.json'))) {
+      hasConfig = true;
+    }
+    if (lower.startsWith('layouts/') && lower.endsWith('.html')) {
+      hasLayoutHtml = true;
+    }
+  }
+  return hasConfig && hasLayoutHtml;
+}
+
+List<InstalledTheme> _dedupeThemes(Iterable<InstalledTheme> themes) {
+  final seen = <String>{};
+  final result = <InstalledTheme>[];
+  for (final theme in themes) {
+    if (!theme.compatible) continue;
+    if (seen.add(theme.id)) {
+      result.add(theme);
+    }
+  }
+  return result;
+}
+
+Future<List<InstalledTheme>> _readCachedCatalog(OfflineStore store) async {
+  final cached = await store.readThemeCatalog();
+  if (cached == null || cached.trim().isEmpty) return const [];
+  try {
+    final decoded = jsonDecode(cached);
+    if (decoded is! List) return const [];
+    return _dedupeThemes(
+      decoded.whereType<Map<String, dynamic>>().map(InstalledTheme.fromJson),
+    );
+  } catch (_) {
+    return const [];
+  }
+}
+
+bool _isGitHubRateLimitResponse(http.Response response) {
+  if (response.statusCode == 429) return true;
+  if (response.statusCode == 403) {
+    final remaining = response.headers['x-ratelimit-remaining'];
+    if (remaining == '0') return true;
+    final body = response.body.toLowerCase();
+    if (body.contains('rate limit')) return true;
+  }
+  return false;
+}
+
+Future<ThemeCatalogResult> discoverThemeCatalogWithStatus({
+  http.Client? httpClient,
+  OfflineStore? store,
+  String? repository,
+}) async {
+  final offlineStore = store ?? OfflineStore();
+  final ownsClient = httpClient == null;
+  final client = httpClient ?? http.Client();
+  try {
+    final repos = <({String fullName, String branch})>[];
+    for (var page = 1; page <= 10; page++) {
+      final uri = Uri.https('api.github.com', '/search/repositories', {
+        'q': 'topic:$themeDiscoveryTopic is:public',
+        'sort': 'updated',
+        'order': 'desc',
+        'per_page': '100',
+        'page': '$page',
+      });
+      final response = await client
+          .get(
+            uri,
+            headers: const {
+              'Accept': 'application/vnd.github+json',
+              'X-GitHub-Api-Version': '2022-11-28',
+            },
+          )
+          .timeout(const Duration(seconds: 8));
+      if (_isGitHubRateLimitResponse(response)) {
+        throw const _GitHubRateLimitException(
+          'محدودیت درخواست GitHub موقتاً فعال شده است؛ فهرست ذخیره‌شده نمایش داده می‌شود.',
+        );
+      }
+      if (response.statusCode != 200) {
+        throw StateError('GitHub returned ${response.statusCode}');
+      }
+      final body = jsonDecode(response.body);
+      if (body is! Map<String, dynamic>) {
+        throw const FormatException('Invalid GitHub search response');
+      }
+      final items = body['items'];
+      if (items is! List) {
+        throw const FormatException('Missing search items');
+      }
+      for (final item in items.whereType<Map<String, dynamic>>()) {
+        if (item['private'] == true || item['disabled'] == true) continue;
+        final fullName = (item['full_name'] as String?)?.trim() ?? '';
+        if (!_repoFullNamePattern.hasMatch(fullName)) continue;
+        final rawBranch = (item['default_branch'] as String?)?.trim() ?? '';
+        final branch = rawBranch.isNotEmpty ? rawBranch : 'main';
+        repos.add((fullName: fullName, branch: branch));
+      }
+      final totalCount = (body['total_count'] as num?)?.toInt() ?? items.length;
+      if (items.length < 100 || repos.length >= totalCount) break;
+    }
+
     final catalog = <InstalledTheme>[];
-    for (final fork in forks.whereType<Map<String, dynamic>>()) {
-      final fullName = fork['full_name'] as String?;
-      if (fullName == null) continue;
-      final branch = (fork['default_branch'] as String?) ?? 'main';
-      final raw = await http.get(Uri.https('raw.githubusercontent.com', '/$fullName/$branch/theme.json')).timeout(const Duration(seconds: 5));
-      if (raw.statusCode == 200) {
-        try {
-          final manifest = Map<String, dynamic>.from(jsonDecode(raw.body) as Map);
-          manifest['bundle'] ??= 'https://github.com/$fullName/releases/download/v${manifest['version']}/theme.zip';
-          manifest['repository'] = fullName;
-          manifest['status'] = 'available';
-          final compatible = manifest['studioContractVersion'] == '1' && (manifest['bundleSha256'] is String) && (manifest['bundle'] is String);
-          manifest['compatible'] = compatible;
-          catalog.add(InstalledTheme.fromJson(manifest));
-        } catch (_) {
-          catalog.add(InstalledTheme(id: fullName.split('/').last.toLowerCase().replaceAll(RegExp(r'[^a-z0-9-]'), '-'), name: fullName, version: '—', compatible: false, status: 'invalid-manifest', error: 'theme.json معتبر نیست'));
+    final seenIds = <String>{};
+    const batchSize = 6;
+    for (var i = 0; i < repos.length; i += batchSize) {
+      final end = (i + batchSize) > repos.length ? repos.length : (i + batchSize);
+      final batch = repos.sublist(i, end);
+      final fetched = await Future.wait(
+        batch.map((repo) async {
+          try {
+            final manifestUri = Uri.https(
+              'raw.githubusercontent.com',
+              '/${repo.fullName}/${repo.branch}/theme.json',
+            );
+            final raw = await client
+                .get(manifestUri)
+                .timeout(const Duration(seconds: 5));
+            if (_isGitHubRateLimitResponse(raw)) {
+              throw const _GitHubRateLimitException(
+                'محدودیت درخواست GitHub هنگام دریافت مانیفست رخ داد.',
+              );
+            }
+            if (raw.statusCode != 200) return null;
+            return parseValidatedGitHubThemeManifest(
+              utf8.decode(raw.bodyBytes),
+              fullName: repo.fullName,
+              branch: repo.branch,
+            );
+          } on _GitHubRateLimitException {
+            rethrow;
+          } catch (_) {
+            return null;
+          }
+        }),
+      );
+      for (final theme in fetched) {
+        if (theme != null && seenIds.add(theme.id)) {
+          catalog.add(theme);
         }
       }
     }
-    await store.writeThemeCatalog(jsonEncode(catalog.map((t) => t.toJson()).toList()));
-    return catalog;
+
+    await offlineStore.writeThemeCatalog(
+      jsonEncode(catalog.map((t) => t.toJson()).toList()),
+    );
+    return ThemeCatalogResult(themes: catalog);
+  } on _GitHubRateLimitException catch (e) {
+    final cached = await _readCachedCatalog(offlineStore);
+    return ThemeCatalogResult(
+      themes: cached,
+      fromCache: true,
+      rateLimited: true,
+      warning: e.message,
+    );
   } catch (_) {
-    final cached = await store.readThemeCatalog();
-    if (cached == null) return const [];
-    try { return (jsonDecode(cached) as List).whereType<Map<String, dynamic>>().map(InstalledTheme.fromJson).toList(); } catch (_) { return const []; }
+    final cached = await _readCachedCatalog(offlineStore);
+    return ThemeCatalogResult(
+      themes: cached,
+      fromCache: true,
+      warning: cached.isNotEmpty
+          ? 'اتصال به GitHub برقرار نشد؛ آخرین فهرست معتبر آفلاین نمایش داده می‌شود.'
+          : null,
+    );
+  } finally {
+    if (ownsClient) client.close();
   }
+}
+
+Future<List<InstalledTheme>> discoverThemeCatalog({
+  http.Client? httpClient,
+  OfflineStore? store,
+  String? repository,
+}) async {
+  final result = await discoverThemeCatalogWithStatus(
+    httpClient: httpClient,
+    store: store,
+    repository: repository,
+  );
+  return result.themes;
 }
 
 class MediaStats {
@@ -208,6 +570,9 @@ class CloudflareStatus {
 class StudioApiClient implements StudioApiGateway {
   final http.Client _http;
   final CloudflareAuth _cloudflareAuth;
+  final OfflineStore _store;
+  final HugoSiteBuilder _hugoBuilder;
+  final LocalThemeLister _localThemeLister;
   String? _cloudflareToken;
   bool _cloudflareAccountsLoaded = false;
   List<CloudflareAccount> _cloudflareAccounts = const [];
@@ -220,8 +585,14 @@ class StudioApiClient implements StudioApiGateway {
   StudioApiClient({
     http.Client? httpClient,
     CloudflareAuth? cloudflareAuth,
+    OfflineStore? store,
+    HugoSiteBuilder? hugoBuilder,
+    LocalThemeLister? localThemeLister,
   }) : _http = httpClient ?? http.Client(),
-       _cloudflareAuth = cloudflareAuth ?? CloudflareOAuthSession();
+       _cloudflareAuth = cloudflareAuth ?? CloudflareOAuthSession(),
+       _store = store ?? OfflineStore(),
+       _hugoBuilder = hugoBuilder ?? buildWithLocalHugo,
+       _localThemeLister = localThemeLister ?? listLocalHugoThemes;
 
   @override
   bool get cloudflareOAuthConfigured => _cloudflareAuth.configured;
@@ -487,10 +858,33 @@ class StudioApiClient implements StudioApiGateway {
     };
   }
 
+  Future<List<InstalledTheme>> _mergeInstalledAndCatalogThemes(
+    List<InstalledTheme> embedded,
+    List<InstalledTheme> catalog,
+  ) async {
+    final byId = <String, InstalledTheme>{};
+    for (final t in embedded) {
+      byId.putIfAbsent(t.id, () => t.copyWith(status: 'installed'));
+    }
+    for (final item in catalog) {
+      if (!item.compatible || byId.containsKey(item.id)) continue;
+      final saved = await _store.readInstalledThemeBundle(item.id);
+      if (saved != null && saved.isNotEmpty) {
+        try {
+          registerLocalThemeBundle(item.id, base64Decode(saved));
+          byId[item.id] = item.copyWith(status: 'installed');
+          continue;
+        } catch (_) {}
+      }
+      byId[item.id] = item.copyWith(status: 'available');
+    }
+    return byId.values.toList();
+  }
+
   @override
-  Future<ThemeStateInfo> getThemeState() async {
-    final discovered = await listLocalHugoThemes();
-    var themes = discovered.isNotEmpty
+  Future<ThemeStateInfo> getThemeState({bool refreshRemote = true}) async {
+    final discovered = await _localThemeLister();
+    final embedded = discovered.isNotEmpty
         ? discovered
         : const [bundledAtelierTheme];
     try {
@@ -499,63 +893,132 @@ class StudioApiClient implements StudioApiGateway {
     } catch (_) {
       // The embedded catalog remains available if the Flutter asset is absent.
     }
-    final catalog = await discoverThemeCatalog();
-    final store = OfflineStore();
-    final catalogInstalled = <InstalledTheme>[];
-    for (final item in catalog) {
-      final saved = await store.readInstalledThemeBundle(item.id);
-      if (saved != null) {
-        registerLocalThemeBundle(item.id, base64Decode(saved));
-        catalogInstalled.add(item.copyWith(status: 'installed'));
-      }
-    }
+    final catalogResult = refreshRemote
+        ? await discoverThemeCatalogWithStatus(
+            httpClient: _http,
+            store: _store,
+          )
+        : ThemeCatalogResult(
+            themes: await _readCachedCatalog(_store),
+            fromCache: true,
+          );
+    final merged = await _mergeInstalledAndCatalogThemes(
+      embedded,
+      catalogResult.themes,
+    );
     return ThemeStateInfo(
-      selectedTheme: themes.first,
-      installedThemes: [...themes, ...catalogInstalled.where((candidate) => !themes.any((installed) => installed.id == candidate.id)), ...catalog.where((candidate) => !themes.any((installed) => installed.id == candidate.id) && !catalogInstalled.any((installed) => installed.id == candidate.id))],
-      warnings: const [],
+      selectedTheme: embedded.first,
+      installedThemes: merged,
+      warnings: catalogResult.warning != null
+          ? [ThemeWarning(severity: 'warning', message: catalogResult.warning!)]
+          : const [],
       configAvailable: true,
     );
   }
 
   @override
   Future<ThemeStateInfo> selectTheme(String themeId) async {
-    final discovered = await listLocalHugoThemes();
-    final themes = discovered.isNotEmpty
+    final discovered = await _localThemeLister();
+    final embedded = discovered.isNotEmpty
         ? discovered
         : const [bundledAtelierTheme];
+    final cachedCatalog = await _readCachedCatalog(_store);
+    final merged = await _mergeInstalledAndCatalogThemes(
+      embedded,
+      cachedCatalog,
+    );
     final normalized = themeId.trim();
-    final match = themes.where((t) => t.id == normalized).firstOrNull;
-    if (match == null) {
+    final match = merged.where((t) => t.id == normalized).firstOrNull;
+    if (match == null || match.status != 'installed') {
       throw ApiException('قالب «$normalized» در فهرست قالب‌های Hugo نصب نیست.');
     }
     return ThemeStateInfo(
       selectedTheme: match,
-      installedThemes: themes,
+      installedThemes: merged,
       warnings: const [],
       configAvailable: true,
     );
   }
 
+  @override
   Future<InstalledTheme> installTheme(InstalledTheme theme) async {
-    if (!theme.compatible || theme.bundleUrl.isEmpty) throw ApiException('این قالب مانیفست یا بستهٔ سازگار ندارد.');
-    final response = await http.get(Uri.parse(theme.bundleUrl)).timeout(const Duration(seconds: 30));
-    if (response.statusCode != 200) throw ApiException('دریافت بستهٔ قالب ناموفق بود (${response.statusCode}).');
+    final bundleUri = Uri.tryParse(theme.bundleUrl);
+    if (!theme.compatible ||
+        bundleUri == null ||
+        bundleUri.scheme != 'https' ||
+        bundleUri.host.isEmpty) {
+      throw const ApiException('این قالب مانیفست یا بستهٔ سازگار ندارد.');
+    }
+    final expectedSha = theme.bundleSha256?.trim().toLowerCase() ?? '';
+    if (!_sha256HexPattern.hasMatch(expectedSha)) {
+      throw const ApiException('هش SHA-256 در مانیفست قالب معتبر نیست.');
+    }
+
+    final response = await _http
+        .get(bundleUri)
+        .timeout(const Duration(seconds: 30));
+    if (response.statusCode != 200) {
+      throw ApiException(
+        'دریافت بستهٔ قالب ناموفق بود (${response.statusCode}).',
+      );
+    }
     final bytes = response.bodyBytes;
-    if (bytes.length < 4 || bytes[0] != 0x50 || bytes[1] != 0x4b) throw ApiException('بستهٔ دریافتی ZIP معتبر نیست.');
-    if (theme.bundleSha256 == null || theme.bundleSha256!.isEmpty || sha256.convert(bytes).toString() != theme.bundleSha256) {
-      throw ApiException('هش بسته با مانیفست تطبیق ندارد.');
+    if (bytes.length < 4 || bytes[0] != 0x50 || bytes[1] != 0x4b) {
+      throw const ApiException('بستهٔ دریافتی ZIP معتبر نیست.');
     }
-    final old = await OfflineStore().readInstalledThemeBundle(theme.id);
+    final actualSha = sha256.convert(bytes).toString().toLowerCase();
+    if (actualSha != expectedSha) {
+      throw const ApiException('هش بسته با مانیفست تطبیق ندارد.');
+    }
+
+    late final List<String> archiveEntries;
+    try {
+      archiveEntries = PureDartZip.listEntryPaths(bytes);
+    } catch (_) {
+      throw const ApiException('بستهٔ دریافتی ZIP معتبر نیست یا مسیر ناامن دارد.');
+    }
+    if (!isValidHugoThemeStructure(archiveEntries)) {
+      throw const ApiException(
+        'ساختار پوشه‌ها و فایل‌های قالب با استاندارد Hugo مطابقت ندارد.',
+      );
+    }
+
+    final old = await _store.readInstalledThemeBundle(theme.id);
     registerLocalThemeBundle(theme.id, bytes);
-    final validation = await buildWithLocalHugo(jsonEncode(ContentV2.empty().toJson()), const {}, themeId: theme.id);
-    if (validation == null || !validation.containsKey('index.html')) {
-      if (old != null) registerLocalThemeBundle(theme.id, base64Decode(old));
-      throw ApiException('قالب با موتور Hugo این برنامه ساخته نشد؛ قالب فعال تغییر نکرد.');
+    void restorePreviousBundle() {
+      if (old != null && old.isNotEmpty) {
+        try {
+          registerLocalThemeBundle(theme.id, base64Decode(old));
+          return;
+        } catch (_) {}
+      }
+      unregisterLocalThemeBundle(theme.id);
     }
-    final store = OfflineStore();
-    try { await store.writeInstalledThemeBundle(theme.id, base64Encode(bytes)); }
-    catch (e) {
-      if (old != null) registerLocalThemeBundle(theme.id, base64Decode(old));
+
+    Map<String, Uint8List>? validation;
+    try {
+      validation = await _hugoBuilder(
+        jsonEncode(ContentV2.empty().toJson()),
+        const {},
+        themeId: theme.id,
+      );
+    } catch (_) {
+      restorePreviousBundle();
+      throw const ApiException(
+        'قالب با موتور Hugo این برنامه ساخته نشد؛ قالب فعال تغییر نکرد.',
+      );
+    }
+    if (validation == null || !validation.containsKey('index.html')) {
+      restorePreviousBundle();
+      throw const ApiException(
+        'قالب با موتور Hugo این برنامه ساخته نشد؛ قالب فعال تغییر نکرد.',
+      );
+    }
+
+    try {
+      await _store.writeInstalledThemeBundle(theme.id, base64Encode(bytes));
+    } catch (e) {
+      restorePreviousBundle();
       throw ApiException('ذخیرهٔ آفلاین بستهٔ قالب ناموفق بود: $e');
     }
     return theme.copyWith(status: 'installed');

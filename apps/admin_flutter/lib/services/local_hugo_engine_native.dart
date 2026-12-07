@@ -19,6 +19,12 @@ void registerLocalThemeBundle(String id, Uint8List bytes) {
   _themeBundles[id] = Uint8List.fromList(bytes);
 }
 
+void unregisterLocalThemeBundle(String id) {
+  _themeBundles.remove(id);
+}
+
+bool hasRegisteredLocalThemeBundle(String id) => _themeBundles.containsKey(id);
+
 final _isFlutterTest = Platform.environment.containsKey('FLUTTER_TEST');
 
 Future<Map<String, Uint8List>?> buildWithLocalHugo(

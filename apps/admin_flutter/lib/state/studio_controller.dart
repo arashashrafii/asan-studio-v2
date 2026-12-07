@@ -173,9 +173,9 @@ class StudioController extends ChangeNotifier {
     }
     _selectedTheme = await store.readOfflineTheme();
     if (kIsWeb) {
-      unawaited(loadThemes());
+      unawaited(loadThemes(refreshRemote: false));
     } else {
-      await loadThemes();
+      await loadThemes(refreshRemote: false);
     }
     _activities = await store.readActivities();
     try {
@@ -213,14 +213,19 @@ class StudioController extends ChangeNotifier {
     }
   }
 
-  Future<List<InstalledTheme>> loadThemes() async {
+  Future<List<InstalledTheme>> loadThemes({bool refreshRemote = true}) async {
     try {
-      final state = await api.getThemeState();
+      final state = api is StudioApiClient
+          ? await (api as StudioApiClient)
+              .getThemeState(refreshRemote: refreshRemote)
+          : await api.getThemeState();
       final saved = await store.readOfflineTheme();
       final themes = state.installedThemes.isNotEmpty
           ? state.installedThemes
           : [saved];
-      final matched = themes.where((t) => t.id == saved.id).firstOrNull;
+      final matched = themes
+          .where((t) => t.id == saved.id && t.status == 'installed')
+          .firstOrNull;
       _installedThemes = themes;
       _selectedTheme = matched ?? state.selectedTheme;
     } catch (_) {
@@ -241,15 +246,25 @@ class StudioController extends ChangeNotifier {
     late final ThemeStateInfo result;
     try {
       result = await api.selectTheme(normalized);
+    } on ApiException {
+      rethrow;
     } catch (_) {
-      final match = _installedThemes.where((t) => t.id == normalized).firstOrNull;
+      final match = _installedThemes
+          .where((t) => t.id == normalized && t.status == 'installed')
+          .firstOrNull;
       if (match == null) rethrow;
-      result = ThemeStateInfo(selectedTheme: match, installedThemes: _installedThemes);
+      result = ThemeStateInfo(
+        selectedTheme: match,
+        installedThemes: _installedThemes,
+      );
     }
     final nextTheme = result.selectedTheme;
     Map<String, Uint8List>? nextFiles;
     if (_content != null) {
-      final previous = _selectedTheme;
+      final previousTheme = _selectedTheme;
+      final previousBuildContent = _buildContent;
+      final previousBuildThemeId = _buildThemeId;
+      final previousBuildFiles = _buildFiles;
       _selectedTheme = nextTheme;
       _buildContent = null;
       _buildThemeId = null;
@@ -257,14 +272,17 @@ class StudioController extends ChangeNotifier {
       try {
         nextFiles = await _buildStaticSiteFiles(_content!);
       } catch (_) {
-        _selectedTheme = previous;
+        _selectedTheme = previousTheme;
+        _buildContent = previousBuildContent;
+        _buildThemeId = previousBuildThemeId;
+        _buildFiles = previousBuildFiles;
         rethrow;
       }
     }
     _installedThemes = result.installedThemes;
     _selectedTheme = nextTheme;
-    _buildContent = null;
-    _buildThemeId = null;
+    _buildContent = _content;
+    _buildThemeId = nextTheme.id;
     _buildFiles = nextFiles;
     _previewAvailable = nextFiles != null;
     _previewRevision++;
@@ -274,7 +292,12 @@ class StudioController extends ChangeNotifier {
       await _record('theme', 'تغییر قالب سایت به ${_selectedTheme.name}');
     }
     notifyListeners();
-    return ThemeStateInfo(selectedTheme: _selectedTheme, installedThemes: _installedThemes, warnings: result.warnings, configAvailable: result.configAvailable);
+    return ThemeStateInfo(
+      selectedTheme: _selectedTheme,
+      installedThemes: _installedThemes,
+      warnings: result.warnings,
+      configAvailable: result.configAvailable,
+    );
   }
 
   Future<void> refreshMediaStats() async {

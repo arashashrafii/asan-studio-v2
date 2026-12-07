@@ -152,4 +152,61 @@ class PureDartZip {
     archive.add(eocd.buffer.asUint8List());
     return archive.takeBytes();
   }
+
+  /// Reads and validates entry paths from a PKZIP archive central directory.
+  static List<String> listEntryPaths(Uint8List zipBytes) {
+    if (zipBytes.length < 22) {
+      throw const FormatException('Archive is too small to be a valid ZIP.');
+    }
+    final data = ByteData.sublistView(zipBytes);
+    var eocdOffset = -1;
+    final minOffset = zipBytes.length > 65557 ? zipBytes.length - 65557 : 0;
+    for (var i = zipBytes.length - 22; i >= minOffset; i--) {
+      if (data.getUint32(i, Endian.little) == 0x06054B50) {
+        eocdOffset = i;
+        break;
+      }
+    }
+    if (eocdOffset < 0) {
+      throw const FormatException('Missing ZIP end-of-central-directory.');
+    }
+    final totalEntries = data.getUint16(eocdOffset + 10, Endian.little);
+    final centralOffset = data.getUint32(eocdOffset + 16, Endian.little);
+    if (centralOffset + 46 > zipBytes.length && totalEntries > 0) {
+      throw const FormatException('Invalid ZIP central directory offset.');
+    }
+
+    final paths = <String>[];
+    var cursor = centralOffset;
+    for (var i = 0; i < totalEntries; i++) {
+      if (cursor + 46 > eocdOffset) {
+        throw const FormatException('Truncated ZIP central directory.');
+      }
+      if (data.getUint32(cursor, Endian.little) != 0x02014B50) {
+        throw const FormatException('Invalid ZIP central directory header.');
+      }
+      final nameLen = data.getUint16(cursor + 28, Endian.little);
+      final extraLen = data.getUint16(cursor + 30, Endian.little);
+      final commentLen = data.getUint16(cursor + 32, Endian.little);
+      final nameStart = cursor + 46;
+      final nextCursor = nameStart + nameLen + extraLen + commentLen;
+      if (nextCursor > eocdOffset) {
+        throw const FormatException('Truncated ZIP entry metadata.');
+      }
+      final rawName = utf8.decode(
+        zipBytes.sublist(nameStart, nameStart + nameLen),
+        allowMalformed: false,
+      );
+      final isDir = rawName.endsWith('/');
+      final trimmed = isDir ? rawName.substring(0, rawName.length - 1) : rawName;
+      if (trimmed.isNotEmpty) {
+        validateEntryPath(trimmed);
+        if (!isDir) {
+          paths.add(trimmed);
+        }
+      }
+      cursor = nextCursor;
+    }
+    return paths;
+  }
 }

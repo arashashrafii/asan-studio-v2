@@ -39,6 +39,35 @@ func TestThemeBundleValidation(t *testing.T) {
 	if err := extractThemeZip(bad.Bytes(), t.TempDir()); err == nil {
 		t.Fatal("path traversal archive accepted")
 	}
+
+	// Standard Hugo directory structure variant (hugo.toml + layouts/baseof.html + i18n + data + wrapped root).
+	var standardBuf bytes.Buffer
+	standardZip := zip.NewWriter(&standardBuf)
+	for name, data := range map[string]string{
+		"demo-theme-1.0.0/theme.json":          `{"id":"demo","name":"Demo","version":"1.0.0","studioContractVersion":"1","categories":["editorial","portfolio"]}`,
+		"demo-theme-1.0.0/hugo.toml":           "baseURL = '/'\ntitle = 'Demo'\n",
+		"demo-theme-1.0.0/layouts/baseof.html": `<html><body>{{ block "main" . }}{{ end }}</body></html>`,
+		"demo-theme-1.0.0/layouts/home.html":   `{{ define "main" }}<h1>{{ .Site.Title }}</h1>{{ end }}`,
+		"demo-theme-1.0.0/data/meta.json":      `{"ok":true}`,
+		"demo-theme-1.0.0/i18n/en.toml":        "[hello]\nother = 'Hello'\n",
+		"demo-theme-1.0.0/static/robots.txt":   "User-agent: *\n",
+	} {
+		zwEntry, err := standardZip.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = zwEntry.Write([]byte(data))
+	}
+	if err := standardZip.Close(); err != nil {
+		t.Fatal(err)
+	}
+	standardDir := t.TempDir()
+	if err := extractThemeZip(standardBuf.Bytes(), standardDir); err != nil {
+		t.Fatalf("standard Hugo directory structure theme rejected: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(standardDir, "i18n", "en.toml")); err != nil {
+		t.Fatalf("expected unwrapped i18n/en.toml in extracted Hugo theme: %v", err)
+	}
 }
 
 func TestLocalHugoBuild(t *testing.T) {

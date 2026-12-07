@@ -19,6 +19,42 @@ import (
 
 const ThemeContractVersion = "1"
 
+func hasHugoConfigFile(themeFS fs.FS) bool {
+	for _, cfg := range []string{
+		"hugo.json",
+		"hugo.toml",
+		"hugo.yaml",
+		"hugo.yml",
+		"config.json",
+		"config.toml",
+		"config.yaml",
+		"config.yml",
+		"theme.toml",
+	} {
+		if info, err := fs.Stat(themeFS, cfg); err == nil && !info.IsDir() {
+			return true
+		}
+	}
+	if info, err := fs.Stat(themeFS, "config"); err == nil && info.IsDir() {
+		found := false
+		_ = fs.WalkDir(themeFS, "config", func(p string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return nil
+			}
+			ext := strings.ToLower(path.Ext(p))
+			if ext == ".toml" || ext == ".yaml" || ext == ".yml" || ext == ".json" {
+				found = true
+				return fs.SkipAll
+			}
+			return nil
+		})
+		if found {
+			return true
+		}
+	}
+	return false
+}
+
 func readThemeManifest(themeFS fs.FS) (ThemeManifest, error) {
 	var m ThemeManifest
 	raw, err := fs.ReadFile(themeFS, "theme.json")
@@ -32,23 +68,73 @@ func readThemeManifest(themeFS fs.FS) (ThemeManifest, error) {
 		return m, fmt.Errorf("theme manifest is missing required fields or uses an incompatible Studio contract")
 	}
 	if !hasHugoLayoutFiles(themeFS) {
-		return m, fmt.Errorf("theme archive lacks hugo.json or layouts/_default/baseof.html")
+		return m, fmt.Errorf("theme archive lacks standard Hugo configuration or layouts/ templates")
 	}
 	m.Compatible, m.Status = true, "installed"
 	return m, nil
 }
 
-// extractThemeZip safely extracts a bundle whose contents are rooted at the theme directory.
+func singleZipRootPrefix(files []*zip.File) string {
+	common := ""
+	hasRootFile := false
+	for _, f := range files {
+		clean := strings.TrimSuffix(f.Name, "/")
+		if clean == "" || path.Clean(clean) != clean || strings.HasPrefix(clean, "../") || clean == ".." || path.IsAbs(clean) || strings.Contains(clean, "\\") {
+			return ""
+		}
+		if !strings.Contains(clean, "/") {
+			if !f.FileInfo().IsDir() {
+				hasRootFile = true
+				break
+			}
+			if common == "" {
+				common = clean
+			} else if common != clean {
+				return ""
+			}
+			continue
+		}
+		top, _, _ := strings.Cut(clean, "/")
+		if common == "" {
+			common = top
+		} else if common != top {
+			return ""
+		}
+	}
+	if hasRootFile || common == "" {
+		return ""
+	}
+	// Do not strip standard Hugo directories if archive is already rooted at theme root.
+	switch common {
+	case "archetypes", "assets", "config", "content", "data", "i18n", "layouts", "static":
+		return ""
+	}
+	return common + "/"
+}
+
+// extractThemeZip safely extracts a bundle whose contents are rooted at the theme directory
+// (or inside a single top-level wrapper folder following Hugo theme repository conventions).
 func extractThemeZip(raw []byte, destination string) error {
 	zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
 	if err != nil {
 		return fmt.Errorf("invalid ZIP: %w", err)
 	}
+	rootPrefix := singleZipRootPrefix(zr.File)
 	var total int64
 	for _, f := range zr.File {
-		name := strings.TrimSuffix(f.Name, "/")
-		if name == "" || path.Clean(name) != name || strings.HasPrefix(name, "../") || name == ".." || path.IsAbs(name) || strings.Contains(name, "\\") {
+		rawName := strings.TrimSuffix(f.Name, "/")
+		if rawName == "" || path.Clean(rawName) != rawName || strings.HasPrefix(rawName, "../") || rawName == ".." || path.IsAbs(rawName) || strings.Contains(rawName, "\\") {
 			return fmt.Errorf("unsafe archive path %q", f.Name)
+		}
+		name := rawName
+		if rootPrefix != "" {
+			if rawName+"/" == rootPrefix {
+				continue
+			}
+			name = strings.TrimPrefix(rawName, rootPrefix)
+			if name == "" {
+				continue
+			}
 		}
 		out := filepath.Join(destination, filepath.FromSlash(name))
 		if !strings.HasPrefix(out, destination+string(os.PathSeparator)) {
@@ -103,6 +189,7 @@ type ThemeManifest struct {
 	Version         string            `json:"version"`
 	Description     string            `json:"description,omitempty"`
 	Category        string            `json:"category,omitempty"`
+	Categories      []string          `json:"categories,omitempty"`
 	ContractVersion string            `json:"studioContractVersion,omitempty"`
 	Bundle          string            `json:"bundle,omitempty"`
 	Sample          string            `json:"sample,omitempty"`
@@ -159,13 +246,37 @@ func readThemePreview(themeFS fs.FS, declared string) (string, string) {
 }
 
 func hasHugoLayoutFiles(themeFS fs.FS) bool {
-	if _, err := fs.Stat(themeFS, "hugo.json"); err != nil {
+	if !hasHugoConfigFile(themeFS) {
 		return false
 	}
-	if _, err := fs.Stat(themeFS, "layouts/_default/baseof.html"); err != nil {
+	if info, err := fs.Stat(themeFS, "layouts"); err != nil || !info.IsDir() {
 		return false
 	}
-	return true
+	for _, entry := range []string{
+		"layouts/_default/baseof.html",
+		"layouts/baseof.html",
+		"layouts/home.html",
+		"layouts/index.html",
+		"layouts/_default/home.html",
+		"layouts/_default/list.html",
+		"layouts/_default/single.html",
+	} {
+		if info, err := fs.Stat(themeFS, entry); err == nil && !info.IsDir() {
+			return true
+		}
+	}
+	hasHTML := false
+	_ = fs.WalkDir(themeFS, "layouts", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		if strings.EqualFold(path.Ext(p), ".html") {
+			hasHTML = true
+			return fs.SkipAll
+		}
+		return nil
+	})
+	return hasHTML
 }
 
 // DiscoverThemes scans embedded Hugo theme directories under themes/.
@@ -213,6 +324,12 @@ func DiscoverThemes() ([]ThemeManifest, error) {
 				}
 				manifest.Description = strings.TrimSpace(parsed.Description)
 				manifest.Category = strings.TrimSpace(parsed.Category)
+				if len(parsed.Categories) > 0 {
+					manifest.Categories = parsed.Categories
+					if manifest.Category == "" {
+						manifest.Category = strings.TrimSpace(parsed.Categories[0])
+					}
+				}
 				manifest.ContractVersion = strings.TrimSpace(parsed.ContractVersion)
 				manifest.Bundle = strings.TrimSpace(parsed.Bundle)
 				manifest.Sample = strings.TrimSpace(parsed.Sample)
