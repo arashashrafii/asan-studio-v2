@@ -93,7 +93,7 @@ class FtpPublisher {
     final publicUrl = creds.publicUrl?.trim();
 
     if (host.isEmpty || username.isEmpty || password.isEmpty) {
-      throw const ApiException('آدرس سرور، نام کاربری و رمز عبور FTP الزامی هستند.');
+      throw const ApiException('FTP host, username, and password are required.');
     }
 
     final normalized = FtpCredentials(
@@ -168,7 +168,7 @@ class FtpPublisher {
       await loadStatus();
       final pwd = await _secrets.readSecret(_passwordSecretKey);
       if (_host.isEmpty || _username.isEmpty || pwd == null || pwd.isEmpty) {
-        throw const ApiException('ابتدا اطلاعات اتصال FTP را وارد و ذخیره کنید.');
+        throw const ApiException('Enter and save FTP connection details first.');
       }
       creds = FtpCredentials(
         host: _host,
@@ -182,7 +182,7 @@ class FtpPublisher {
     }
 
     final files = IncrementalPublishHelper.validateBuildFiles(rawFiles);
-    onProgress?.call('در حال بررسی نسخهٔ فعلی سایت روی سرور FTP...');
+    onProgress?.call('Checking current site files on FTP server...');
     final remoteManifest = await _transport.readRemoteManifest(creds);
     final plan = IncrementalPublishHelper.diffBySha256(
       nextFiles: files,

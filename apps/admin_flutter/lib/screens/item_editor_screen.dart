@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import '../core/i18n/studio_localizations.dart';
 import '../core/theme/studio_theme.dart';
 import '../models/content_v2.dart';
 import '../state/studio_controller.dart';
+import '../widgets/ai_field_chat_sheet.dart';
 import '../widgets/help_dialog.dart';
 import '../widgets/media_gallery_editor.dart';
 import '../widgets/offline_media_image.dart';
@@ -25,6 +27,13 @@ class ItemEditorScreen extends StatefulWidget {
 
 class _ItemEditorScreenState extends State<ItemEditorScreen> {
   final _picker = ImagePicker();
+  final Map<String, int> _aiFieldRev = {};
+
+  void _bumpFieldRev(String key) {
+    setState(() {
+      _aiFieldRev[key] = (_aiFieldRev[key] ?? 0) + 1;
+    });
+  }
 
   List<MediaRef> _galleryImages(
     CollectionV2 collection,
@@ -46,71 +55,76 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
     CollectionV2 collection,
     CollectionItemV2 item,
   ) {
+    final l10n = context.l10n;
     final imgs = _galleryImages(collection, item);
     if (imgs.isEmpty) {
       widget.controller.showMessage(
-        'ابتدا تصاویری به گالری این مورد اضافه کنید.',
+        l10n.t('itemEditor.addGalleryImagesFirst'),
       );
       return;
     }
     showDialog<void>(
       context: context,
       barrierDismissible: true,
-      builder: (ctx) => AlertDialog(
-        title: const Text('انتخاب تصویر جلد از گالری'),
-        content: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 460),
-          child: SizedBox(
-            width: double.maxFinite,
-            child: SingleChildScrollView(
-              child: Wrap(
-                spacing: StudioSpacing.sm,
-                runSpacing: StudioSpacing.sm,
-                children: [
-                  for (final img in imgs)
-                    InkWell(
-                      borderRadius: StudioRadius.small,
-                      onTap: () {
-                        widget.controller.updateItem(
-                          item.copyWith(coverImage: img),
-                        );
-                        Navigator.of(ctx).pop();
-                      },
-                      child: OfflineMediaImage(
-                        controller: widget.controller,
-                        src: img.src,
-                        width: 96,
-                        height: 96,
+      builder: (ctx) {
+        final dL10n = ctx.l10n;
+        return AlertDialog(
+          title: Text(dL10n.t('itemEditor.chooseCoverDialogTitle')),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: SizedBox(
+              width: double.maxFinite,
+              child: SingleChildScrollView(
+                child: Wrap(
+                  spacing: StudioSpacing.sm,
+                  runSpacing: StudioSpacing.sm,
+                  children: [
+                    for (final img in imgs)
+                      InkWell(
                         borderRadius: StudioRadius.small,
+                        onTap: () {
+                          widget.controller.updateItem(
+                            item.copyWith(coverImage: img),
+                          );
+                          Navigator.of(ctx).pop();
+                        },
+                        child: OfflineMediaImage(
+                          controller: widget.controller,
+                          src: img.src,
+                          width: 96,
+                          height: 96,
+                          borderRadius: StudioRadius.small,
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-        actions: [
-          TextButton.icon(
-            onPressed: () => Navigator.of(ctx).pop(),
-            icon: const Icon(Icons.close_rounded, size: StudioIconSize.md),
-            label: const Text('بستن'),
-          ),
-        ],
-      ),
+          actions: [
+            TextButton.icon(
+              onPressed: () => Navigator.of(ctx).pop(),
+              icon: const Icon(Icons.close_rounded, size: StudioIconSize.md),
+              label: Text(dL10n.t('app.close')),
+            ),
+          ],
+        );
+      },
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final data = widget.controller.content;
     final item = widget.controller.findItem(widget.itemId);
     final collection =
         item != null ? widget.controller.findCollection(item.collectionId) : null;
     if (data == null || item == null || collection == null) {
-      return const StudioEmptyState(
+      return StudioEmptyState(
         icon: Icons.article_outlined,
-        title: 'مورد انتخاب‌شده پیدا نشد',
-        description: 'ممکن است این مورد یا مجموعهٔ آن حذف شده باشد.',
+        title: l10n.t('itemEditor.notFound'),
+        description: l10n.t('itemEditor.notFoundDesc'),
       );
     }
 
@@ -123,7 +137,7 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
     );
     final headerTitle = (item.title?.trim().isNotEmpty ?? false)
         ? item.title!
-        : (item.slug.isNotEmpty ? item.slug : 'ویرایش مورد');
+        : (item.slug.isNotEmpty ? item.slug : l10n.t('itemEditor.title'));
 
     final slugError = errors['items.$itemIndex.slug'];
 
@@ -134,34 +148,58 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
           title: headerTitle,
           subtitle: '${collection.name}  ·  /${collection.routeBase}/${item.slug}/',
           titleTrailing: StudioStatusBadge(
-            label: item.published ? 'منتشرشده' : 'پیش‌نویس',
+            label: item.published
+                ? l10n.t('app.published')
+                : l10n.t('app.draft'),
             tone: item.published ? StudioTone.success : StudioTone.neutral,
             dense: true,
           ),
         ),
         StudioSectionCard(
-          title: 'مشخصات کلی (${collection.name})',
+          title: l10n.tf('itemEditor.generalDetails', {
+            'name': collection.name,
+          }),
           icon: Icons.tune_rounded,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TextFormField(
-                key: ValueKey('item_title_${item.id}'),
-                initialValue: item.title ?? '',
-                decoration: InputDecoration(
-                  labelText: collection.kind == 'gallery'
-                      ? 'عنوان تصویر (اختیاری)'
-                      : 'عنوان مورد',
-                  errorText: errors['items.$itemIndex.title'],
-                ),
-                onChanged: (v) => widget.controller.updateItem(
-                  item.copyWith(title: v),
-                ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      key: ValueKey(
+                        'item_title_${item.id}_${_aiFieldRev['title'] ?? 0}',
+                      ),
+                      initialValue: item.title ?? '',
+                      decoration: InputDecoration(
+                        labelText: collection.kind == 'gallery'
+                            ? l10n.t('itemEditor.imageTitleOptional')
+                            : l10n.t('itemEditor.itemTitleLabel'),
+                        errorText: errors['items.$itemIndex.title'],
+                      ),
+                      onChanged: (v) => widget.controller.updateItem(
+                        item.copyWith(title: v),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: StudioSpacing.sm),
+                  AiFieldButton(
+                    controller: widget.controller,
+                    fieldLabel: l10n.t('itemEditor.itemTitleLabel'),
+                    fieldKind: 'text',
+                    initialValue: item.title ?? '',
+                    onApplyText: (txt) {
+                      widget.controller.updateItem(item.copyWith(title: txt));
+                      _bumpFieldRev('title');
+                    },
+                  ),
+                ],
               ),
               const SizedBox(height: StudioSpacing.sm),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('انتشار در سایت'),
+                title: Text(l10n.t('itemEditor.publishItem')),
                 value: item.published,
                 onChanged: (v) => widget.controller.updateItem(
                   item.copyWith(published: v),
@@ -180,7 +218,7 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
                   Icons.link_rounded,
                   size: StudioIconSize.md,
                 ),
-                title: const Text('تنظیمات نشانی و سئو'),
+                title: Text(l10n.t('pageEditor.urlSeoHeader')),
                 subtitle: Text(
                   '/${collection.routeBase}/${item.slug}/',
                   textDirection: TextDirection.ltr,
@@ -194,12 +232,12 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
                     initialValue: item.slug,
                     textDirection: TextDirection.ltr,
                     decoration: InputDecoration(
-                      labelText: 'نشانی کوتاه (Slug)',
+                      labelText: l10n.t('itemEditor.itemSlugLabel'),
                       errorText: slugError,
-                      suffixIcon: const HelpButton(
-                        title: 'راهنمای نشانی کوتاه',
-                        description:
-                            'فقط از حروف کوچک انگلیسی، عدد و خط تیره استفاده کنید (مثلاً project-one).',
+                      suffixIcon: HelpButton(
+                        title: l10n.t('pages.slugHelpTitle'),
+                        description: l10n.t('val.itemSlugInvalid'),
+                        controller: widget.controller,
                       ),
                     ),
                     onChanged: (v) => widget.controller.updateItem(
@@ -222,7 +260,7 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
         // Cover & Excerpt card (primarily for content collections)
         if (collection.kind == 'content') ...[
           StudioSectionCard(
-            title: 'تصویر جلد و خلاصه',
+            title: l10n.t('itemEditor.coverAndExcerpt'),
             icon: Icons.image_outlined,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -274,7 +312,23 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
                             Icons.upload_rounded,
                             size: StudioIconSize.md,
                           ),
-                          label: const Text('بارگذاری تصویر جلد'),
+                          label: Text(l10n.t('itemEditor.setCoverImage')),
+                        ),
+                        FilledButton.tonalIcon(
+                          onPressed: () => showAiFieldChatDialog(
+                            context: context,
+                            controller: widget.controller,
+                            fieldLabel: l10n.t('itemEditor.coverImage'),
+                            fieldKind: 'image',
+                            onInsertImage: (media) => widget.controller.updateItem(
+                              item.copyWith(coverImage: media),
+                            ),
+                          ),
+                          icon: const Icon(
+                            Icons.auto_awesome_rounded,
+                            size: StudioIconSize.md,
+                          ),
+                          label: Text(l10n.t('mediaGallery.aiImage')),
                         ),
                         OutlinedButton.icon(
                           onPressed: () => _pickCoverFromGalleryDialog(
@@ -286,7 +340,7 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
                             Icons.photo_library_outlined,
                             size: StudioIconSize.md,
                           ),
-                          label: const Text('انتخاب از گالری'),
+                          label: Text(l10n.t('itemEditor.chooseFromGallery')),
                         ),
                         if (item.coverImage != null)
                           OutlinedButton.icon(
@@ -304,7 +358,7 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
                               Icons.delete_outline_rounded,
                               size: StudioIconSize.md,
                             ),
-                            label: const Text('حذف تصویر جلد'),
+                            label: Text(l10n.t('itemEditor.removeCoverImage')),
                           ),
                       ],
                     );
@@ -331,22 +385,22 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
                 ),
                 const Divider(height: StudioSpacing.xxl),
                 SegmentedButton<String>(
-                  segments: const [
+                  segments: [
                     ButtonSegment(
                       value: 'auto',
-                      icon: Icon(
+                      icon: const Icon(
                         Icons.auto_awesome_outlined,
                         size: StudioIconSize.sm,
                       ),
-                      label: Text('خلاصه خودکار'),
+                      label: Text(l10n.t('itemEditor.excerptAuto')),
                     ),
                     ButtonSegment(
                       value: 'manual',
-                      icon: Icon(
+                      icon: const Icon(
                         Icons.edit_note_rounded,
                         size: StudioIconSize.sm,
                       ),
-                      label: Text('خلاصه دستی'),
+                      label: Text(l10n.t('itemEditor.excerptManual')),
                     ),
                   ],
                   selected: {item.description.source},
@@ -378,21 +432,53 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
                     child: Text(
                       autoExcerpt.isNotEmpty
                           ? autoExcerpt
-                          : 'خلاصه به‌طور خودکار از متن اصلی تولید می‌شود.',
+                          : l10n.t('itemEditor.autoExcerptFallback'),
                       style: theme.textTheme.bodySmall,
                     ),
                   )
                 else
-                  TextFormField(
-                    key: ValueKey('item_manual_desc_${item.id}'),
-                    initialValue: item.description.value ?? '',
-                    maxLines: 3,
-                    decoration: const InputDecoration(labelText: 'متن خلاصه'),
-                    onChanged: (v) => widget.controller.updateItem(
-                      item.copyWith(
-                        description: DescriptionV2(source: 'manual', value: v),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: TextFormField(
+                          key: ValueKey(
+                            'item_manual_desc_${item.id}_${_aiFieldRev['desc'] ?? 0}',
+                          ),
+                          initialValue: item.description.value ?? '',
+                          maxLines: 3,
+                          decoration: InputDecoration(
+                            labelText: l10n.t('itemEditor.excerptLabel'),
+                          ),
+                          onChanged: (v) => widget.controller.updateItem(
+                            item.copyWith(
+                              description: DescriptionV2(
+                                source: 'manual',
+                                value: v,
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: StudioSpacing.sm),
+                      AiFieldButton(
+                        controller: widget.controller,
+                        fieldLabel: l10n.t('itemEditor.excerptLabel'),
+                        fieldKind: 'text',
+                        initialValue: item.description.value ?? '',
+                        onApplyText: (txt) {
+                          widget.controller.updateItem(
+                            item.copyWith(
+                              description: DescriptionV2(
+                                source: 'manual',
+                                value: txt,
+                              ),
+                            ),
+                          );
+                          _bumpFieldRev('desc');
+                        },
+                      ),
+                    ],
                   ),
               ],
             ),
@@ -452,11 +538,31 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
               onChanged: (doc) => setFieldValue(doc.toJson()),
             )
           else if (field.type == 'text')
-            TextFormField(
-              key: ValueKey('field_${item.id}_${field.id}'),
-              initialValue: item.values[field.id] as String? ?? '',
-              decoration: InputDecoration(labelText: field.label),
-              onChanged: setFieldValue,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    key: ValueKey(
+                      'field_${item.id}_${field.id}_${_aiFieldRev['f_${field.id}'] ?? 0}',
+                    ),
+                    initialValue: item.values[field.id] as String? ?? '',
+                    decoration: InputDecoration(labelText: field.label),
+                    onChanged: setFieldValue,
+                  ),
+                ),
+                const SizedBox(width: StudioSpacing.sm),
+                AiFieldButton(
+                  controller: widget.controller,
+                  fieldLabel: field.label,
+                  fieldKind: 'text',
+                  initialValue: item.values[field.id] as String? ?? '',
+                  onApplyText: (txt) {
+                    setFieldValue(txt);
+                    _bumpFieldRev('f_${field.id}');
+                  },
+                ),
+              ],
             )
           else if (field.type == 'gallery')
             MediaGalleryEditor(
@@ -484,6 +590,7 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
     CollectionFieldV2 field,
     ValueChanged<dynamic> setFieldValue,
   ) {
+    final l10n = context.l10n;
     final selected = (item.values[field.id] as List<dynamic>? ?? const [])
         .map((e) => e.toString())
         .toSet();
@@ -495,14 +602,14 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
         alignment: WrapAlignment.spaceBetween,
         children: [
           Text(
-            'هنوز برچسبی برای این مجموعه تعریف نشده است.',
+            l10n.t('itemEditor.noTagsAvailable'),
             style: Theme.of(context).textTheme.bodySmall,
           ),
           OutlinedButton.icon(
             onPressed: () =>
                 widget.controller.goTo('collection-settings:${collection.id}'),
             icon: const Icon(Icons.sell_outlined, size: StudioIconSize.sm),
-            label: const Text('تعریف برچسب'),
+            label: Text(l10n.t('itemEditor.defineTagsBtn')),
           ),
         ],
       );
@@ -534,6 +641,7 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
     CollectionFieldV2 field,
     ValueChanged<dynamic> setFieldValue,
   ) {
+    final l10n = context.l10n;
     final raw = item.values[field.id];
     final currentLabel =
         raw is Map<String, dynamic> ? (raw['label'] as String? ?? '') : '';
@@ -546,15 +654,15 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
         TextFormField(
           key: ValueKey('link_lbl_${item.id}_${field.id}'),
           initialValue: currentLabel,
-          decoration: const InputDecoration(labelText: 'عنوان پیوند'),
+          decoration: InputDecoration(labelText: l10n.t('itemEditor.linkLabel')),
           onChanged: (v) => setFieldValue({'label': v, 'href': currentHref}),
         ),
         TextFormField(
           key: ValueKey('link_href_${item.id}_${field.id}'),
           initialValue: currentHref,
           textDirection: TextDirection.ltr,
-          decoration: const InputDecoration(
-            labelText: 'نشانی (URL)',
+          decoration: InputDecoration(
+            labelText: l10n.t('itemEditor.linkHref'),
             hintText: 'https://...',
           ),
           onChanged: (v) => setFieldValue({'label': currentLabel, 'href': v}),

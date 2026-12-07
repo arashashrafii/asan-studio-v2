@@ -1,3 +1,4 @@
+import '../core/i18n/studio_localizations.dart';
 import '../models/content_v2.dart';
 
 /// Pure immutable content mutation helpers (Single Responsibility Principle).
@@ -20,7 +21,9 @@ class ContentMutations {
     final page = PageV2(
       id: newUuid(),
       slug: uniqueSlug,
-      title: title.trim().isEmpty ? 'صفحه جدید' : title.trim(),
+      title: title.trim().isEmpty
+          ? StudioLocalizations.current.t('pages.newPage')
+          : title.trim(),
       published: false,
       description: const DescriptionV2(source: 'manual', value: ''),
       blocks: [
@@ -95,7 +98,9 @@ class ContentMutations {
       return (
         content: null,
         removed: null,
-        error: 'این مجموعه هنوز $itemCount مورد دارد. ابتدا موارد آن را حذف کنید.',
+        error: StudioLocalizations.current.isRtl
+            ? 'این مجموعه هنوز $itemCount مورد دارد. ابتدا موارد آن را حذف کنید.'
+            : 'This collection still contains $itemCount item(s). Remove them first.',
       );
     }
 
@@ -164,7 +169,10 @@ class ContentMutations {
     final collection =
         current.collections.where((c) => c.id == collectionId).firstOrNull;
     if (collection == null) {
-      return (content: null, error: 'مجموعه پیدا نشد.');
+      return (
+        content: null,
+        error: StudioLocalizations.current.t('collections.notFound'),
+      );
     }
     final inUse = current.items.any((item) {
       if (item.collectionId != collectionId) return false;
@@ -174,8 +182,9 @@ class ContentMutations {
     if (inUse) {
       return (
         content: null,
-        error:
-            'این برچسب در یک یا چند مورد استفاده شده است. ابتدا آن را از موارد جدا کنید.',
+        error: StudioLocalizations.current.isRtl
+            ? 'این برچسب در یک یا چند مورد استفاده شده است. ابتدا آن را از موارد جدا کنید.'
+            : 'This tag is used by one or more items. Remove it from items first.',
       );
     }
     final updatedFields = collection.fields.map((field) {
@@ -241,8 +250,12 @@ class ContentMutations {
     final defaultTitle = title?.trim().isNotEmpty == true
         ? title!.trim()
         : (collection.kind == 'gallery'
-            ? 'تصویر ${sameCount + 1}'
-            : 'مورد ${sameCount + 1}');
+            ? (StudioLocalizations.current.isRtl
+                ? 'تصویر ${sameCount + 1}'
+                : 'Image ${sameCount + 1}')
+            : (StudioLocalizations.current.isRtl
+                ? 'مورد ${sameCount + 1}'
+                : 'Item ${sameCount + 1}'));
     var candidateSlug = slugify(defaultTitle);
     if (candidateSlug.isEmpty) candidateSlug = 'item-${sameCount + 1}';
     if (current.items

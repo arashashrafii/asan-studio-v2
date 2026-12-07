@@ -40,8 +40,63 @@ class OfflineStore implements StudioLocalStorage, ThemeModeStorage {
   static const themeSelectionKey = 'studio-theme-selection-v1';
   static const themeModeKey = 'studio-theme-mode-v1';
   static const offlineMediaKey = 'studio-offline-media-v1';
+  static const localeKey = 'studio-locale-v1';
+  static const accountEmailKey = 'studio-google-email-v1';
+  static const customThemesKey = 'studio-custom-themes-v1';
 
   Future<SharedPreferences> get _prefs => SharedPreferences.getInstance();
+
+  Future<String> readLocaleCode() async {
+    final prefs = await _prefs;
+    final code = prefs.getString(localeKey)?.trim().toLowerCase();
+    if (code != null && code.isNotEmpty) return code;
+    return 'en';
+  }
+
+  Future<void> writeLocaleCode(String code) async {
+    final prefs = await _prefs;
+    await prefs.setString(localeKey, code.trim().toLowerCase());
+  }
+
+  Future<String?> readAccountEmail() async {
+    final prefs = await _prefs;
+    final email = prefs.getString(accountEmailKey)?.trim();
+    return (email == null || email.isEmpty) ? null : email;
+  }
+
+  Future<void> writeAccountEmail(String? email) async {
+    final prefs = await _prefs;
+    final clean = email?.trim() ?? '';
+    if (clean.isEmpty) {
+      await prefs.remove(accountEmailKey);
+    } else {
+      await prefs.setString(accountEmailKey, clean);
+    }
+  }
+
+  Future<List<InstalledTheme>> readCustomThemes() async {
+    final prefs = await _prefs;
+    final raw = prefs.getString(customThemesKey);
+    if (raw == null || raw.trim().isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return decoded
+          .whereType<Map<String, dynamic>>()
+          .map(InstalledTheme.fromJson)
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> writeCustomThemes(List<InstalledTheme> themes) async {
+    final prefs = await _prefs;
+    await prefs.setString(
+      customThemesKey,
+      jsonEncode(themes.map((t) => t.toJson()).toList()),
+    );
+  }
 
   @override
   Future<ContentV2?> readDraft() async {

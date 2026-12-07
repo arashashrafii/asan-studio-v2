@@ -1,17 +1,31 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import '../core/i18n/studio_localizations.dart';
 import '../core/theme/studio_theme.dart';
 import '../state/studio_controller.dart';
+import '../widgets/ai_field_chat_sheet.dart';
+import '../widgets/ai_workflow_dialogs.dart';
 import '../widgets/help_dialog.dart';
+import '../widgets/language_selector_button.dart';
 import '../widgets/studio_ui.dart';
 import '../widgets/theme_settings_panel.dart';
 
-class SettingsScreen extends StatelessWidget {
+class SettingsScreen extends StatefulWidget {
   final StudioController controller;
 
   const SettingsScreen({super.key, required this.controller});
 
-  Future<void> _pickAndRestoreBackup() async {
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  int _aiNameRev = 0;
+  int _aiTaglineRev = 0;
+
+  StudioController get controller => widget.controller;
+
+  Future<void> _pickAndRestoreBackup(StudioLocalizations l10n) async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['json'],
@@ -22,7 +36,7 @@ class SettingsScreen extends StatelessWidget {
     final bytes = file.bytes;
     if (bytes == null) {
       controller.showMessage(
-        'خواندن فایل انتخاب‌شده ممکن نشد.',
+        l10n.t('settings.readFileFailed'),
         isError: true,
       );
       return;
@@ -32,6 +46,7 @@ class SettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final data = controller.content;
     if (data == null) return const SizedBox.shrink();
     final theme = Theme.of(context);
@@ -41,41 +56,44 @@ class SettingsScreen extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const StudioPageHeader(
-          title: 'تنظیمات و قالب',
-          subtitle: 'مدیریت ظاهر داشبورد، قالب سایت، مشخصات هویتی و پشتیبان‌گیری',
+        StudioPageHeader(
+          title: l10n.t('settings.title'),
+          subtitle: l10n.t('settings.subtitle'),
         ),
+        LanguageSettingsCard(controller: controller),
+        const SizedBox(height: StudioSpacing.lg),
+
         StudioSectionCard(
-          title: 'ظاهر برنامه (حالت روشن / تاریک)',
-          subtitle: 'تغییر حالت نمایش پنل مدیریت بدون تأثیر بر قالب خروجی سایت',
+          title: l10n.t('settings.appearanceTitle'),
+          subtitle: l10n.t('settings.appearanceSubtitle'),
           icon: Icons.palette_outlined,
           child: Align(
             alignment: AlignmentDirectional.centerStart,
             child: SegmentedButton<ThemeMode>(
-              segments: const [
+              segments: [
                 ButtonSegment<ThemeMode>(
                   value: ThemeMode.system,
-                  icon: Icon(
+                  icon: const Icon(
                     Icons.brightness_auto_outlined,
                     size: StudioIconSize.sm,
                   ),
-                  label: Text('خودکار سیستم'),
+                  label: Text(l10n.t('app.themeModeAuto')),
                 ),
                 ButtonSegment<ThemeMode>(
                   value: ThemeMode.light,
-                  icon: Icon(
+                  icon: const Icon(
                     Icons.light_mode_outlined,
                     size: StudioIconSize.sm,
                   ),
-                  label: Text('روشن'),
+                  label: Text(l10n.t('app.themeModeLight')),
                 ),
                 ButtonSegment<ThemeMode>(
                   value: ThemeMode.dark,
-                  icon: Icon(
+                  icon: const Icon(
                     Icons.dark_mode_outlined,
                     size: StudioIconSize.sm,
                   ),
-                  label: Text('تاریک'),
+                  label: Text(l10n.t('app.themeModeDark')),
                 ),
               ],
               selected: {controller.themeMode},
@@ -88,44 +106,94 @@ class SettingsScreen extends StatelessWidget {
         const SizedBox(height: StudioSpacing.lg),
 
         ThemeSettingsPanel(
+          controller: controller,
           themeGateway: controller.themeGateway,
           themeStorage: controller.themeStorage,
           serverAvailable: controller.serverAvailable,
           activeThemeId: controller.selectedTheme.id,
           onApplyTheme: controller.selectTheme,
           onRefreshThemes: controller.loadThemes,
+          onCreateWithAi: () => showAiThemeGeneratorDialog(
+            context,
+            controller,
+            applyImmediately: true,
+          ),
           usingPureDartFallback: controller.usingPureDartFallback,
         ),
         const SizedBox(height: StudioSpacing.lg),
 
         // Site Identity & Contact
         StudioSectionCard(
-          title: 'هویت و اطلاعات تماس سایت',
+          title: l10n.t('settings.siteInfoTitle'),
           icon: Icons.badge_outlined,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TextFormField(
-                key: ValueKey('site_name_${site.name.hashCode}'),
-                initialValue: site.name,
-                decoration: InputDecoration(
-                  labelText: 'نام سایت',
-                  errorText: errors['site.name'],
-                ),
-                onChanged: (v) => controller.updateSiteConfig(
-                  site.copyWith(name: v),
-                ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      key: ValueKey('site_name_$_aiNameRev'),
+                      initialValue: site.name,
+                      decoration: InputDecoration(
+                        labelText: l10n.t('settings.siteName'),
+                        errorText: errors['site.name'],
+                      ),
+                      onChanged: (v) => controller.updateSiteConfig(
+                        controller.content!.site.copyWith(name: v),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: StudioSpacing.xs),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: AiFieldButton(
+                      controller: controller,
+                      fieldLabel: l10n.t('settings.siteName'),
+                      initialValue: site.name,
+                      onApplyText: (text) {
+                        controller.updateSiteConfig(
+                          controller.content!.site.copyWith(name: text.trim()),
+                        );
+                        setState(() => _aiNameRev++);
+                      },
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: StudioSpacing.md),
-              TextFormField(
-                key: ValueKey('site_tagline_${site.tagline.hashCode}'),
-                initialValue: site.tagline,
-                decoration: const InputDecoration(
-                  labelText: 'شعار یا معرفی کوتاه',
-                ),
-                onChanged: (v) => controller.updateSiteConfig(
-                  site.copyWith(tagline: v),
-                ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      key: ValueKey('site_tagline_$_aiTaglineRev'),
+                      initialValue: site.tagline,
+                      decoration: InputDecoration(
+                        labelText: l10n.t('settings.siteTagline'),
+                      ),
+                      onChanged: (v) => controller.updateSiteConfig(
+                        controller.content!.site.copyWith(tagline: v),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: StudioSpacing.xs),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: AiFieldButton(
+                      controller: controller,
+                      fieldLabel: l10n.t('settings.siteTagline'),
+                      initialValue: site.tagline,
+                      onApplyText: (text) {
+                        controller.updateSiteConfig(
+                          controller.content!.site.copyWith(tagline: text.trim()),
+                        );
+                        setState(() => _aiTaglineRev++);
+                      },
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: StudioSpacing.md),
               StudioResponsiveGrid(
@@ -133,11 +201,11 @@ class SettingsScreen extends StatelessWidget {
                 maxColumns: 2,
                 children: [
                   TextFormField(
-                    key: ValueKey('site_email_${site.email.hashCode}'),
+                    key: const ValueKey('site_email'),
                     initialValue: site.email,
                     textDirection: TextDirection.ltr,
                     decoration: InputDecoration(
-                      labelText: 'ایمیل تماس',
+                      labelText: l10n.t('settings.siteEmail'),
                       errorText: errors['site.email'],
                     ),
                     onChanged: (v) => controller.updateSiteConfig(
@@ -145,10 +213,12 @@ class SettingsScreen extends StatelessWidget {
                     ),
                   ),
                   TextFormField(
-                    key: ValueKey('site_phone_${site.phone.hashCode}'),
+                    key: const ValueKey('site_phone'),
                     initialValue: site.phone,
                     textDirection: TextDirection.ltr,
-                    decoration: const InputDecoration(labelText: 'شماره تماس'),
+                    decoration: InputDecoration(
+                      labelText: l10n.t('settings.sitePhone'),
+                    ),
                     onChanged: (v) => controller.updateSiteConfig(
                       site.copyWith(phone: v.trim()),
                     ),
@@ -162,15 +232,17 @@ class SettingsScreen extends StatelessWidget {
                 children: [
                   DropdownButtonFormField<String>(
                     value: site.direction == 'rtl' ? 'rtl' : 'ltr',
-                    decoration: const InputDecoration(labelText: 'جهت متن سایت'),
-                    items: const [
-                      DropdownMenuItem(
-                        value: 'rtl',
-                        child: Text('راست‌به‌چپ (RTL)'),
-                      ),
+                    decoration: InputDecoration(
+                      labelText: l10n.t('settings.siteContentDir'),
+                    ),
+                    items: [
                       DropdownMenuItem(
                         value: 'ltr',
-                        child: Text('چپ‌به‌راست (LTR)'),
+                        child: Text(l10n.t('settings.dirLtr')),
+                      ),
+                      DropdownMenuItem(
+                        value: 'rtl',
+                        child: Text(l10n.t('settings.dirRtl')),
                       ),
                     ],
                     onChanged: (v) {
@@ -182,15 +254,15 @@ class SettingsScreen extends StatelessWidget {
                     },
                   ),
                   TextFormField(
-                    key: ValueKey('site_lang_${site.language.hashCode}'),
+                    key: const ValueKey('site_lang'),
                     initialValue: site.language,
                     textDirection: TextDirection.ltr,
-                    decoration: const InputDecoration(
-                      labelText: 'کد زبان (مثلاً fa یا en)',
+                    decoration: InputDecoration(
+                      labelText: l10n.t('settings.siteContentLang'),
                       suffixIcon: HelpButton(
-                        title: 'راهنمای کد زبان',
-                        description:
-                            'کد دوحرفی زبان استاندارد (مانند fa برای فارسی یا en برای انگلیسی) که در تگ HTML سایت قرار می‌گیرد.',
+                        title: l10n.t('settings.langCodeHelpTitle'),
+                        description: l10n.t('settings.langCodeHelpDesc'),
+                        controller: controller,
                       ),
                     ),
                     onChanged: (v) => controller.updateSiteConfig(
@@ -206,9 +278,8 @@ class SettingsScreen extends StatelessWidget {
 
         // Backup & Restore
         StudioSectionCard(
-          title: 'پشتیبان‌گیری و بازیابی',
-          subtitle:
-              'تمامی صفحه‌ها، مجموعه‌ها و تصاویر شما در یک فایل JSON قابل دریافت و انتقال است.',
+          title: l10n.t('overview.backupSectionTitle'),
+          subtitle: l10n.t('settings.backupSectionTitle'),
           icon: Icons.backup_outlined,
           child: Wrap(
             spacing: StudioSpacing.md,
@@ -220,22 +291,24 @@ class SettingsScreen extends StatelessWidget {
                   Icons.download_rounded,
                   size: StudioIconSize.md,
                 ),
-                label: const Text('دانلود نسخهٔ پشتیبان'),
+                label: Text(l10n.t('overview.downloadBackup')),
               ),
               OutlinedButton.icon(
-                onPressed: controller.busy ? null : _pickAndRestoreBackup,
+                onPressed: controller.busy
+                    ? null
+                    : () => _pickAndRestoreBackup(l10n),
                 icon: const Icon(
                   Icons.restore_rounded,
                   size: StudioIconSize.md,
                 ),
-                label: const Text('بازیابی از فایل پشتیبان'),
+                label: Text(l10n.t('overview.restoreBackup')),
               ),
             ],
           ),
         ),
         const SizedBox(height: StudioSpacing.sm),
         Text(
-          'حالت ظاهر فعلی در حافظهٔ محلی دستگاه ذخیره می‌شود.',
+          l10n.t('settings.appearanceFooter'),
           style: theme.textTheme.bodySmall,
           textAlign: TextAlign.center,
         ),

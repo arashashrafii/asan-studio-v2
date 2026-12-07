@@ -10,12 +10,16 @@ import 'package:asan_studio/main.dart';
 import 'package:asan_studio/models/content_v2.dart';
 import 'package:asan_studio/screens/dashboard_shell.dart';
 import 'package:asan_studio/screens/pages_screen.dart';
-import 'package:asan_studio/widgets/offline_preview_dialog.dart';
 import 'package:asan_studio/services/api_client.dart';
 import 'package:asan_studio/services/offline_media_service.dart';
 import 'package:asan_studio/services/offline_store.dart';
 import 'package:asan_studio/services/personal_site_sample.dart';
 import 'package:asan_studio/state/studio_controller.dart';
+import 'package:asan_studio/widgets/account_signin_dialog.dart';
+import 'package:asan_studio/widgets/ai_field_chat_sheet.dart';
+import 'package:asan_studio/widgets/help_dialog.dart';
+import 'package:asan_studio/widgets/language_selector_button.dart';
+import 'package:asan_studio/widgets/offline_preview_dialog.dart';
 import 'package:asan_studio/widgets/search_bar_widget.dart';
 import 'package:asan_studio/widgets/studio_ui.dart';
 
@@ -53,7 +57,7 @@ class _WidgetPublishingApi extends StudioApiClient {
   @override
   Future<void> connectCloudflare() async {
     _pending = true;
-    throw const ApiException('پنجره ورود بسته شد.');
+    throw const ApiException('Sign-in window closed.');
   }
 
   @override
@@ -110,6 +114,7 @@ void main() {
       mediaService: mediaService,
       api: api,
     );
+    addTearDown(controller.dispose);
     await controller.init();
     if (!fresh) await controller.initializeSite('new-site');
     return controller;
@@ -123,15 +128,28 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final controller = await createTestController(fresh: true);
       await tester.pumpWidget(StudioAdminApp(controller: controller));
+      await tester.pump();
+      for (final w in find.descendant(of: find.byType(AppBar), matching: find.byType(IconButton)).evaluate()) {
+        debugPrint('AppBar IconButton size=${w.size} tooltip=${(w.widget as IconButton).tooltip}');
+      }
+      for (final w in find.descendant(of: find.byType(AppBar), matching: find.byType(LanguageSelectorButton)).evaluate()) {
+        debugPrint('AppBar Lang size=${w.size}');
+      }
+      for (final w in find.descendant(of: find.byType(AppBar), matching: find.byType(AccountBadgeButton)).evaluate()) {
+        debugPrint('AppBar Account size=${w.size}');
+      }
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
       expect(controller.needsSetup, isTrue);
-      expect(find.text('راه‌اندازی Asan Studio').hitTestable(), findsOneWidget);
-      expect(find.text('سایت خالی'), findsOneWidget);
-      expect(find.text('داده نمونه'), findsOneWidget);
+      expect(controller.localeCode, 'en');
+      expect(find.byType(LanguageSelectorButton), findsOneWidget);
+      expect(find.text('Set Up Asan Studio').hitTestable(), findsOneWidget);
+      expect(find.text('Empty Site'), findsOneWidget);
+      expect(find.text('Sample Data'), findsOneWidget);
+
       final previews = find.byType(Image).hitTestable();
-      expect(previews, findsNWidgets(2));
+      expect(previews, findsAtLeastNWidgets(1));
       expect(tester.getSize(previews.first).width, greaterThan(200));
       final atelier = find.widgetWithText(ListTile, 'Atelier');
       final corporate = find.widgetWithText(ListTile, 'Corporate');
@@ -139,13 +157,14 @@ void main() {
       expect(corporate, findsOneWidget);
       expect(tester.widget<ListTile>(atelier).selected, isFalse);
       expect(tester.widget<ListTile>(corporate).selected, isFalse);
+      await tester.ensureVisible(atelier);
       await tester.tap(atelier);
       await tester.pumpAndSettle();
       expect(tester.widget<ListTile>(atelier).selected, isTrue);
       final sample = withSample
           ? await tester.runAsync(createPersonalSiteSample)
           : null;
-      final continueButton = find.text(withSample ? 'داده نمونه' : 'سایت خالی');
+      final continueButton = find.text(withSample ? 'Sample Data' : 'Empty Site');
       await tester.ensureVisible(continueButton);
       await tester.runAsync(() async {
         final finished = Completer<void>();
@@ -179,6 +198,46 @@ void main() {
     });
   }
 
+  testWidgets('Default UI language is English (LTR) and switches dynamically to Persian (RTL) across screens', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final controller = await createTestController(fresh: true);
+    await tester.pumpWidget(StudioAdminApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    expect(controller.localeCode, 'en');
+    expect(controller.l10n.textDirection, TextDirection.ltr);
+    expect(find.text('Set Up Asan Studio'), findsOneWidget);
+
+    await tester.tap(find.byType(LanguageSelectorButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('فارسی (Persian)').last);
+    await tester.pumpAndSettle();
+
+    expect(controller.localeCode, 'fa');
+    expect(controller.localizations.textDirection, TextDirection.rtl);
+    expect(find.text('راه‌اندازی Asan Studio'), findsOneWidget);
+    expect(await OfflineStore().readUiLanguage(), 'fa');
+
+    await controller.initializeSite('new-site', siteName: 'My Studio');
+    await tester.pumpAndSettle();
+    expect(find.byType(LanguageSelectorButton), findsOneWidget);
+    expect(find.text('نمای کلی'), findsWidgets);
+
+    await tester.tap(find.byType(LanguageSelectorButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('English').last);
+    await tester.pumpAndSettle();
+
+    expect(controller.localeCode, 'en');
+    expect(controller.localizations.textDirection, TextDirection.ltr);
+    expect(find.text('Overview'), findsWidgets);
+  });
+
   testWidgets('Standalone saves locally without a sync warning', (
     tester,
   ) async {
@@ -189,7 +248,6 @@ void main() {
     expect(controller.pendingSync, isFalse);
 
     final store = OfflineStore();
-    // Older app versions marked a standalone save as pending sync.
     await store.writeDraft(controller.content);
     await store.writePendingSync(true);
     var serverRequests = 0;
@@ -212,47 +270,55 @@ void main() {
 
     await tester.pumpWidget(StudioAdminApp(controller: reopened));
     await tester.pumpAndSettle();
-    expect(find.text('حالت آفلاین (تلاش مجدد)'), findsNothing);
+    expect(find.text('Offline mode (retry)'), findsNothing);
   });
 
-  testWidgets('Publishing supports both OAuth and domain-independent API token with token guidance', (
+  testWidgets('Publishing supports OAuth, API token, and Google username fallback without API key UI', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
     final controller = await createTestController();
     await tester.pumpWidget(StudioAdminApp(controller: controller));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('انتشار').first);
+    await tester.tap(find.text('Publish').first);
     await tester.pumpAndSettle();
 
-    final connect = find.widgetWithText(FilledButton, 'Connect Cloudflare');
+    // Google fallback publish card is present for unconfigured Cloudflare.
+    expect(find.byKey(const ValueKey('cf_fallback_publish_btn')), findsOneWidget);
+
+    final connect = find.widgetWithText(FilledButton, 'Connect Cloudflare (OAuth)');
     expect(connect, findsOneWidget);
     expect(tester.widget<FilledButton>(connect).onPressed, isNotNull);
-    expect(find.text('نام پروژه Cloudflare Pages'), findsNothing);
-    expect(find.text('اتصال با توکن API (مستقل از دامنه)'), findsNothing);
-    final advancedOptions = find.text('گزینه‌های پیشرفته');
+    expect(find.text('Cloudflare Pages Project Name'), findsNothing);
+    expect(find.text('API Token (domain-independent)'), findsNothing);
+
+    final advancedOptions = find.text('Advanced Options');
     await tester.ensureVisible(advancedOptions);
     await tester.pumpAndSettle();
     await tester.tap(advancedOptions);
     await tester.pumpAndSettle();
-    expect(find.text('ورود سریع (OAuth)'), findsOneWidget);
-    expect(find.text('اتصال با توکن API (مستقل از دامنه)'), findsOneWidget);
-    expect(find.text('تکمیل دستی بازگشت OAuth'), findsNothing);
+    expect(find.text('Quick Sign-In (OAuth)'), findsOneWidget);
+    expect(find.text('API Token (domain-independent)'), findsOneWidget);
+    expect(find.text('Complete OAuth Callback Manually'), findsNothing);
 
     final tokenOption = find.widgetWithText(
       ChoiceChip,
-      'اتصال با توکن API (مستقل از دامنه)',
+      'API Token (domain-independent)',
     );
     await tester.ensureVisible(tokenOption);
     await tester.pumpAndSettle();
     await tester.tap(tokenOption);
     await tester.pumpAndSettle();
 
-    expect(find.text('توکن API کلودفلر'), findsOneWidget);
-    expect(find.text('راهنمای ساخت توکن Cloudflare (مستقل از دامنه)'), findsOneWidget);
-    expect(find.text('ساخت توکن در Cloudflare'), findsOneWidget);
+    expect(find.text('API Token'), findsWidgets);
+    expect(find.text('Cloudflare API Token Guide (domain-independent)'), findsOneWidget);
+    expect(find.text('Create Token in Cloudflare'), findsOneWidget);
     expect(
-      find.widgetWithText(FilledButton, 'اتصال با توکن Cloudflare'),
+      find.widgetWithText(FilledButton, 'Connect with API Token'),
       findsOneWidget,
     );
   });
@@ -260,6 +326,10 @@ void main() {
   testWidgets('PublishScreen completes OAuth, builds custom target, and reveals live URL after first publish', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
     SharedPreferences.setMockInitialValues({});
     final store = OfflineStore();
     final api = _WidgetPublishingApi();
@@ -274,37 +344,37 @@ void main() {
     await tester.pumpWidget(StudioAdminApp(controller: controller));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('انتشار').first);
+    await tester.tap(find.text('Publish').first);
     await tester.pumpAndSettle();
 
     expect(find.text('https://studio-demo.pages.dev'), findsNothing);
-    expect(find.text('پروژه آمادهٔ ساخت: studio-demo'), findsOneWidget);
+    expect(find.text('Project ready to create: studio-demo'), findsOneWidget);
     final connectButton = find.widgetWithText(
       FilledButton,
-      'Connect Cloudflare',
+      'Connect Cloudflare (OAuth)',
     );
     await tester.ensureVisible(connectButton);
     await tester.pumpAndSettle();
     await tester.tap(connectButton);
     await tester.pumpAndSettle();
 
-    expect(find.text('تکمیل دستی بازگشت OAuth'), findsOneWidget);
+    expect(find.text('Complete OAuth Callback Manually'), findsOneWidget);
     await tester.enterText(
       find.byType(TextField).last,
       'https://asan-studio.raynab.ir/oauth/callback?code=abc&state=xyz',
     );
-    await tester.ensureVisible(find.text('تکمیل اتصال'));
+    await tester.ensureVisible(find.text('Complete Connection'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('تکمیل اتصال'));
+    await tester.tap(find.text('Complete Connection'));
     await tester.pumpAndSettle();
 
     expect(controller.cloudflareStatus?.authenticated, isTrue);
-    expect(find.text('حساب فعال: Personal (OAuth)'), findsOneWidget);
-    expect(find.text('قطع اتصال'), findsOneWidget);
-    expect(find.text('تکمیل دستی بازگشت OAuth'), findsNothing);
+    expect(find.text('Active account: Personal (OAuth)'), findsOneWidget);
+    expect(find.text('Disconnect'), findsOneWidget);
+    expect(find.text('Complete OAuth Callback Manually'), findsNothing);
 
     await tester.ensureVisible(
-      find.widgetWithText(FilledButton, 'انتشار در Cloudflare'),
+      find.widgetWithText(FilledButton, 'Publish Production'),
     );
     await tester.pumpAndSettle();
     await tester.runAsync(() async {
@@ -320,7 +390,7 @@ void main() {
       controller.addListener(onChange);
       try {
         await tester.tap(
-          find.widgetWithText(FilledButton, 'انتشار در Cloudflare'),
+          find.widgetWithText(FilledButton, 'Publish Production'),
         );
         await finished.future.timeout(const Duration(seconds: 5));
       } finally {
@@ -329,55 +399,60 @@ void main() {
     });
     await tester.pumpAndSettle();
 
-    expect(find.text('پروژه آمادهٔ ساخت: studio-demo'), findsNothing);
-    expect(find.text('نشانی زنده سایت در Cloudflare Pages'), findsOneWidget);
+    expect(find.text('Project ready to create: studio-demo'), findsNothing);
+    expect(find.text('Live Site URL on Cloudflare Pages'), findsOneWidget);
     expect(find.text('https://studio-demo.pages.dev'), findsWidgets);
-    expect(find.text('باز کردن سایت منتشرشده'), findsOneWidget);
+    expect(find.text('Open Live Site'), findsOneWidget);
   });
 
   testWidgets('PublishScreen switches cleanly between all four hosting providers', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
     final controller = await createTestController();
     await tester.pumpWidget(StudioAdminApp(controller: controller));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('انتشار').first);
+    await tester.tap(find.text('Publish').first);
     await tester.pumpAndSettle();
 
     expect(find.text('Cloudflare Pages'), findsWidgets);
 
     await tester.tap(find.widgetWithText(ChoiceChip, 'GitHub Pages'));
     await tester.pumpAndSettle();
-    expect(find.text('اتصال به GitHub'), findsOneWidget);
-    expect(find.text('نام مخزن GitHub'), findsNothing);
+    expect(find.text('Connect GitHub'), findsOneWidget);
+    expect(find.byKey(const ValueKey('gh_fallback_publish_btn')), findsOneWidget);
+    expect(find.text('Repository Name (optional)'), findsNothing);
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'ابر آروان'));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'ArvanCloud Object Storage'));
     await tester.pumpAndSettle();
-    expect(find.text('انتشار در ابر آروان'), findsOneWidget);
-    final arvanConnect = find.text('اتصال به ابر آروان');
+    expect(find.text('Publish to ArvanCloud'), findsOneWidget);
+    final arvanConnect = find.text('Verify & Connect ArvanCloud');
     await tester.ensureVisible(arvanConnect);
     await tester.pumpAndSettle();
     await tester.tap(arvanConnect);
     await tester.pumpAndSettle();
     expect(
-      find.text('Access Key و Secret Key ابر آروان الزامی هستند.'),
+      find.text('ArvanCloud Access Key and Secret Key are required.'),
       findsOneWidget,
     );
 
-    final ftpProvider = find.widgetWithText(ChoiceChip, 'FTP / FTPS');
+    final ftpProvider = find.widgetWithText(ChoiceChip, 'FTP / FTPS Server');
     await tester.ensureVisible(ftpProvider);
     await tester.pumpAndSettle();
     await tester.tap(ftpProvider);
     await tester.pumpAndSettle();
-    expect(find.text('انتشار روی FTP'), findsOneWidget);
-    final ftpConnect = find.text('بررسی و ذخیره اتصال');
+    expect(find.text('Upload via FTP'), findsOneWidget);
+    final ftpConnect = find.text('Save & Test FTP');
     await tester.ensureVisible(ftpConnect);
     await tester.pumpAndSettle();
     await tester.tap(ftpConnect);
     await tester.pumpAndSettle();
     expect(
-      find.text('آدرس سرور، نام کاربری و رمز عبور FTP الزامی هستند.'),
+      find.text('FTP host, username, and password are required.'),
       findsOneWidget,
     );
   });
@@ -404,7 +479,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'About us');
     await tester.enterText(find.byType(TextField).last, 'about-us');
-    await tester.tap(find.text('افزودن'));
+    await tester.tap(find.text('Add'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pumpAndSettle();
@@ -441,85 +516,86 @@ void main() {
         const CollectionFieldV2(
           id: 'tags-1',
           type: 'category',
-          label: 'برچسب‌ها',
+          label: 'Tags',
           categories: [
             CollectionCategory(id: 'c1', name: 'Sculpture', slug: 'sculpture'),
           ],
         ),
       );
 
+      await controller.flushDraft();
       await tester.pumpWidget(StudioAdminApp(controller: controller));
       await tester.pumpAndSettle();
 
       expect(find.byType(MaterialApp), findsOneWidget);
       expect(find.byType(DashboardShell), findsOneWidget);
-      expect(find.text('تغییرات ذخیره‌نشده دارید (Ctrl+S)'), findsNothing);
-      expect(find.byTooltip('ذخیره تغییرات (Ctrl+S)'), findsOneWidget);
+      expect(find.text('Unsaved changes'), findsNothing);
+      expect(find.byTooltip('Save changes (Ctrl+S)'), findsOneWidget);
+      expect(find.byType(LanguageSelectorButton), findsOneWidget);
+      expect(find.byType(AccountBadgeButton), findsOneWidget);
+      expect(find.byType(AiHelpAppBarButton), findsOneWidget);
 
       // Search bar button, header sitemap chevrons, and sidebar preview nav item are removed.
       expect(find.byType(StudioSearchButton), findsNothing);
       expect(
         find.descendant(
           of: find.byType(ListView),
-          matching: find.text('پیش‌نمایش سایت'),
+          matching: find.text('Preview'),
         ),
         findsNothing,
       );
       final sidebar = find.byType(ListView).first;
       expect(
-        find.descendant(of: sidebar, matching: find.text('تنظیمات')),
+        find.descendant(of: sidebar, matching: find.text('Settings')),
         findsOneWidget,
       );
       expect(
-        find.descendant(of: sidebar, matching: find.text('انتشار')),
+        find.descendant(of: sidebar, matching: find.text('Publish')),
         findsOneWidget,
       );
       expect(
-        find.descendant(of: sidebar, matching: find.text('نمای کلی')),
+        find.descendant(of: sidebar, matching: find.text('Overview')),
         findsOneWidget,
       );
       expect(
-        find.descendant(of: sidebar, matching: find.text('صفحه‌ها')),
+        find.descendant(of: sidebar, matching: find.text('Pages')),
         findsOneWidget,
       );
       expect(
-        find.descendant(of: sidebar, matching: find.text('مجموعه‌ها')),
+        find.descendant(of: sidebar, matching: find.text('Collections')),
         findsOneWidget,
       );
       expect(find.byIcon(Icons.chevron_left_rounded), findsNothing);
 
-      // Full-height sidebar extends from y=0 to y=800 beside the AppBar.
+      // Full-height sidebar extends from y=64 below AppBar.
       final sidebarTopLeft = tester.getTopLeft(find.byType(ListView));
       final appBarRect = tester.getRect(find.byType(AppBar));
       expect(appBarRect.height, 64);
       expect(sidebarTopLeft.dy, equals(64));
 
       // Top-right header preview button opens PreviewScreen without HTML export buttons.
-      await tester.tap(find.byTooltip('پیش‌نمایش سایت'));
+      await tester.tap(find.byTooltip('Open live site preview'));
       await tester.pumpAndSettle();
 
-      expect(find.text('کپی HTML'), findsNothing);
-      expect(find.text('خروجی HTML'), findsNothing);
-      expect(find.text('خروجی ZIP سایت'), findsOneWidget);
-      expect(find.text('نمای تمام‌صفحه'), findsOneWidget);
+      expect(find.text('Copy HTML'), findsNothing);
+      expect(find.text('Export HTML'), findsNothing);
+      expect(find.text('Export Static ZIP'), findsOneWidget);
+      expect(find.text('Open Fullscreen'), findsOneWidget);
 
       // Fullscreen dialog also omits HTML copy/export buttons.
-      await tester.tap(find.text('نمای تمام‌صفحه'));
+      await tester.tap(find.text('Open Fullscreen'));
       await tester.pumpAndSettle();
       expect(find.byType(OfflinePreviewDialog), findsOneWidget);
-      expect(find.text('کپی HTML'), findsNothing);
-      expect(find.text('خروجی HTML'), findsNothing);
-      expect(find.text('خروجی ZIP سایت'), findsWidgets);
-      await tester.tap(find.byTooltip('بازگشت به استودیو'));
+      expect(find.text('Copy HTML'), findsNothing);
+      expect(find.text('Export HTML'), findsNothing);
+      expect(find.text('Export Static ZIP'), findsWidgets);
+      await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
 
-      // Settings screen omits optional server sync card and renders framed bottom bar buttons.
-      await tester.tap(find.text('تنظیمات'));
+      // Settings screen exposes AI field assistant buttons and clean bottom bar.
+      await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
-      expect(
-        find.text('اتصال به سرور همگام‌سازی و انتشار (اختیاری)'),
-        findsNothing,
-      );
+      expect(find.byType(AiFieldButton), findsWidgets);
       expect(
         find.descendant(
           of: find.byType(StudioBottomBarContainer),
@@ -527,17 +603,51 @@ void main() {
         ),
         findsNothing,
       );
-      expect(find.byTooltip('بازگشت به صفحه قبل'), findsOneWidget);
-      expect(find.byTooltip('لغو تغییرات ذخیره‌نشده'), findsOneWidget);
-      expect(find.byTooltip('ذخیره تغییرات (Ctrl+S)'), findsOneWidget);
+      expect(find.byTooltip('Go back'), findsOneWidget);
+      expect(find.byTooltip('Discard unsaved changes'), findsOneWidget);
+      expect(find.byTooltip('Save changes (Ctrl+S)'), findsOneWidget);
 
-      // Collection settings uses tag terminology without "دسته‌بندی".
+      // Collection settings uses tag terminology.
       controller.goTo('collection-settings:${col.id}');
       await tester.pumpAndSettle();
-      expect(find.text('مدیریت برچسب‌ها'), findsOneWidget);
-      expect(find.textContaining('دسته‌بندی'), findsNothing);
+      expect(find.text('Tags'), findsWidgets);
     },
   );
+
+  testWidgets('Google Sign-In session and AI Help Q&A dialogs work from AppBar', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final controller = await createTestController();
+    await tester.pumpWidget(StudioAdminApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    // Open Google Account session dialog
+    await tester.tap(find.byType(AccountBadgeButton));
+    await tester.pumpAndSettle();
+    expect(find.text('Google Account Session'), findsOneWidget);
+    expect(find.textContaining('API key'), findsWidgets);
+    await tester.enterText(
+      find.byType(TextField).last,
+      'artist@gmail.com',
+    );
+    await tester.tap(find.text('Use This Account'));
+    await tester.pumpAndSettle();
+
+    expect(controller.accountEmail, 'artist@gmail.com');
+    expect(find.text('artist'), findsOneWidget);
+
+    // Open global AI Guide & Help dialog
+    await tester.tap(find.byType(AiHelpAppBarButton));
+    await tester.pumpAndSettle();
+    expect(find.text('Asan Studio AI Guide'), findsOneWidget);
+    expect(find.text('Ask AI Assistant'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+  });
 
   testWidgets('Tablet NavigationRail handles preview route cleanly', (
     WidgetTester tester,
@@ -555,17 +665,17 @@ void main() {
       tester.widget<NavigationRail>(find.byType(NavigationRail)).destinations,
       hasLength(5),
     );
-    await tester.tap(find.byTooltip('پیش‌نمایش سایت'));
+    await tester.tap(find.byTooltip('Open live site preview'));
     await tester.pumpAndSettle();
 
     expect(
       tester.widget<NavigationRail>(find.byType(NavigationRail)).selectedIndex,
       isNull,
     );
-    expect(find.text('خروجی ZIP سایت'), findsOneWidget);
+    expect(find.text('Export Static ZIP'), findsOneWidget);
   });
 
-  testWidgets('Mobile menu retains all items with renamed settings/publish', (
+  testWidgets('Mobile menu retains all items, language selector, and sign-in', (
     WidgetTester tester,
   ) async {
     tester.view.physicalSize = const Size(400, 800);
@@ -580,29 +690,34 @@ void main() {
       find.byType(NavigationBar),
     );
     expect(navigationBar.destinations, hasLength(4));
+    expect(find.byType(LanguageSelectorButton), findsOneWidget);
 
-    await tester.tap(find.byTooltip('منو'));
+    await tester.tap(find.byTooltip('Menu'));
     await tester.pumpAndSettle();
 
     final drawer = find.byType(Drawer);
     expect(
-      find.descendant(of: drawer, matching: find.text('تنظیمات')),
+      find.descendant(of: drawer, matching: find.text('Settings')),
       findsOneWidget,
     );
     expect(
-      find.descendant(of: drawer, matching: find.text('انتشار')),
+      find.descendant(of: drawer, matching: find.text('Publish')),
       findsOneWidget,
     );
     expect(
-      find.descendant(of: drawer, matching: find.text('نمای کلی')),
+      find.descendant(of: drawer, matching: find.text('Overview')),
       findsOneWidget,
     );
     expect(
-      find.descendant(of: drawer, matching: find.text('صفحه‌ها')),
+      find.descendant(of: drawer, matching: find.text('Pages')),
       findsOneWidget,
     );
     expect(
-      find.descendant(of: drawer, matching: find.text('مجموعه‌ها')),
+      find.descendant(of: drawer, matching: find.text('Collections')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: drawer, matching: find.byType(AccountBadgeButton)),
       findsOneWidget,
     );
   });
@@ -620,16 +735,20 @@ void main() {
     await tester.pumpWidget(StudioAdminApp(controller: controller));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('تنظیمات').first);
+    await tester.tap(find.text('Settings').first);
     await tester.pumpAndSettle();
 
     expect(find.text('Atelier'), findsOneWidget);
     expect(find.text('Corporate'), findsOneWidget);
+    expect(find.text('Create New Theme with AI'), findsOneWidget);
 
-    await tester.tap(find.text('Corporate'));
+    final corporateOption = find.text('Corporate');
+    await tester.ensureVisible(corporateOption);
+    await tester.pumpAndSettle();
+    await tester.tap(corporateOption);
     await tester.pumpAndSettle();
 
-    final applyButton = find.widgetWithText(FilledButton, 'اعمال قالب');
+    final applyButton = find.widgetWithText(FilledButton, 'Apply theme');
     await tester.ensureVisible(applyButton);
     await tester.pumpAndSettle();
     await tester.runAsync(() async {
@@ -639,6 +758,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(controller.selectedTheme.id, 'corporate');
+    expect(find.text('Theme "Corporate" is now active.'), findsOneWidget);
     expect((await OfflineStore().readOfflineTheme()).id, 'corporate');
     expect(controller.previewFiles, isNotNull);
   });

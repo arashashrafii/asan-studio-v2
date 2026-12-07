@@ -95,7 +95,7 @@ test('Flutter previews and exports one Hugo build with the network disabled', {
 
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
   await page.locator('flt-semantics-placeholder').evaluate((node) => node.click());
-  await page.getByRole('button', { name: 'سایت خالی' }).waitFor({ state: 'attached' });
+  await page.getByRole('button', { name: 'Empty Site' }).waitFor({ state: 'attached' });
   await page.evaluate(async () => {
     await window.asanHugoReady;
     await window.asanHugoAssetsReady;
@@ -115,25 +115,25 @@ test('Flutter previews and exports one Hugo build with the network disabled', {
 
   await context.setOffline(true);
   assert.equal(await page.evaluate(() => fetch('/network-probe').then(() => true, () => false)), false);
-  await page.getByRole('img', { name: 'پیش‌نمایش قالب Atelier' }).click();
-  await page.getByRole('button', { name: 'داده نمونه' }).click();
-  await page.getByRole('button', { name: 'پیش‌نمایش سایت', exact: true }).first().click();
-  const frameSelector = 'iframe[title="پیش‌نمایش Hugo"]';
+  await page.getByRole('img', { name: 'Preview of Atelier' }).click();
+  await page.getByRole('button', { name: 'Sample Data' }).click();
+  await page.getByRole('button', { name: 'Open live site preview', exact: true }).first().click();
+  const frameSelector = 'iframe[title="Hugo Preview"]';
   const frame = page.frameLocator(frameSelector);
   await frame.locator('a[href="/about/"]').first().click({ timeout: 180_000 });
   await frame.locator('h1').filter({ hasText: 'About' }).first().waitFor();
+  await frame.locator('a[href="/"]').first().click();
+  await frame.locator('a[href="/about/"]').first().waitFor();
   await page.waitForFunction((selector) => {
     const doc = document.querySelector(selector)?.contentDocument;
     return [...(doc?.images ?? [])].some((image) =>
       image.src.startsWith('blob:') && image.complete && image.naturalWidth > 0);
   }, frameSelector);
-  await frame.locator('a[href="/"]').first().click();
-  await frame.locator('a[href="/about/"]').first().waitFor();
   assert.equal(await page.locator(frameSelector).evaluate((iframe) =>
     iframe.contentDocument.title), 'Sara Rahanjam');
 
   const downloaded = page.waitForEvent('download', { timeout: 180_000 });
-  await page.getByRole('button', { name: 'خروجی ZIP سایت', exact: true }).click();
+  await page.getByRole('button', { name: 'Export Static ZIP', exact: true }).click();
   const download = await downloaded;
   const files = readStoredZip(await readFile(await download.path()));
   const rendered = await page.evaluate(() => window.testHugoResult);
@@ -180,7 +180,7 @@ test('User sees dynamic Hugo themes, selects Corporate, and switches themes offl
 
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
   await page.locator('flt-semantics-placeholder').evaluate((node) => node.click());
-  await page.getByRole('button', { name: 'سایت خالی' }).waitFor({ state: 'attached' });
+  await page.getByRole('button', { name: 'Empty Site' }).waitFor({ state: 'attached' });
   await page.evaluate(async () => {
     await window.asanHugoReady;
     await window.asanHugoAssetsReady;
@@ -195,24 +195,24 @@ test('User sees dynamic Hugo themes, selects Corporate, and switches themes offl
   });
 
   await context.setOffline(true);
-  await page.getByRole('img', { name: 'پیش‌نمایش قالب Atelier' }).waitFor();
-  await page.getByRole('img', { name: 'پیش‌نمایش قالب Corporate' }).click();
-  await page.getByRole('button', { name: 'داده نمونه' }).click();
-  await page.getByRole('button', { name: 'پیش‌نمایش سایت', exact: true }).first().click();
+  await page.getByRole('img', { name: 'Preview of Atelier' }).waitFor();
+  await page.getByRole('img', { name: 'Preview of Corporate' }).click();
+  await page.getByRole('button', { name: 'Sample Data' }).click();
+  await page.getByRole('button', { name: 'Open live site preview', exact: true }).first().click();
 
-  const frameSelector = 'iframe[title="پیش‌نمایش Hugo"]';
+  const frameSelector = 'iframe[title="Hugo Preview"]';
   const frame = page.frameLocator(frameSelector);
   await frame.locator('.corp-hero').first().waitFor({ timeout: 180_000 });
   assert.match(await page.evaluate(() => window.lastHugoIndex), /corp-hero/);
 
-  await page.getByText('تنظیمات').first().click();
+  await page.getByText('Settings').first().click();
   const atelierChoice = page.getByRole('radio', { name: /Atelier/ }).first();
   await atelierChoice.scrollIntoViewIfNeeded();
   await atelierChoice.click();
-  const applyTheme = page.getByRole('button', { name: 'اعمال قالب' });
+  const applyTheme = page.getByRole('button', { name: 'Apply theme' });
   await applyTheme.scrollIntoViewIfNeeded();
   await applyTheme.click();
-  await page.getByText('قالب Atelier ساخته و فعال شد.').waitFor({ timeout: 180_000 });
+  await page.getByRole('group', { name: /Theme "Atelier" is now active\./ }).waitFor({ state: 'attached', timeout: 180_000 });
   const switchedIndex = await page.evaluate(() => window.lastHugoIndex);
   assert.match(switchedIndex, /<section class="hero">/);
   assert.doesNotMatch(switchedIndex, /<section class="corp-hero">/);

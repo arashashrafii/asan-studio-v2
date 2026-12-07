@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_quill/flutter_quill.dart';
+import 'core/i18n/studio_localizations.dart';
 import 'core/theme/studio_theme.dart';
 import 'screens/dashboard_shell.dart';
 import 'services/api_client.dart';
@@ -12,7 +13,7 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   final store = OfflineStore();
   final mediaService = OfflineMediaService(store);
-  final api = StudioApiClient();
+  final api = StudioApiClient(store: store);
   final controller = StudioController(
     store: store,
     mediaService: mediaService,
@@ -32,14 +33,12 @@ class StudioAdminApp extends StatelessWidget {
     return AnimatedBuilder(
       animation: controller,
       builder: (context, _) {
+        final l10n = controller.l10n;
         return MaterialApp(
-          title: 'Asan Studio · پنل مدیریت',
+          title: l10n.t('app.adminTitle'),
           debugShowCheckedModeBanner: false,
-          locale: const Locale('fa', 'IR'),
-          supportedLocales: const [
-            Locale('fa', 'IR'),
-            Locale('en', 'US'),
-          ],
+          locale: controller.flutterLocale,
+          supportedLocales: StudioLocaleRegistry.supportedFlutterLocales,
           localizationsDelegates: const [
             GlobalMaterialLocalizations.delegate,
             GlobalWidgetsLocalizations.delegate,
@@ -50,9 +49,12 @@ class StudioAdminApp extends StatelessWidget {
           darkTheme: StudioTheme.dark(),
           themeMode: controller.themeMode,
           builder: (context, child) {
-            return Directionality(
-              textDirection: TextDirection.rtl,
-              child: child ?? const SizedBox.shrink(),
+            return StudioLocalizationScope(
+              localizations: l10n,
+              child: Directionality(
+                textDirection: controller.textDirection,
+                child: child ?? const SizedBox.shrink(),
+              ),
             );
           },
           home: DashboardShell(controller: controller),

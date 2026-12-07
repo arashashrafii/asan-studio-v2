@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../core/i18n/studio_localizations.dart';
 import '../core/theme/studio_theme.dart';
 import '../state/studio_controller.dart';
 import '../widgets/hugo_preview_frame.dart';
@@ -35,6 +36,7 @@ class _PreviewScreenState extends State<PreviewScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final controller = widget.controller;
     final data = controller.content;
     if (data == null) return const SizedBox.shrink();
@@ -48,37 +50,38 @@ class _PreviewScreenState extends State<PreviewScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudioPageHeader(
-          title: 'پیش‌نمایش سایت',
-          subtitle:
-              'خروجی واقعی ساخته شده با Hugo (${controller.selectedTheme.name})؛ صفحه‌ها و مسیرها را مستقیماً بررسی کنید.',
+          title: l10n.t('preview.title'),
+          subtitle: l10n.tf('preview.subtitleWithTheme', {
+            'theme': controller.selectedTheme.name,
+          }),
           actions: [
             if (files != null && !StudioBreakpoints.isMobile(screenSize.width))
               SegmentedButton<_PreviewViewport>(
                 showSelectedIcon: false,
-                segments: const [
+                segments: [
                   ButtonSegment(
                     value: _PreviewViewport.desktop,
-                    icon: Icon(
+                    icon: const Icon(
                       Icons.desktop_windows_outlined,
                       size: StudioIconSize.sm,
                     ),
-                    tooltip: 'نمای دسکتاپ',
+                    tooltip: l10n.t('preview.viewportDesktop'),
                   ),
                   ButtonSegment(
                     value: _PreviewViewport.tablet,
-                    icon: Icon(
+                    icon: const Icon(
                       Icons.tablet_mac_outlined,
                       size: StudioIconSize.sm,
                     ),
-                    tooltip: 'نمای تبلت (768px)',
+                    tooltip: l10n.t('preview.viewportTablet'),
                   ),
                   ButtonSegment(
                     value: _PreviewViewport.mobile,
-                    icon: Icon(
+                    icon: const Icon(
                       Icons.phone_iphone_rounded,
                       size: StudioIconSize.sm,
                     ),
-                    tooltip: 'نمای موبایل (390px)',
+                    tooltip: l10n.t('preview.viewportMobile'),
                   ),
                 ],
                 selected: {_viewport},
@@ -92,7 +95,7 @@ class _PreviewScreenState extends State<PreviewScreen> {
                 Icons.folder_zip_outlined,
                 size: StudioIconSize.md,
               ),
-              label: const Text('خروجی ZIP سایت'),
+              label: Text(l10n.t('preview.downloadZipButton')),
             ),
             FilledButton.tonalIcon(
               onPressed: () {
@@ -105,14 +108,14 @@ class _PreviewScreenState extends State<PreviewScreen> {
                 Icons.open_in_full_rounded,
                 size: StudioIconSize.md,
               ),
-              label: const Text('نمای تمام‌صفحه'),
+              label: Text(l10n.t('preview.openFullscreen')),
             ),
           ],
         ),
         if (controller.busy && files == null)
-          const Card(
+          Card(
             child: StudioLoadingState(
-              label: 'در حال ساخت پیش‌نمایش واقعی Hugo…',
+              label: l10n.t('preview.buildingHugo'),
             ),
           )
         else if (files != null)
@@ -161,7 +164,7 @@ class _PreviewScreenState extends State<PreviewScreen> {
           Center(
             child: OutlinedButton(
               onPressed: controller.busy ? null : controller.buildLocalSite,
-              child: const Text('ساخت پیش‌نمایش Hugo'),
+              child: Text(l10n.t('preview.buildButton')),
             ),
           ),
       ],

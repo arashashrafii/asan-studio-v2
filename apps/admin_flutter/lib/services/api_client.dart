@@ -866,6 +866,17 @@ class StudioApiClient implements StudioApiGateway {
     for (final t in embedded) {
       byId.putIfAbsent(t.id, () => t.copyWith(status: 'installed'));
     }
+    final customThemes = await _store.readCustomThemes();
+    for (final custom in customThemes) {
+      if (byId.containsKey(custom.id)) continue;
+      final saved = await _store.readInstalledThemeBundle(custom.id);
+      if (saved != null && saved.isNotEmpty) {
+        try {
+          registerLocalThemeBundle(custom.id, base64Decode(saved));
+          byId[custom.id] = custom.copyWith(status: 'installed');
+        } catch (_) {}
+      }
+    }
     for (final item in catalog) {
       if (!item.compatible || byId.containsKey(item.id)) continue;
       final saved = await _store.readInstalledThemeBundle(item.id);

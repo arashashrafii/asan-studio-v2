@@ -108,7 +108,7 @@ class GitHubPagesPublisher {
   }) async {
     final cleanToken = token.trim();
     if (cleanToken.isEmpty) {
-      throw const ApiException('لطفاً توکن دسترسی GitHub را وارد کنید.');
+      throw const ApiException('Please enter your GitHub access token.');
     }
     await _fetchUserAndRepos(cleanToken);
     await _secrets.writeSecret(_tokenKey, cleanToken);
@@ -147,7 +147,7 @@ class GitHubPagesPublisher {
     final userJson = await _requestJson('GET', '/user', token: token);
     final login = userJson['login'];
     if (login is! String || login.isEmpty) {
-      throw const ApiException('حساب کاربری GitHub تأیید نشد.');
+      throw const ApiException('Could not verify GitHub user account.');
     }
     _username = login;
     try {
@@ -175,7 +175,7 @@ class GitHubPagesPublisher {
   }) async {
     final token = _cachedToken ?? await _secrets.readSecret(_tokenKey);
     if (token == null || token.isEmpty) {
-      throw const ApiException('ابتدا حساب GitHub خود را متصل کنید.');
+      throw const ApiException('Connect your GitHub account first.');
     }
     if (_username == null || _username!.isEmpty) {
       await _fetchUserAndRepos(token);
@@ -204,13 +204,13 @@ class GitHubPagesPublisher {
       '.nojekyll': Uint8List(0),
     };
 
-    onProgress?.call('در حال بررسی مخزن GitHub ($owner/$repo)...');
+    onProgress?.call('Checking GitHub repository ($owner/$repo)...');
     Map<String, dynamic>? repoMeta;
     try {
       repoMeta = await _requestJson('GET', '/repos/$owner/$repo', token: token);
     } on ApiException catch (e) {
       if (e.statusCode != 404) rethrow;
-      onProgress?.call('در حال ساخت مخزن جدید «$repo» در GitHub...');
+      onProgress?.call('Creating new GitHub repository "$repo"...');
       repoMeta = await _requestJson(
         'POST',
         '/user/repos',
@@ -259,7 +259,7 @@ class GitHubPagesPublisher {
       }
 
       if (seedSha == null) {
-        onProgress?.call('در حال مقداردهی اولیهٔ شاخهٔ انتشار در GitHub...');
+        onProgress?.call('Initializing GitHub Pages branch...');
         final initResp = await _requestJson(
           'PUT',
           '/repos/$owner/$repo/contents/.nojekyll',
@@ -279,7 +279,7 @@ class GitHubPagesPublisher {
       }
     }
 
-    onProgress?.call('در حال مقایسهٔ فایل‌ها با نسخهٔ فعلی روی GitHub...');
+    onProgress?.call('Comparing files with live GitHub tree...');
     final remoteBlobs = <String, String>{};
     if (headCommitSha != null) {
       final commitJson = await _requestJson(
@@ -354,7 +354,7 @@ class GitHubPagesPublisher {
         unchangedFiles: unchangedPaths.length,
         deletedFiles: 0,
         message: !ready
-            ? 'انتشار GitHub Pages ثبت شد، اما دسترسی عمومی به نسخهٔ جدید هنوز تأیید نشده است.'
+            ? 'GitHub Pages deployment committed, awaiting public build verification.'
             : IncrementalPublishHelper.formatIncrementalSummary(
           hostLabel: 'GitHub Pages',
           added: 0,
@@ -370,7 +370,7 @@ class GitHubPagesPublisher {
     for (var i = 0; i < pathsToUpload.length; i++) {
       final path = pathsToUpload[i];
       onProgress?.call(
-        'بارگذاری فایل‌های تغییریافته در GitHub (${i + 1} از ${pathsToUpload.length})...',
+        'Uploading changed files to GitHub (${i + 1} / ${pathsToUpload.length})...',
       );
       final blobResp = await _requestJson(
         'POST',
@@ -383,12 +383,12 @@ class GitHubPagesPublisher {
       );
       final sha = blobResp['sha'] as String?;
       if (sha == null || sha.isEmpty) {
-        throw ApiException('ثبت فایل «$path» در GitHub ناموفق بود.');
+        throw ApiException('Failed to create blob for "$path" on GitHub.');
       }
       uploadedBlobShas[path] = sha;
     }
 
-    onProgress?.call('در حال ثبت نسخهٔ جدید و حذف فایل‌های قدیمی در GitHub...');
+    onProgress?.call('Committing new site tree to GitHub...');
     final treeEntries = <Map<String, String>>[
       for (final path in sortedPaths)
         {
@@ -435,7 +435,7 @@ class GitHubPagesPublisher {
       );
     }
 
-    onProgress?.call('در حال اطمینان از فعال‌بودن GitHub Pages...');
+    onProgress?.call('Ensuring GitHub Pages is enabled...');
     final pagesUrl = await _ensurePagesEnabled(
       owner: owner,
       repo: repo,
@@ -460,7 +460,7 @@ class GitHubPagesPublisher {
       unchangedFiles: unchangedPaths.length,
       deletedFiles: deletedPaths.length,
       message: !ready
-            ? 'انتشار GitHub Pages ثبت شد، اما دسترسی عمومی به نسخهٔ جدید هنوز تأیید نشده است.'
+            ? 'GitHub Pages deployment committed, awaiting public build verification.'
             : IncrementalPublishHelper.formatIncrementalSummary(
         hostLabel: 'GitHub Pages',
         added: addedPaths.length,
@@ -509,7 +509,7 @@ class GitHubPagesPublisher {
     required String url,
     void Function(String message)? onProgress,
   }) async {
-    onProgress?.call('در حال بررسی ساخت نسخهٔ جدید در GitHub Pages...');
+    onProgress?.call('Checking GitHub Pages build status...');
     for (var attempt = 0; attempt < 5; attempt++) {
       Map<String, dynamic>? build;
       try {
@@ -524,8 +524,8 @@ class GitHubPagesPublisher {
           final error = build['error'];
           final detail = error is Map ? error['message'] : null;
           throw ApiException(detail is String && detail.isNotEmpty
-              ? 'ساخت GitHub Pages ناموفق بود. $detail'
-              : 'ساخت GitHub Pages ناموفق بود.');
+              ? 'GitHub Pages build failed: $detail'
+              : 'GitHub Pages build failed.');
         }
         if (build['status'] == 'built') {
           try {
@@ -552,7 +552,7 @@ class GitHubPagesPublisher {
     final response = await _send(method, path, token: token, body: body);
     final decoded = jsonDecode(utf8.decode(response.bodyBytes));
     if (decoded is Map<String, dynamic>) return decoded;
-    throw const ApiException('پاسخ GitHub قالب معتبری ندارد.');
+    throw const ApiException('Invalid GitHub API response format.');
   }
 
   Future<List<dynamic>> _requestList(
@@ -563,7 +563,7 @@ class GitHubPagesPublisher {
     final response = await _send(method, path, token: token);
     final decoded = jsonDecode(utf8.decode(response.bodyBytes));
     if (decoded is List<dynamic>) return decoded;
-    throw const ApiException('پاسخ فهرست GitHub قالب معتبری ندارد.');
+    throw const ApiException('Invalid GitHub list response format.');
   }
 
   Future<http.Response> _send(
@@ -594,8 +594,8 @@ class GitHubPagesPublisher {
       } catch (_) {}
       throw ApiException(
         serverMsg != null
-            ? 'خطای GitHub (${response.statusCode}): $serverMsg'
-            : 'درخواست GitHub ناموفق بود (HTTP ${response.statusCode}).',
+            ? 'GitHub error (${response.statusCode}): $serverMsg'
+            : 'GitHub request failed (HTTP ${response.statusCode}).',
         statusCode: response.statusCode,
       );
     }

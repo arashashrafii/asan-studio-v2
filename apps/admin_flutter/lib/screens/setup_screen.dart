@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
+import '../core/i18n/studio_localizations.dart';
 import '../core/theme/studio_theme.dart';
 import '../models/theme_config.dart';
 import '../state/studio_controller.dart';
+import '../widgets/account_signin_dialog.dart';
+import '../widgets/ai_workflow_dialogs.dart';
 import '../widgets/asan_studio_logo.dart';
+import '../widgets/help_dialog.dart';
+import '../widgets/language_selector_button.dart';
 import '../widgets/studio_ui.dart';
 
 class SetupScreen extends StatefulWidget {
@@ -16,7 +21,7 @@ class SetupScreen extends StatefulWidget {
 
 class _SetupScreenState extends State<SetupScreen> {
   InstalledTheme? _selectedTheme;
-  final _nameController = TextEditingController(text: 'استودیو من');
+  final _nameController = TextEditingController(text: 'My Studio');
   final ScrollController _themeScroll = ScrollController();
   final ScrollController _mainScroll = ScrollController();
   String _query = '';
@@ -32,6 +37,7 @@ class _SetupScreenState extends State<SetupScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final controller = widget.controller;
     final busy = controller.busy;
@@ -57,8 +63,15 @@ class _SetupScreenState extends State<SetupScreen> {
         backgroundColor: Colors.transparent,
         shape: const Border(),
         actions: [
+          LanguageSelectorButton(controller: controller),
+          const SizedBox(width: StudioSpacing.xs),
+          AccountBadgeButton(controller: controller),
+          const SizedBox(width: StudioSpacing.xs),
+          AiHelpAppBarButton(controller: controller),
           IconButton(
-            tooltip: isDark ? 'حالت روشن' : 'حالت تاریک',
+            tooltip: isDark
+                ? l10n.t('app.lightModeTooltip')
+                : l10n.t('app.darkModeTooltip'),
             icon: Icon(
               isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
             ),
@@ -85,13 +98,13 @@ class _SetupScreenState extends State<SetupScreen> {
                     ),
                     const SizedBox(height: StudioSpacing.xl),
                     Text(
-                      'راه‌اندازی Asan Studio',
+                      l10n.t('setup.title'),
                       style: theme.textTheme.headlineSmall,
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: StudioSpacing.sm),
                     Text(
-                      'ابتدا قالب را انتخاب کنید. سپس با یک سایت خالی یا نمونهٔ شخصی شروع کنید.',
+                      l10n.t('setup.heroSubtitle'),
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
@@ -108,18 +121,57 @@ class _SetupScreenState extends State<SetupScreen> {
                       ),
                     ],
                     const SizedBox(height: StudioSpacing.xxl),
-                    Text('قالب سایت', style: theme.textTheme.titleSmall),
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: StudioSpacing.sm,
+                      runSpacing: StudioSpacing.sm,
+                      children: [
+                        Text(
+                          l10n.t('setup.themeSectionTitle'),
+                          style: theme.textTheme.titleSmall,
+                        ),
+                        FilledButton.tonalIcon(
+                          key: const ValueKey('setup_ai_theme_btn'),
+                          onPressed: busy
+                              ? null
+                              : () async {
+                                  final created =
+                                      await showAiThemeGeneratorDialog(
+                                    context,
+                                    controller,
+                                    applyImmediately: false,
+                                  );
+                                  if (created != null && mounted) {
+                                    setState(() => _selectedTheme = created);
+                                  }
+                                },
+                          icon: const Icon(
+                            Icons.auto_awesome_rounded,
+                            size: StudioIconSize.sm,
+                          ),
+                          label: Text(l10n.t('themePanel.createWithAi')),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: StudioSpacing.xs),
+                    Text(
+                      l10n.t('setup.themeSectionSubtitle'),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
                     const SizedBox(height: StudioSpacing.sm),
                     if (themes.isEmpty && !controller.themesLoaded)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
                           vertical: StudioSpacing.xl,
                         ),
                         child: Column(
                           children: [
-                            LinearProgressIndicator(),
-                            SizedBox(height: StudioSpacing.sm),
-                            Text('در حال بارگذاری قالب‌های Hugo…'),
+                            const LinearProgressIndicator(),
+                            const SizedBox(height: StudioSpacing.sm),
+                            Text(l10n.t('setup.loadingThemes')),
                           ],
                         ),
                       )
@@ -128,9 +180,9 @@ class _SetupScreenState extends State<SetupScreen> {
                         children: [
                           if (themes.length > 2) ...[
                             TextField(
-                              decoration: const InputDecoration(
-                                prefixIcon: Icon(Icons.search),
-                                labelText: 'جست‌وجوی قالب',
+                              decoration: InputDecoration(
+                                prefixIcon: const Icon(Icons.search),
+                                labelText: l10n.t('setup.searchTheme'),
                               ),
                               onChanged: (v) => setState(() {
                                 _query = v;
@@ -210,8 +262,9 @@ class _SetupScreenState extends State<SetupScreen> {
                     const SizedBox(height: StudioSpacing.md),
                     TextField(
                       controller: _nameController,
-                      decoration: const InputDecoration(
-                        labelText: 'نام سایت (برای سایت تازه)',
+                      decoration: InputDecoration(
+                        labelText: l10n.t('setup.siteNameLabel'),
+                        hintText: l10n.t('setup.siteNameHint'),
                       ),
                     ),
                     const SizedBox(height: StudioSpacing.lg),
@@ -223,7 +276,7 @@ class _SetupScreenState extends State<SetupScreen> {
                               themeId: _selectedTheme!.id,
                             ),
                       icon: const Icon(Icons.play_lesson_outlined),
-                      label: const Text('داده نمونه'),
+                      label: Text(l10n.t('setup.createSample')),
                     ),
                     const SizedBox(height: StudioSpacing.sm),
                     OutlinedButton.icon(
@@ -235,7 +288,7 @@ class _SetupScreenState extends State<SetupScreen> {
                               themeId: _selectedTheme!.id,
                             ),
                       icon: const Icon(Icons.add_circle_outline_rounded),
-                      label: const Text('سایت خالی'),
+                      label: Text(l10n.t('setup.createEmpty')),
                     ),
                   ],
                 ),
@@ -272,6 +325,7 @@ class _ThemeChoiceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final previewBytes = item.previewBytes;
     final bgColor =
@@ -279,6 +333,9 @@ class _ThemeChoiceCard extends StatelessWidget {
         theme.colorScheme.surfaceContainerLow;
     final accentColor =
         _parseHexColor(item.tokens['accent']) ?? theme.colorScheme.primary;
+    final semanticLabel = l10n.tf('setup.themePreviewSemantic', {
+      'name': item.name,
+    });
 
     return Card(
       margin: EdgeInsets.zero,
@@ -306,18 +363,18 @@ class _ThemeChoiceCard extends StatelessWidget {
                   ? Image.memory(
                       previewBytes,
                       fit: BoxFit.contain,
-                      semanticLabel: 'پیش‌نمایش قالب ${item.name}',
+                      semanticLabel: semanticLabel,
                     )
                   : (item.previewUrl != null && item.previewUrl!.isNotEmpty
                       ? Image.network(
                           item.previewUrl!,
                           fit: BoxFit.contain,
-                          semanticLabel: 'پیش‌نمایش قالب ${item.name}',
+                          semanticLabel: semanticLabel,
                           errorBuilder: (_, _, _) => Container(
                             color: bgColor,
                             alignment: Alignment.center,
                             child: Semantics(
-                              label: 'پیش‌نمایش قالب ${item.name}',
+                              label: semanticLabel,
                               child: Icon(
                                 Icons.web_asset_rounded,
                                 size: 56,
@@ -330,7 +387,7 @@ class _ThemeChoiceCard extends StatelessWidget {
                           color: bgColor,
                           alignment: Alignment.center,
                           child: Semantics(
-                            label: 'پیش‌نمایش قالب ${item.name}',
+                            label: semanticLabel,
                             child: Icon(
                               Icons.web_asset_rounded,
                               size: 56,

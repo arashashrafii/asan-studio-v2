@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../core/i18n/studio_localizations.dart';
 import '../core/theme/studio_theme.dart';
 import '../services/analytics_search.dart';
 import '../state/studio_controller.dart';
@@ -23,9 +24,10 @@ class StudioSearchButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     if (compact) {
       return IconButton(
-        tooltip: 'جستجو در محتوا',
+        tooltip: l10n.t('search.placeholder'),
         icon: const Icon(Icons.search_rounded),
         onPressed: () => _openDialog(context),
       );
@@ -33,7 +35,7 @@ class StudioSearchButton extends StatelessWidget {
     return OutlinedButton.icon(
       onPressed: () => _openDialog(context),
       icon: const Icon(Icons.search_rounded, size: StudioIconSize.md),
-      label: const Text('جستجو در محتوا…'),
+      label: Text(l10n.t('search.placeholder')),
     );
   }
 }
@@ -59,13 +61,14 @@ class _SearchDialogState extends State<_SearchDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final data = widget.controller.content;
     final results =
         data == null ? <SearchResult>[] : searchContentV2(data, _query);
 
     return AlertDialog(
-      title: const Text('جستجو در صفحه‌ها و مجموعه‌ها'),
+      title: Text(l10n.t('search.placeholder')),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
         child: SizedBox(
@@ -77,11 +80,11 @@ class _SearchDialogState extends State<_SearchDialog> {
                 controller: _textController,
                 autofocus: true,
                 decoration: InputDecoration(
-                  hintText: 'عنوان، نشانی یا متن…',
+                  hintText: l10n.t('search.placeholder'),
                   prefixIcon: const Icon(Icons.search_rounded),
                   suffixIcon: _query.isNotEmpty
                       ? IconButton(
-                          tooltip: 'پاک کردن',
+                          tooltip: l10n.t('app.discard'),
                           icon: const Icon(Icons.close_rounded),
                           onPressed: () {
                             _textController.clear();
@@ -97,7 +100,7 @@ class _SearchDialogState extends State<_SearchDialog> {
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: StudioSpacing.xl),
                   child: Text(
-                    'عبارتی را برای جستجو بین صفحه‌ها، مجموعه‌ها و موارد بنویسید.',
+                    l10n.t('search.placeholder'),
                     style: theme.textTheme.bodySmall,
                     textAlign: TextAlign.center,
                   ),
@@ -114,7 +117,7 @@ class _SearchDialogState extends State<_SearchDialog> {
                       ),
                       const SizedBox(height: StudioSpacing.sm),
                       Text(
-                        'موردی با این عبارت پیدا نشد.',
+                        l10n.t('search.noResults'),
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
@@ -173,7 +176,7 @@ class _SearchDialogState extends State<_SearchDialog> {
         TextButton.icon(
           onPressed: () => Navigator.of(context).pop(),
           icon: const Icon(Icons.close_rounded, size: StudioIconSize.md),
-          label: const Text('بستن'),
+          label: Text(l10n.t('app.close')),
         ),
       ],
     );

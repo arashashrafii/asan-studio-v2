@@ -1,3 +1,4 @@
+import '../core/i18n/studio_localizations.dart';
 import '../models/content_v2.dart';
 
 class SearchResult {
@@ -169,6 +170,7 @@ List<SearchResult> searchContentV2(ContentV2 data, String rawQuery) {
   final collectionsById = {for (final c in data.collections) c.id: c};
   final results = <SearchResult>[];
 
+  final l10n = StudioLocalizations.current;
   for (final page in data.pages) {
     final titleMatch =
         page.title.toLowerCase().contains(lowerQuery) || page.slug.toLowerCase().contains(lowerQuery);
@@ -179,7 +181,7 @@ List<SearchResult> searchContentV2(ContentV2 data, String rawQuery) {
         id: page.id,
         target: 'page:${page.id}',
         kind: 'page',
-        kindLabel: 'صفحه',
+        kindLabel: l10n.t('search.typePage'),
         title: page.title,
         slug: page.slug,
         published: page.published,
@@ -195,7 +197,7 @@ List<SearchResult> searchContentV2(ContentV2 data, String rawQuery) {
         ? item.title!.trim()
         : (item.coverImage?.alt.trim().isNotEmpty ?? false)
             ? item.coverImage!.alt.trim()
-            : 'مورد بدون عنوان';
+            : item.slug;
     final titleMatch =
         title.toLowerCase().contains(lowerQuery) || item.slug.toLowerCase().contains(lowerQuery);
     final body = extractV2ItemSearchText(item, collection);
@@ -205,7 +207,7 @@ List<SearchResult> searchContentV2(ContentV2 data, String rawQuery) {
         id: item.id,
         target: 'item:${item.id}',
         kind: 'project',
-        kindLabel: collection?.name ?? 'پروژه',
+        kindLabel: collection?.name ?? l10n.t('search.typeItem'),
         title: title,
         slug: item.slug,
         published: item.published,

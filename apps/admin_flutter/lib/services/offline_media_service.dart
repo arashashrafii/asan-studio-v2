@@ -108,7 +108,9 @@ class OfflineMediaService extends ChangeNotifier {
   Future<SavedOfflineMedia> saveOfflineMedia(Uint8List rawBytes) async {
     final decoded = img.decodeImage(rawBytes);
     if (decoded == null) {
-      throw Exception('فقط تصویرهای معتبر JPEG، PNG و WebP پذیرفته می‌شوند.');
+      throw Exception(
+        'Only valid JPEG, PNG, or WebP images are supported.',
+      );
     }
 
     const maxDim = 2000;

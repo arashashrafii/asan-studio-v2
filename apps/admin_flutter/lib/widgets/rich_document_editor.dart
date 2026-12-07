@@ -3,10 +3,12 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:image_picker/image_picker.dart';
+import '../core/i18n/studio_localizations.dart';
 import '../core/theme/studio_theme.dart';
 import '../models/content_v2.dart';
 import '../services/rich_text_quill_adapter.dart';
 import '../state/studio_controller.dart';
+import 'ai_field_chat_sheet.dart';
 import 'media_gallery_editor.dart';
 import 'offline_media_image.dart';
 import 'studio_ui.dart';
@@ -26,6 +28,7 @@ class RichDocumentEditor extends StatefulWidget {
   final RichTextDocumentV2 document;
   final ValueChanged<RichTextDocumentV2> onChanged;
   final bool allowGalleries;
+  final String? fieldLabel;
 
   const RichDocumentEditor({
     super.key,
@@ -33,6 +36,7 @@ class RichDocumentEditor extends StatefulWidget {
     required this.document,
     required this.onChanged,
     this.allowGalleries = true,
+    this.fieldLabel,
   });
 
   @override
@@ -49,7 +53,7 @@ class _RichDocumentEditorState extends State<RichDocumentEditor> {
   String _lastEmittedJson = '';
   bool _syncing = false;
 
-  bool get _isRtl => (widget.controller.content?.site.direction ?? 'rtl') == 'rtl';
+  bool get _isRtl => (widget.controller.content?.site.direction ?? 'ltr') == 'rtl';
 
   @override
   void initState() {
@@ -73,6 +77,7 @@ class _RichDocumentEditorState extends State<RichDocumentEditor> {
   @override
   void didUpdateWidget(covariant RichDocumentEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (identical(oldWidget.document, widget.document)) return;
     final incomingJson = jsonEncode(widget.document.toJson());
     if (incomingJson != _lastEmittedJson) {
       _syncing = true;
@@ -105,27 +110,58 @@ class _RichDocumentEditorState extends State<RichDocumentEditor> {
     return plain.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
   }
 
+  void _insertMediaEmbedAtCursor(MediaRef media) {
+    final mediaPayload = jsonEncode(
+      media.copyWith(placement: 'inline').toJson(),
+    );
+    final maxOffset = (_quillController.document.length - 1).clamp(0, 1 << 24);
+    final index = _quillController.selection.baseOffset.clamp(0, maxOffset);
+    _quillController.replaceText(
+      index,
+      0,
+      BlockEmbed.custom(_StudioImageEmbed(mediaPayload)),
+      TextSelection.collapsed(offset: index + 1),
+    );
+    _focusNode.requestFocus();
+  }
+
   Future<void> _insertInlineImage() async {
     try {
       final file = await _picker.pickImage(source: ImageSource.gallery);
       if (file == null) return;
       final bytes = await file.readAsBytes();
       final media = await widget.controller.uploadImage(bytes);
-      final mediaPayload = jsonEncode(
-        media.copyWith(placement: 'inline').toJson(),
-      );
-      final maxOffset = (_quillController.document.length - 1).clamp(0, 1 << 24);
-      final index = _quillController.selection.baseOffset.clamp(0, maxOffset);
-      _quillController.replaceText(
-        index,
-        0,
-        BlockEmbed.custom(_StudioImageEmbed(mediaPayload)),
-        TextSelection.collapsed(offset: index + 1),
-      );
-      _focusNode.requestFocus();
+      _insertMediaEmbedAtCursor(media);
     } catch (e) {
       widget.controller.showMessage(e.toString(), isError: true);
     }
+  }
+
+  Future<void> _openAiAssist() async {
+    final l10n = context.l10n;
+    final currentPlain = _quillController.document.toPlainText().trim();
+    await showAiFieldChatDialog(
+      context: context,
+      controller: widget.controller,
+      fieldLabel: widget.fieldLabel ?? l10n.t('pageEditor.blockRichText'),
+      fieldKind: 'richText',
+      initialValue: currentPlain,
+      onApplyText: (suggested) {
+        final clean = suggested.trim();
+        if (clean.isEmpty) return;
+        final maxOffset = (_quillController.document.length - 1).clamp(0, 1 << 24);
+        final index = _quillController.selection.baseOffset.clamp(0, maxOffset);
+        final insertText = currentPlain.isEmpty ? clean : '\n$clean';
+        _quillController.replaceText(
+          index,
+          0,
+          insertText,
+          TextSelection.collapsed(offset: index + insertText.length),
+        );
+        _focusNode.requestFocus();
+      },
+      onInsertImage: _insertMediaEmbedAtCursor,
+    );
   }
 
   Future<void> _insertGallery() async {
@@ -148,6 +184,7 @@ class _RichDocumentEditorState extends State<RichDocumentEditor> {
   }
 
   Future<void> _editImageEmbed(int offset, MediaRef current) async {
+    final l10n = context.l10n;
     var placement = current.placement ?? 'inline';
     final altCtrl = TextEditingController(text: current.alt);
     final titleCtrl = TextEditingController(text: current.title ?? '');
@@ -156,7 +193,7 @@ class _RichDocumentEditorState extends State<RichDocumentEditor> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('تنظیمات تصویر داخل متن'),
+          title: Text(l10n.t('pageEditor.blockImage')),
           content: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 440),
             child: Column(
@@ -175,14 +212,14 @@ class _RichDocumentEditorState extends State<RichDocumentEditor> {
                 const SizedBox(height: StudioSpacing.lg),
                 DropdownButtonFormField<String>(
                   value: placement,
-                  decoration: const InputDecoration(labelText: 'چیدمان تصویر'),
+                  decoration: InputDecoration(labelText: l10n.t('pageEditor.align')),
                   items: const [
-                    DropdownMenuItem(value: 'inline', child: Text('درون خط')),
-                    DropdownMenuItem(value: 'wrap-start', child: Text('شناور در آغاز')),
-                    DropdownMenuItem(value: 'wrap-end', child: Text('شناور در پایان')),
-                    DropdownMenuItem(value: 'block-start', child: Text('بلوک در آغاز')),
-                    DropdownMenuItem(value: 'block-center', child: Text('بلوک در وسط')),
-                    DropdownMenuItem(value: 'block-end', child: Text('بلوک در پایان')),
+                    DropdownMenuItem(value: 'inline', child: Text('Inline')),
+                    DropdownMenuItem(value: 'wrap-start', child: Text('Wrap Start')),
+                    DropdownMenuItem(value: 'wrap-end', child: Text('Wrap End')),
+                    DropdownMenuItem(value: 'block-start', child: Text('Block Start')),
+                    DropdownMenuItem(value: 'block-center', child: Text('Block Center')),
+                    DropdownMenuItem(value: 'block-end', child: Text('Block End')),
                   ],
                   onChanged: (v) {
                     if (v != null) setDialogState(() => placement = v);
@@ -191,12 +228,12 @@ class _RichDocumentEditorState extends State<RichDocumentEditor> {
                 const SizedBox(height: StudioSpacing.md),
                 TextField(
                   controller: altCtrl,
-                  decoration: const InputDecoration(labelText: 'متن جایگزین (Alt)'),
+                  decoration: InputDecoration(labelText: l10n.t('mediaGallery.altLabel')),
                 ),
                 const SizedBox(height: StudioSpacing.md),
                 TextField(
                   controller: titleCtrl,
-                  decoration: const InputDecoration(labelText: 'زیرنویس تصویر (اختیاری)'),
+                  decoration: InputDecoration(labelText: l10n.t('itemEditor.itemTitleLabel')),
                 ),
               ],
             ),
@@ -211,17 +248,17 @@ class _RichDocumentEditorState extends State<RichDocumentEditor> {
                 Icons.delete_outline_rounded,
                 size: StudioIconSize.md,
               ),
-              label: const Text('حذف'),
+              label: Text(l10n.t('app.delete')),
             ),
             TextButton.icon(
               onPressed: () => Navigator.of(ctx).pop('cancel'),
               icon: const Icon(Icons.close_rounded, size: StudioIconSize.md),
-              label: const Text('انصراف'),
+              label: Text(l10n.t('app.cancel')),
             ),
             FilledButton.icon(
               onPressed: () => Navigator.of(ctx).pop('save'),
               icon: const Icon(Icons.save_outlined, size: StudioIconSize.md),
-              label: const Text('ذخیره'),
+              label: Text(l10n.t('app.apply')),
             ),
           ],
         ),
@@ -257,12 +294,13 @@ class _RichDocumentEditorState extends State<RichDocumentEditor> {
   }
 
   Future<List<MediaRef>?> _openGalleryEditorDialog(List<MediaRef> initial) async {
+    final l10n = context.l10n;
     var images = [...initial];
     final result = await showDialog<String>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('گالری داخل متن'),
+          title: Text(l10n.t('pageEditor.blockGallery')),
           content: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 560, maxHeight: 460),
             child: SizedBox(
@@ -287,17 +325,17 @@ class _RichDocumentEditorState extends State<RichDocumentEditor> {
                   Icons.delete_outline_rounded,
                   size: StudioIconSize.md,
                 ),
-                label: const Text('حذف'),
+                label: Text(l10n.t('app.delete')),
               ),
             TextButton.icon(
               onPressed: () => Navigator.of(ctx).pop('cancel'),
               icon: const Icon(Icons.close_rounded, size: StudioIconSize.md),
-              label: const Text('انصراف'),
+              label: Text(l10n.t('app.cancel')),
             ),
             FilledButton.icon(
               onPressed: () => Navigator.of(ctx).pop('save'),
               icon: const Icon(Icons.save_outlined, size: StudioIconSize.md),
-              label: const Text('ذخیره'),
+              label: Text(l10n.t('app.apply')),
             ),
           ],
         ),
@@ -333,8 +371,12 @@ class _RichDocumentEditorState extends State<RichDocumentEditor> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final isMobile = StudioBreakpoints.isMobile(MediaQuery.of(context).size.width);
+    final normalLabel = l10n.t('richEditor.normal');
+    final smallLabel = l10n.t('richEditor.small');
+    final largeLabel = l10n.t('richEditor.large');
 
     return Container(
       decoration: BoxDecoration(
@@ -346,7 +388,6 @@ class _RichDocumentEditorState extends State<RichDocumentEditor> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Toolbar container
           Container(
             padding: const EdgeInsets.symmetric(
               horizontal: StudioSpacing.sm,
@@ -372,7 +413,6 @@ class _RichDocumentEditorState extends State<RichDocumentEditor> {
                 showAlignmentButtons: true,
                 showDirection: true,
                 showClearFormat: true,
-                // Disable attributes not supported by ContentV2 / Hugo templates
                 showUnderLineButton: false,
                 showStrikeThrough: false,
                 showInlineCode: false,
@@ -389,13 +429,13 @@ class _RichDocumentEditorState extends State<RichDocumentEditor> {
                 showSuperscript: false,
                 showFontFamily: false,
                 showSearchButton: false,
-                buttonOptions: const QuillSimpleToolbarButtonOptions(
+                buttonOptions: QuillSimpleToolbarButtonOptions(
                   fontSize: QuillToolbarFontSizeButtonOptions(
-                    initialValue: 'عادی',
+                    initialValue: normalLabel,
                     items: {
-                      'ریز': 'small',
-                      'عادی': '0',
-                      'درشت': 'large',
+                      smallLabel: 'small',
+                      normalLabel: '0',
+                      largeLabel: 'large',
                     },
                   ),
                 ),
@@ -405,7 +445,7 @@ class _RichDocumentEditorState extends State<RichDocumentEditor> {
                       Icons.add_photo_alternate_outlined,
                       size: StudioIconSize.md,
                     ),
-                    tooltip: 'افزودن تصویر داخل متن',
+                    tooltip: l10n.t('richEditor.insertImage'),
                     onPressed: _insertInlineImage,
                   ),
                   if (widget.allowGalleries)
@@ -414,15 +454,23 @@ class _RichDocumentEditorState extends State<RichDocumentEditor> {
                         Icons.collections_outlined,
                         size: StudioIconSize.md,
                       ),
-                      tooltip: 'افزودن گالری تصاویر',
+                      tooltip: l10n.t('richEditor.addGallery'),
                       onPressed: _insertGallery,
                     ),
+                  QuillToolbarCustomButtonOptions(
+                    icon: Icon(
+                      Icons.auto_awesome_rounded,
+                      size: StudioIconSize.md,
+                      color: theme.colorScheme.primary,
+                    ),
+                    tooltip: l10n.t('richEditor.aiAssist'),
+                    onPressed: _openAiAssist,
+                  ),
                 ],
               ),
             ),
           ),
 
-          // Editor surface
           Directionality(
             textDirection: _isRtl ? TextDirection.rtl : TextDirection.ltr,
             child: DefaultTextStyle.merge(
@@ -432,7 +480,7 @@ class _RichDocumentEditorState extends State<RichDocumentEditor> {
                 focusNode: _focusNode,
                 scrollController: _scrollController,
                 config: QuillEditorConfig(
-                  placeholder: 'متن خود را اینجا بنویسید…',
+                  placeholder: l10n.t('richEditor.placeholder'),
                   padding: const EdgeInsets.all(StudioSpacing.lg),
                   minHeight: 200,
                   scrollable: false,
@@ -465,7 +513,6 @@ class _RichDocumentEditorState extends State<RichDocumentEditor> {
             ),
           ),
 
-          // Subtle status footer
           Container(
             padding: const EdgeInsets.symmetric(
               horizontal: StudioSpacing.md,
@@ -481,7 +528,7 @@ class _RichDocumentEditorState extends State<RichDocumentEditor> {
               children: [
                 Expanded(
                   child: Text(
-                    'قالب‌بندی‌های پشتیبانی‌شده: تیتر ۲ تا ۴، ضخیم، کج، اندازه، تراز، تصویر و گالری',
+                    '${l10n.t('richEditor.heading2')}–${l10n.t('richEditor.heading4')}, ${l10n.t('richEditor.bold')}, ${l10n.t('richEditor.italic')}, ${l10n.t('richEditor.insertImage')}, ${l10n.t('richEditor.aiAssist')}',
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -492,7 +539,7 @@ class _RichDocumentEditorState extends State<RichDocumentEditor> {
                 AnimatedBuilder(
                   animation: _quillController,
                   builder: (_, __) => StudioStatusBadge(
-                    label: '${_wordCount()} کلمه',
+                    label: '${_wordCount()} w',
                     tone: StudioTone.neutral,
                     dense: true,
                   ),
@@ -526,25 +573,26 @@ class _StudioImageEmbedBuilder extends EmbedBuilder {
       final decoded = jsonDecode(node.value.data as String);
       if (decoded is Map) {
         final alt = decoded['alt']?.toString() ?? '';
-        return alt.isNotEmpty ? '[تصویر: $alt]' : '[تصویر]';
+        return alt.isNotEmpty ? '[Image: $alt]' : '[Image]';
       }
     } catch (_) {}
-    return '[تصویر]';
+    return '[Image]';
   }
 
   String _placementLabel(String? placement) {
     return switch (placement) {
-      'wrap-start' => 'شناور در آغاز',
-      'wrap-end' => 'شناور در پایان',
-      'block-start' => 'بلوک در آغاز',
-      'block-center' => 'بلوک در وسط',
-      'block-end' => 'بلوک در پایان',
-      _ => 'درون خط',
+      'wrap-start' => 'Wrap Start',
+      'wrap-end' => 'Wrap End',
+      'block-start' => 'Block Start',
+      'block-center' => 'Block Center',
+      'block-end' => 'Block End',
+      _ => 'Inline',
     };
   }
 
   @override
   Widget build(BuildContext context, EmbedContext embedContext) {
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final rawData = embedContext.node.value.data?.toString() ?? '{}';
     MediaRef media;
@@ -587,7 +635,7 @@ class _StudioImageEmbedBuilder extends EmbedBuilder {
                 ),
                 const SizedBox(height: StudioSpacing.xs),
                 Text(
-                  media.alt.isNotEmpty ? media.alt : 'بدون متن جایگزین (Alt)',
+                  media.alt.isNotEmpty ? media.alt : l10n.t('mediaGallery.altLabel'),
                   style: theme.textTheme.bodySmall,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -597,12 +645,12 @@ class _StudioImageEmbedBuilder extends EmbedBuilder {
           ),
           if (!embedContext.readOnly) ...[
             IconButton(
-              tooltip: 'ویرایش تصویر',
+              tooltip: l10n.t('app.edit'),
               icon: const Icon(Icons.edit_outlined, size: StudioIconSize.md),
               onPressed: () => onEdit(offset, media),
             ),
             IconButton(
-              tooltip: 'حذف تصویر',
+              tooltip: l10n.t('mediaGallery.remove'),
               icon: Icon(
                 Icons.delete_outline_rounded,
                 size: StudioIconSize.md,
@@ -632,10 +680,11 @@ class _StudioGalleryEmbedBuilder extends EmbedBuilder {
   String get key => RichTextQuillAdapter.galleryEmbedKey;
 
   @override
-  String toPlainText(Embed node) => '[گالری تصاویر]';
+  String toPlainText(Embed node) => '[Gallery]';
 
   @override
   Widget build(BuildContext context, EmbedContext embedContext) {
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final rawData = embedContext.node.value.data?.toString() ?? '{}';
     var images = <MediaRef>[];
@@ -664,7 +713,7 @@ class _StudioGalleryEmbedBuilder extends EmbedBuilder {
           Row(
             children: [
               StudioStatusBadge(
-                label: 'گالری داخل متن · ${images.length} تصویر',
+                label: '${l10n.t('pageEditor.blockGallery')} · ${images.length}',
                 tone: StudioTone.secondary,
                 icon: Icons.collections_outlined,
                 dense: true,
@@ -674,10 +723,10 @@ class _StudioGalleryEmbedBuilder extends EmbedBuilder {
                 TextButton.icon(
                   onPressed: () => onEdit(offset, images),
                   icon: const Icon(Icons.edit_outlined, size: StudioIconSize.sm),
-                  label: const Text('ویرایش گالری'),
+                  label: Text(l10n.t('app.edit')),
                 ),
                 IconButton(
-                  tooltip: 'حذف گالری',
+                  tooltip: l10n.t('app.delete'),
                   icon: Icon(
                     Icons.delete_outline_rounded,
                     size: StudioIconSize.md,

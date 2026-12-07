@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import '../core/i18n/studio_localizations.dart';
 import '../core/theme/studio_theme.dart';
 import '../services/analytics_search.dart';
 import '../services/offline_store.dart';
 import '../state/studio_controller.dart';
+import '../widgets/ai_workflow_dialogs.dart';
 import '../widgets/studio_ui.dart';
 
 class OverviewScreen extends StatelessWidget {
@@ -20,12 +22,28 @@ class OverviewScreen extends StatelessWidget {
     'جمعه',
   ];
 
-  String _persianWeekdayLabel(DateTime date) {
-    final idx = (date.weekday + 1) % 7;
-    return _persianWeekdays[idx];
+  static const _englishWeekdays = [
+    'Mon',
+    'Tue',
+    'Wed',
+    'Thu',
+    'Fri',
+    'Sat',
+    'Sun',
+  ];
+
+  String _weekdayLabel(DateTime date, StudioLocalizations l10n) {
+    if (l10n.isRtl) {
+      final idx = (date.weekday + 1) % 7;
+      return _persianWeekdays[idx];
+    }
+    return _englishWeekdays[(date.weekday - 1) % 7];
   }
 
-  List<_DayActivity> _build7DaySeries(List<ActivityEvent> events) {
+  List<_DayActivity> _build7DaySeries(
+    List<ActivityEvent> events,
+    StudioLocalizations l10n,
+  ) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final result = <_DayActivity>[];
@@ -36,7 +54,7 @@ class OverviewScreen extends StatelessWidget {
         final dt = DateTime.fromMillisecondsSinceEpoch(e.at);
         return !dt.isBefore(day) && dt.isBefore(nextDay);
       }).length;
-      result.add(_DayActivity(_persianWeekdayLabel(day), count));
+      result.add(_DayActivity(_weekdayLabel(day, l10n), count));
     }
     return result;
   }
@@ -46,10 +64,11 @@ class OverviewScreen extends StatelessWidget {
     final data = controller.content;
     if (data == null) return const SizedBox.shrink();
 
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final analytics = computeAnalyticsV2(data);
     final stats = controller.mediaStats;
-    final daySeries = _build7DaySeries(controller.activities);
+    final daySeries = _build7DaySeries(controller.activities, l10n);
     final maxDayCount = daySeries.fold<int>(
       1,
       (prev, el) => el.count > prev ? el.count : prev,
@@ -73,12 +92,12 @@ class OverviewScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'خوش آمدید به Asan Studio (${data.site.name})',
+                        l10n.tf('overview.welcomeTitle', {'name': data.site.name}),
                         style: theme.textTheme.headlineSmall,
                       ),
                       const SizedBox(height: StudioSpacing.xs),
                       Text(
-                        'محتوای سایت شما مستقیماً به وب‌سایت استاتیک و خروجی ZIP تبدیل می‌شود و بدون نیاز به سرور یا اینترنت قابل ویرایش، پیش‌نمایش و ساخت است.',
+                        l10n.t('overview.subtitle'),
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
@@ -90,17 +109,55 @@ class OverviewScreen extends StatelessWidget {
                   spacing: StudioSpacing.sm,
                   runSpacing: StudioSpacing.sm,
                   children: [
+                    FilledButton.tonalIcon(
+                      key: const ValueKey('overview_ai_page_btn'),
+                      onPressed: controller.busy
+                          ? null
+                          : () async {
+                              final created = await showAiPageDialog(
+                                context,
+                                controller,
+                              );
+                              if (created != null) {
+                                controller.goTo('page:${created.id}');
+                              }
+                            },
+                      icon: const Icon(
+                        Icons.auto_awesome_rounded,
+                        size: StudioIconSize.md,
+                      ),
+                      label: Text(l10n.t('overview.actionAiPage')),
+                    ),
+                    FilledButton.tonalIcon(
+                      key: const ValueKey('overview_ai_theme_btn'),
+                      onPressed: controller.busy
+                          ? null
+                          : () => showAiThemeGeneratorDialog(
+                              context,
+                              controller,
+                              applyImmediately: true,
+                            ),
+                      icon: const Icon(
+                        Icons.palette_outlined,
+                        size: StudioIconSize.md,
+                      ),
+                      label: Text(l10n.t('overview.actionAiTheme')),
+                    ),
                     OutlinedButton.icon(
                       onPressed: () => controller.goTo('preview'),
-                      icon: const Icon(Icons.visibility_outlined,
-                          size: StudioIconSize.md),
-                      label: const Text('پیش‌نمایش سایت'),
+                      icon: const Icon(
+                        Icons.visibility_outlined,
+                        size: StudioIconSize.md,
+                      ),
+                      label: Text(l10n.t('overview.actionPreview')),
                     ),
                     FilledButton.icon(
                       onPressed: () => controller.goTo('publish'),
-                      icon: const Icon(Icons.rocket_launch_outlined,
-                          size: StudioIconSize.md),
-                      label: const Text('ساخت و انتشار'),
+                      icon: const Icon(
+                        Icons.rocket_launch_outlined,
+                        size: StudioIconSize.md,
+                      ),
+                      label: Text(l10n.t('overview.actionPublish')),
                     ),
                   ],
                 ),
@@ -116,24 +173,27 @@ class OverviewScreen extends StatelessWidget {
           children: [
             StudioMetricCard(
               icon: Icons.article_outlined,
-              label: 'صفحه‌ها',
+              label: l10n.t('overview.kpiPages'),
               value: '${analytics.pageCount}',
-              subtitle: 'صفحه قابل تنظیم با بلوک‌ها',
+              subtitle: l10n.t('overview.pagesCardSubtitle'),
               onTap: () => controller.goTo('pages'),
             ),
             StudioMetricCard(
               icon: Icons.folder_copy_outlined,
-              label: 'مجموعه‌ها',
+              label: l10n.t('overview.kpiCollections'),
               value: '${data.collections.length}',
-              subtitle: '${analytics.projectCount} مورد ثبت‌شده',
+              subtitle: l10n.tf('overview.collectionsCardSubtitle', {
+                'count': '${analytics.projectCount}',
+              }),
               onTap: () => controller.goTo('collections'),
             ),
             StudioMetricCard(
               icon: Icons.perm_media_outlined,
-              label: 'تصاویر و رسانه',
+              label: l10n.t('overview.kpiMedia'),
               value: '${stats.hostedMediaCount}',
-              subtitle:
-                  '${(stats.totalMediaBytes / (1024 * 1024)).toStringAsFixed(1)} مگابایت ذخیره',
+              subtitle: l10n.tf('overview.mediaCardSubtitle', {
+                'mb': (stats.totalMediaBytes / (1024 * 1024)).toStringAsFixed(1),
+              }),
               onTap: () => controller.goTo('settings'),
             ),
           ],
@@ -145,19 +205,19 @@ class OverviewScreen extends StatelessWidget {
           maxColumns: 4,
           children: [
             StudioMetricCard(
-              label: 'کل کلمات محتوا',
+              label: l10n.t('overview.kpiWords'),
               value: '${analytics.totalWordCount}',
             ),
             StudioMetricCard(
-              label: 'موارد منتشرشده',
+              label: l10n.t('overview.kpiPublished'),
               value: '${analytics.publishedCount}',
             ),
             StudioMetricCard(
-              label: 'پیش‌نویس‌ها',
+              label: l10n.t('overview.kpiDrafts'),
               value: '${analytics.draftCount}',
             ),
             StudioMetricCard(
-              label: 'میانگین کلمات هر مورد',
+              label: l10n.t('overview.kpiAvgWords'),
               value: '${analytics.averageProjectWords}',
             ),
           ],
@@ -165,10 +225,12 @@ class OverviewScreen extends StatelessWidget {
         const SizedBox(height: StudioSpacing.lg),
 
         StudioSectionCard(
-          title: 'فعالیت ۷ روز گذشته',
+          title: l10n.t('overview.activityChartTitle'),
           icon: Icons.bar_chart_rounded,
           trailing: StudioStatusBadge(
-            label: '${controller.activities.length} رویداد',
+            label: l10n.tf('overview.eventsBadge', {
+              'count': '${controller.activities.length}',
+            }),
             tone: StudioTone.neutral,
             dense: true,
           ),

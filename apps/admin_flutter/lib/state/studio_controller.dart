@@ -4,10 +4,12 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import '../core/i18n/studio_localizations.dart';
 import '../core/interfaces/studio_interfaces.dart';
 import '../core/routing/studio_route.dart';
 import '../models/content_v2.dart';
 import '../models/theme_config.dart';
+import '../services/ai_assistant_service.dart';
 import '../services/api_client.dart';
 import '../services/arvan_cloud_publisher.dart';
 import '../services/content_mutations.dart';
@@ -33,6 +35,17 @@ class StudioController extends ChangeNotifier {
   final StudioApiGateway api;
   final NavigationController navigation;
   final PublishingController publishing;
+  final AiAssistantService _aiService;
+
+  String _localeCode = StudioLocaleRegistry.defaultLocaleCode;
+  StudioLocalizations _l10n = StudioLocalizations.setActive(
+    StudioLocaleRegistry.defaultLocaleCode,
+  );
+  String? _accountEmail;
+  AiStatus? _aiStatus;
+
+  Timer? _draftDebounce;
+  ContentV2? _pendingDraftToWrite;
 
   ContentV2? _content;
   ContentV2? _savedSnapshot;
@@ -59,6 +72,13 @@ class StudioController extends ChangeNotifier {
   InstalledTheme get selectedTheme => _selectedTheme;
   bool get themesLoaded => _themesLoaded;
 
+  String get localeCode => _localeCode;
+  StudioLocalizations get l10n => _l10n;
+  Locale get flutterLocale => _l10n.flutterLocale;
+  TextDirection get textDirection => _l10n.textDirection;
+  String? get accountEmail => _accountEmail;
+  AiStatus? get aiStatus => _aiStatus;
+
   int _previewRevision = 0;
   ThemeMode _themeMode = ThemeMode.system;
   String? _message;
@@ -78,11 +98,13 @@ class StudioController extends ChangeNotifier {
     required this.api,
     NavigationController? navigation,
     PublishingController? publishing,
+    AiAssistantService? aiService,
   }) : themeModeStorage =
            themeModeStorage ??
            (store is ThemeModeStorage ? store as ThemeModeStorage : null),
        navigation = navigation ?? NavigationController(),
-       publishing = publishing ?? PublishingController(api: api);
+       publishing = publishing ?? PublishingController(api: api),
+       _aiService = aiService ?? AiAssistantService();
 
   ContentV2? get content => _content;
   StudioRoute get parsedRoute => navigation.current;
@@ -162,6 +184,17 @@ class StudioController extends ChangeNotifier {
     _loading = true;
     notifyListeners();
 
+    if (store is OfflineStore) {
+      final offlineStore = store as OfflineStore;
+      final savedLocale = await offlineStore.readLocaleCode();
+      final resolved = StudioLocaleRegistry.resolve(savedLocale);
+      _localeCode = resolved.code;
+      _l10n = StudioLocalizations.setActive(_localeCode);
+      _accountEmail = await offlineStore.readAccountEmail();
+    } else {
+      _l10n = StudioLocalizations.setActive(_localeCode);
+    }
+
     await mediaService.hydrate();
     final savedTheme = await themeModeStorage?.readThemeMode();
     if (savedTheme == 'light') {
@@ -211,6 +244,34 @@ class StudioController extends ChangeNotifier {
       _loading = false;
       notifyListeners();
     }
+  }
+
+  Future<void> setLocale(String code) async {
+    final resolved = StudioLocaleRegistry.resolve(code);
+    if (_localeCode == resolved.code) return;
+    _localeCode = resolved.code;
+    _l10n = StudioLocalizations.setActive(resolved.code);
+    notifyListeners();
+    if (store is OfflineStore) {
+      await (store as OfflineStore).writeLocaleCode(resolved.code);
+    }
+    showMessage(_l10n.tf('lang.changedTo', {'name': resolved.nativeName}));
+  }
+
+  Future<void> setAccountEmail(String? email) async {
+    final clean = email?.trim();
+    _accountEmail = (clean == null || clean.isEmpty) ? null : clean;
+    notifyListeners();
+    if (store is OfflineStore) {
+      await (store as OfflineStore).writeAccountEmail(_accountEmail);
+    }
+  }
+
+  Future<void> loadAiStatus() async {
+    try {
+      _aiStatus = await _aiService.getStatus();
+      notifyListeners();
+    } catch (_) {}
   }
 
   Future<List<InstalledTheme>> loadThemes({bool refreshRemote = true}) async {
@@ -289,7 +350,10 @@ class StudioController extends ChangeNotifier {
     await store.writeOfflineTheme(_selectedTheme);
     if (nextFiles != null) {
       publishing.setCloudflareBuildFiles(nextFiles);
-      await _record('theme', 'تغییر قالب سایت به ${_selectedTheme.name}');
+      await _record(
+        'theme',
+        _l10n.tf('themePanel.switchedLog', {'name': _selectedTheme.name}),
+      );
     }
     notifyListeners();
     return ThemeStateInfo(
@@ -345,6 +409,9 @@ class StudioController extends ChangeNotifier {
     if (navigation.goTo(route)) {
       _fieldErrors = {};
       notifyListeners();
+      if (route == 'publish' && kIsWeb && _aiStatus == null) {
+        unawaited(loadAiStatus());
+      }
     }
   }
 
@@ -357,13 +424,47 @@ class StudioController extends ChangeNotifier {
 
   String resolveMediaUrl(String src) => mediaService.resolveSrc(src);
 
+  void _scheduleDraftWrite(ContentV2 next) {
+    _pendingDraftToWrite = next;
+    _draftDebounce?.cancel();
+    _draftDebounce = Timer(const Duration(milliseconds: 450), () {
+      final toWrite = _pendingDraftToWrite;
+      _pendingDraftToWrite = null;
+      if (toWrite != null) {
+        unawaited(store.writeDraft(toWrite));
+      }
+    });
+  }
+
+  Future<void> flushDraft() async {
+    _draftDebounce?.cancel();
+    _draftDebounce = null;
+    final toWrite = _pendingDraftToWrite;
+    _pendingDraftToWrite = null;
+    if (toWrite != null) {
+      await store.writeDraft(toWrite);
+    }
+  }
+
+  void _cancelPendingDraftWrite() {
+    _draftDebounce?.cancel();
+    _draftDebounce = null;
+    _pendingDraftToWrite = null;
+  }
+
+  @override
+  void dispose() {
+    _draftDebounce?.cancel();
+    super.dispose();
+  }
+
   void _updateContent(ContentV2 next, {bool markDirty = true}) {
     _content = next;
     if (markDirty) {
       _dirty = true;
       _previewAvailable = false;
       publishing.setCloudflareBuildFiles({});
-      store.writeDraft(next);
+      _scheduleDraftWrite(next);
     }
     _fieldErrors = {};
     notifyListeners();
@@ -427,6 +528,7 @@ class StudioController extends ChangeNotifier {
         }
         await store.writeOfflineTheme(_selectedTheme);
       }
+      _cancelPendingDraftWrite();
       await store.writeOfflineContent(created);
       await store.writeDraft(null);
       await store.writePendingSync(false);
@@ -440,12 +542,13 @@ class StudioController extends ChangeNotifier {
       _needsSetup = false;
       _dirty = false;
       _previewRevision++;
-      await _record('create', 'راه‌اندازی اولیه سایت');
-      showMessage('سایت به‌صورت آفلاین ساخته شد.');
+      await _record('create', _l10n.t('setup.siteInitActivity'));
+      showMessage(_l10n.t('setup.siteCreatedMessage'));
     });
   }
 
-  Future<bool> saveContent({String activityLabel = 'ذخیره تغییرات'}) async {
+  Future<bool> saveContent({String? activityLabel}) async {
+    await flushDraft();
     final current = _content;
     if (current == null || _saving) return false;
 
@@ -468,12 +571,12 @@ class StudioController extends ChangeNotifier {
         _dirty = !identical(_content, current);
       }
       _previewRevision++;
-      await _record('save', activityLabel);
-      showMessage('تغییرات روی دستگاه ذخیره شد.');
+      await _record('save', activityLabel ?? _l10n.t('msg.changesSavedLog'));
+      showMessage(_l10n.t('msg.savedLocal'));
       return true;
     } catch (e) {
       showMessage(
-        'ذخیره روی دستگاه انجام نشد (${e.toString()}).',
+        _l10n.tf('msg.saveFailed', {'error': e.toString()}),
         isError: true,
       );
       return false;
@@ -485,11 +588,12 @@ class StudioController extends ChangeNotifier {
 
   void discardChanges() {
     if (_savedSnapshot != null) {
+      _cancelPendingDraftWrite();
       _content = _savedSnapshot;
       _dirty = false;
       store.writeDraft(null);
       _fieldErrors = {};
-      showMessage('تغییرات ذخیره‌نشده بازگردانده شد.');
+      showMessage(_l10n.t('msg.discarded'));
       notifyListeners();
     }
   }
@@ -510,7 +614,10 @@ class StudioController extends ChangeNotifier {
       slug: slug,
     );
     _updateContent(result.content);
-    _record('create', 'ساخت صفحه «${result.page.title}»');
+    _record(
+      'create',
+      _l10n.tf('pages.activityCreate', {'title': result.page.title}),
+    );
     return result.page;
   }
 
@@ -526,7 +633,10 @@ class StudioController extends ChangeNotifier {
     final result = ContentMutations.deletePage(current, pageId);
     _updateContent(result.content);
     if (result.removed != null) {
-      _record('delete', 'حذف صفحه «${result.removed!.title}»');
+      _record(
+        'delete',
+        _l10n.tf('pages.activityDelete', {'title': result.removed!.title}),
+      );
     }
     if (currentRoute == 'page:$pageId') goTo('pages');
   }
@@ -551,7 +661,10 @@ class StudioController extends ChangeNotifier {
       loading: loading,
     );
     _updateContent(result.content);
-    _record('create', 'ساخت مجموعه «${result.collection.name}»');
+    _record(
+      'create',
+      _l10n.tf('collections.activityCreate', {'name': result.collection.name}),
+    );
     return result.collection;
   }
 
@@ -563,12 +676,15 @@ class StudioController extends ChangeNotifier {
 
   String? deleteCollection(String collectionId) {
     final current = _content;
-    if (current == null) return 'محتوا بارگذاری نشده است.';
+    if (current == null) return _l10n.t('msg.contentNotLoaded');
     final result = ContentMutations.deleteCollection(current, collectionId);
     if (result.error != null) return result.error;
     _updateContent(result.content!);
     if (result.removed != null) {
-      _record('delete', 'حذف مجموعه «${result.removed!.name}»');
+      _record(
+        'delete',
+        _l10n.tf('collections.activityDelete', {'name': result.removed!.name}),
+      );
     }
     goTo('collections');
     return null;
@@ -594,7 +710,7 @@ class StudioController extends ChangeNotifier {
     String categoryId,
   ) {
     final current = _content;
-    if (current == null) return 'محتوا بارگذاری نشده است.';
+    if (current == null) return _l10n.t('msg.contentNotLoaded');
     final result = ContentMutations.deleteTagFromCollection(
       current,
       collectionId,
@@ -637,7 +753,10 @@ class StudioController extends ChangeNotifier {
       title: title,
     );
     _updateContent(result.content);
-    _record('create', 'افزودن مورد به «${result.collection.name}»');
+    _record(
+      'create',
+      _l10n.tf('collections.activityAddItem', {'name': result.collection.name}),
+    );
     return result.item;
   }
 
@@ -654,7 +773,13 @@ class StudioController extends ChangeNotifier {
     _updateContent(result.content);
     final removed = result.removed;
     if (removed != null) {
-      _record('delete', 'حذف مورد «${removed.title ?? removed.slug}»');
+      _record(
+        'delete',
+        _l10n.tf(
+          'collections.activityDeleteItem',
+          {'name': removed.title ?? removed.slug},
+        ),
+      );
     }
     if (currentRoute == 'item:$itemId' && removed != null) {
       goTo('collection:${removed.collectionId}');
@@ -671,6 +796,7 @@ class StudioController extends ChangeNotifier {
   // ---- Backup & Restore ----
   Future<void> downloadBackup() async {
     if (_content == null) return;
+    await flushDraft();
     await _runBusy(() async {
       final dateStr = DateTime.now().toIso8601String().substring(0, 10);
       final bundle = {
@@ -684,16 +810,17 @@ class StudioController extends ChangeNotifier {
         fileName: 'studio-offline-backup-$dateStr.json',
         mimeType: 'application/json',
       );
-      await _record('backup', 'دانلود نسخهٔ پشتیبان');
-      showMessage('فایل پشتیبان با موفقیت آماده شد.');
+      await _record('backup', _l10n.t('msg.backupDownloadLog'));
+      showMessage(_l10n.t('overview.backupReady'));
     });
   }
 
   Future<void> restoreBackup(Uint8List bytes, String filename) async {
     await _runBusy(() async {
+      _cancelPendingDraftWrite();
       final decoded = jsonDecode(utf8.decode(bytes));
       if (decoded is! Map<String, dynamic>) {
-        throw Exception('فرمت فایل پشتیبان معتبر نیست.');
+        throw Exception(_l10n.t('overview.backupInvalid'));
       }
       final rawContent = decoded['content'] is Map<String, dynamic>
           ? decoded['content'] as Map<String, dynamic>
@@ -712,8 +839,8 @@ class StudioController extends ChangeNotifier {
       await store.writeDraft(null);
       _savedSnapshot = restored;
       await refreshMediaStats();
-      await _record('restore', 'بازیابی نسخهٔ پشتیبان');
-      showMessage('نسخهٔ پشتیبان با موفقیت بازیابی شد.');
+      await _record('restore', _l10n.t('msg.backupRestoreLog'));
+      showMessage(_l10n.t('overview.backupRestored'));
     });
   }
 
@@ -799,7 +926,7 @@ class StudioController extends ChangeNotifier {
   Future<Uint8List> buildStaticSiteZipBytes() async {
     final current = _content;
     if (current == null) {
-      throw StateError('محتوای سایت بارگذاری نشده است.');
+      throw StateError(_l10n.t('msg.contentNotLoaded'));
     }
     final siteFiles = await _buildStaticSiteFiles(current);
     publishing.setCloudflareBuildFiles(siteFiles);
@@ -808,6 +935,7 @@ class StudioController extends ChangeNotifier {
 
   Future<void> buildLocalSite() async {
     if (_busy || _content == null) return;
+    await flushDraft();
     await _runBusy(() async {
       _buildFiles = null;
       _buildContent = null;
@@ -816,15 +944,18 @@ class StudioController extends ChangeNotifier {
       publishing.setCloudflareBuildFiles(files);
       _previewAvailable = true;
       _previewRevision++;
-      await _record('publish', 'ساخت خروجی استاتیک روی دستگاه');
-      showMessage('خروجی استاتیک سایت آماده شد (${files.length} فایل).');
+      await _record('publish', _l10n.t('msg.offlineOutputLog'));
+      showMessage(
+        _l10n.tf('preview.offlineReady', {'count': '${files.length}'}),
+      );
     });
   }
 
   Future<void> downloadStaticZip() async {
     if (_busy || _content == null) return;
+    await flushDraft();
     if (!kIsWeb && _dirty) {
-      final ok = await saveContent(activityLabel: 'ذخیره پیش از خروجی ZIP');
+      final ok = await saveContent(activityLabel: _l10n.t('msg.saveBeforeZip'));
       if (!ok) return;
     } else {
       final issues = validateContentV2(_content!);
@@ -844,8 +975,8 @@ class StudioController extends ChangeNotifier {
         fileName: 'asan-studio-site-$dateStr.zip',
         mimeType: 'application/zip',
       );
-      await _record('export', 'دانلود بستهٔ ZIP خروجی سایت');
-      showMessage('بستهٔ ZIP خروجی استاتیک سایت با موفقیت آماده شد.');
+      await _record('export', _l10n.t('msg.exportZipLog'));
+      showMessage(_l10n.t('preview.zipReady'));
     });
   }
 
@@ -861,7 +992,7 @@ class StudioController extends ChangeNotifier {
     await _runBusy(
       () async {
         await publishing.connectCloudflareWithToken(token);
-        showMessage('اتصال حساب Cloudflare با توکن API برقرار شد.');
+        showMessage(_l10n.t('msg.cfConnectedToken'));
       },
       showError: false,
       clearPreviousMessage: true,
@@ -872,7 +1003,7 @@ class StudioController extends ChangeNotifier {
     await _runBusy(
       () async {
         await publishing.completeCloudflareCallback(callbackUrl);
-        showMessage('اتصال حساب Cloudflare با موفقیت برقرار شد.');
+        showMessage(_l10n.t('msg.cfConnected'));
       },
       showError: false,
       clearPreviousMessage: true,
@@ -890,7 +1021,7 @@ class StudioController extends ChangeNotifier {
   Future<void> disconnectCloudflare() async {
     await _runBusy(() async {
       await publishing.disconnectCloudflare();
-      showMessage('اتصال حساب Cloudflare قطع شد.');
+      showMessage(_l10n.t('msg.cfDisconnected'));
     });
   }
 
@@ -905,13 +1036,12 @@ class StudioController extends ChangeNotifier {
   Future<void> createCloudflareProject(String projectName) async {
     await _runBusy(() async {
       await publishing.createCloudflareProject(projectName);
-      showMessage(
-        'پروژه «$projectName» در Cloudflare Pages ساخته و انتخاب شد.',
-      );
+      showMessage(_l10n.tf('msg.cfProjectCreated', {'name': projectName}));
     });
   }
 
   Future<Map<String, Uint8List>> _prepareStaticFilesForPublish() async {
+    await flushDraft();
     final current = _content!;
     final issues = validateContentV2(current);
     if (issues.isNotEmpty) throw ApiException(issues.first.message);
@@ -928,7 +1058,9 @@ class StudioController extends ChangeNotifier {
   }) async {
     if (_busy || _saving || _content == null) return;
     if (_dirty) {
-      final ok = await saveContent(activityLabel: 'ذخیره پیش از انتشار');
+      final ok = await saveContent(
+        activityLabel: _l10n.t('msg.saveBeforePublish'),
+      );
       if (!ok) return;
     }
     await _runBusy(() async {
@@ -950,14 +1082,14 @@ class StudioController extends ChangeNotifier {
       await _record(
         'publish',
         environment == 'production'
-            ? 'انتشار عمومی در Cloudflare'
-            : 'انتشار پیش‌نمایش در Cloudflare',
+            ? '${_l10n.t('publish.providerCloudflare')} (Production)'
+            : '${_l10n.t('publish.providerCloudflare')} (Preview)',
       );
       showMessage(
         result.message ??
             (result.verified
-                ? 'سایت با موفقیت منتشر و تأیید شد.'
-                : 'سایت بارگذاری شد.'),
+                ? _l10n.t('msg.cfPublishedVerified')
+                : _l10n.t('msg.cfPublishedUploaded')),
       );
     });
   }
@@ -974,7 +1106,7 @@ class StudioController extends ChangeNotifier {
           repoName: repoName,
           branch: branch,
         );
-        showMessage('اتصال به حساب GitHub با موفقیت برقرار شد.');
+        showMessage(_l10n.t('msg.ghConnected'));
       },
       showError: false,
       clearPreviousMessage: true,
@@ -984,7 +1116,7 @@ class StudioController extends ChangeNotifier {
   Future<void> disconnectGitHub() async {
     await _runBusy(() async {
       await publishing.disconnectGitHub();
-      showMessage('اتصال حساب GitHub قطع شد.');
+      showMessage(_l10n.t('msg.ghDisconnected'));
     });
   }
 
@@ -994,7 +1126,9 @@ class StudioController extends ChangeNotifier {
   }) async {
     if (_busy || _saving || _content == null) return;
     if (_dirty) {
-      final ok = await saveContent(activityLabel: 'ذخیره پیش از انتشار');
+      final ok = await saveContent(
+        activityLabel: _l10n.t('msg.saveBeforePublish'),
+      );
       if (!ok) return;
     }
     await _runBusy(() async {
@@ -1006,8 +1140,8 @@ class StudioController extends ChangeNotifier {
         branch: branch,
         onProgress: notifyListeners,
       );
-      await _record('publish', 'انتشار افزایشی در GitHub Pages');
-      showMessage(result.message ?? 'سایت با موفقیت در GitHub Pages منتشر شد.');
+      await _record('publish', _l10n.t('publish.providerGitHub'));
+      showMessage(result.message ?? _l10n.t('msg.ghPublished'));
     });
   }
 
@@ -1027,7 +1161,7 @@ class StudioController extends ChangeNotifier {
           region: region,
           endpoint: endpoint,
         );
-        showMessage('اتصال به فضای ابری آروان با موفقیت تأیید شد.');
+        showMessage(_l10n.t('msg.arvanConnected'));
       },
       showError: false,
       clearPreviousMessage: true,
@@ -1037,7 +1171,7 @@ class StudioController extends ChangeNotifier {
   Future<void> disconnectArvan() async {
     await _runBusy(() async {
       await publishing.disconnectArvan();
-      showMessage('اتصال به ابر آروان قطع شد.');
+      showMessage(_l10n.t('msg.arvanDisconnected'));
     });
   }
 
@@ -1048,7 +1182,9 @@ class StudioController extends ChangeNotifier {
   }) async {
     if (_busy || _saving || _content == null) return;
     if (_dirty) {
-      final ok = await saveContent(activityLabel: 'ذخیره پیش از انتشار');
+      final ok = await saveContent(
+        activityLabel: _l10n.t('msg.saveBeforePublish'),
+      );
       if (!ok) return;
     }
     await _runBusy(() async {
@@ -1061,8 +1197,8 @@ class StudioController extends ChangeNotifier {
         endpointOverride: endpoint,
         onProgress: notifyListeners,
       );
-      await _record('publish', 'انتشار افزایشی در ابر آروان');
-      showMessage(result.message ?? 'سایت با موفقیت در ابر آروان منتشر شد.');
+      await _record('publish', _l10n.t('publish.providerArvan'));
+      showMessage(result.message ?? _l10n.t('msg.arvanPublished'));
     });
   }
 
@@ -1070,7 +1206,7 @@ class StudioController extends ChangeNotifier {
     await _runBusy(
       () async {
         await publishing.connectFtp(creds);
-        showMessage('اتصال FTP با موفقیت بررسی و ذخیره شد.');
+        showMessage(_l10n.t('msg.ftpConnected'));
       },
       showError: false,
       clearPreviousMessage: true,
@@ -1080,14 +1216,16 @@ class StudioController extends ChangeNotifier {
   Future<void> disconnectFtp() async {
     await _runBusy(() async {
       await publishing.disconnectFtp();
-      showMessage('اطلاعات اتصال FTP پاک شد.');
+      showMessage(_l10n.t('msg.ftpDisconnected'));
     });
   }
 
   Future<void> publishFtp({FtpCredentials? overrideCredentials}) async {
     if (_busy || _saving || _content == null) return;
     if (_dirty) {
-      final ok = await saveContent(activityLabel: 'ذخیره پیش از انتشار');
+      final ok = await saveContent(
+        activityLabel: _l10n.t('msg.saveBeforePublish'),
+      );
       if (!ok) return;
     }
     await _runBusy(() async {
@@ -1097,8 +1235,477 @@ class StudioController extends ChangeNotifier {
         overrideCredentials: overrideCredentials,
         onProgress: notifyListeners,
       );
-      await _record('publish', 'انتشار افزایشی روی سرور FTP');
-      showMessage(result.message ?? 'سایت با موفقیت روی سرور FTP منتشر شد.');
+      await _record('publish', _l10n.t('publish.providerFtp'));
+      showMessage(result.message ?? _l10n.t('msg.ftpPublished'));
+    });
+  }
+
+  // ---- AI Services & Google-Username Fallback Publishing (Features 1-6) ----
+  Map<String, dynamic>? _currentSiteContext() {
+    final c = _content;
+    if (c == null) return null;
+    return {
+      'siteName': c.site.name,
+      'tagline': c.site.tagline,
+      'siteLanguage': c.site.language,
+      'pages': c.pages.map((p) => {'title': p.title, 'slug': p.slug}).toList(),
+      'collections': c.collections
+          .map((col) => {'name': col.name, 'slug': col.slug, 'kind': col.kind})
+          .toList(),
+    };
+  }
+
+  Future<AiChatResponse> chatWithAi({
+    required List<AiChatMessage> messages,
+    Map<String, dynamic>? fieldContext,
+    Map<String, dynamic>? helpContext,
+  }) {
+    return _aiService.chat(
+      messages: messages,
+      locale: _localeCode,
+      userEmail: _accountEmail,
+      fieldContext: fieldContext,
+      helpContext: helpContext,
+      siteContext: _currentSiteContext(),
+    );
+  }
+
+  Future<AiGeneratedImageResult> generateAiImage({
+    required String prompt,
+    String style = 'editorial illustration',
+  }) {
+    return _aiService.generateImage(
+      prompt: prompt,
+      locale: _localeCode,
+      style: style,
+      userEmail: _accountEmail,
+    );
+  }
+
+  Future<InstalledTheme> generateAiTheme(
+    String prompt, {
+    bool applyImmediately = true,
+  }) async {
+    final generated = await _aiService.generateTheme(
+      prompt: prompt,
+      locale: _localeCode,
+      userEmail: _accountEmail,
+    );
+    late final InstalledTheme installed;
+    if (store is OfflineStore) {
+      installed = await _aiService.buildAndRegisterThemeBundle(
+        theme: generated.theme,
+        files: generated.files,
+        store: store as OfflineStore,
+      );
+    } else {
+      installed = generated.theme.copyWith(status: 'installed', compatible: true);
+    }
+    _installedThemes = [
+      installed,
+      ..._installedThemes.where((t) => t.id != installed.id),
+    ];
+    if (applyImmediately) {
+      try {
+        await selectTheme(installed.id);
+      } catch (_) {
+        _selectedTheme = installed;
+        await store.writeOfflineTheme(installed);
+      }
+    }
+    showMessage(_l10n.tf('ai.themeSuccess', {'name': installed.name}));
+    notifyListeners();
+    return installed;
+  }
+
+  Future<PageV2> createPageWithAi({
+    required String prompt,
+    bool generateImages = true,
+  }) async {
+    final current = _content;
+    if (current == null) {
+      throw ApiException(_l10n.t('msg.contentNotLoaded'));
+    }
+    final existingCols = current.collections
+        .map((c) => {'name': c.name, 'slug': c.slug, 'kind': c.kind})
+        .toList();
+    final generated = await _aiService.generatePage(
+      prompt: prompt,
+      locale: _localeCode,
+      existingCollections: existingCols,
+      userEmail: _accountEmail,
+    );
+
+    final blocks = <PageBlockV2>[];
+    final pendingRichBlocks = <RichTextBlockV2>[];
+
+    void flushRichBlocks() {
+      if (pendingRichBlocks.isEmpty) return;
+      blocks.add(
+        RichTextPageBlock(
+          placementId: newUuid(),
+          document: RichTextDocumentV2(blocks: List.of(pendingRichBlocks)),
+        ),
+      );
+      pendingRichBlocks.clear();
+    }
+
+    for (final section in generated.sections) {
+      if (section.kind == 'collectionView' && section.collectionSlug.isNotEmpty) {
+        final col = current.collections
+            .where((c) =>
+                c.slug == section.collectionSlug ||
+                c.name.toLowerCase() == section.collectionSlug.toLowerCase())
+            .firstOrNull;
+        if (col != null) {
+          flushRichBlocks();
+          blocks.add(
+            CollectionViewPageBlock(
+              placementId: newUuid(),
+              collectionId: col.id,
+              view: col.listLayout == 'list' ? 'list' : 'grid',
+              limit: 6,
+            ),
+          );
+          continue;
+        }
+      }
+
+      if (section.kind == 'image' && generateImages) {
+        final imgPrompt = section.imagePrompt.isNotEmpty
+            ? section.imagePrompt
+            : '${generated.title} — ${section.heading}';
+        if (imgPrompt.trim().isNotEmpty) {
+          try {
+            final art = await generateAiImage(prompt: imgPrompt);
+            if (art.pngBytes != null && art.pngBytes!.isNotEmpty) {
+              final media = await uploadImage(
+                art.pngBytes!,
+                alt: section.imageAlt.isNotEmpty ? section.imageAlt : art.alt,
+              );
+              flushRichBlocks();
+              blocks.add(
+                ImagePageBlock(
+                  placementId: newUuid(),
+                  media: media,
+                  align: 'center',
+                  size: 'large',
+                ),
+              );
+              continue;
+            }
+          } catch (_) {
+            // Skip failed optional image generation rather than blocking page creation.
+          }
+        }
+      }
+
+      if (section.heading.isNotEmpty) {
+        pendingRichBlocks.add(
+          RichFormattedBlock(
+            type: 'heading',
+            level: 2,
+            size: 'normal',
+            align: 'start',
+            children: [RichTextNode(text: section.heading)],
+          ),
+        );
+      }
+      if (section.body.isNotEmpty) {
+        for (final para in section.body.split(RegExp(r'\n\s*\n'))) {
+          final clean = para.trim();
+          if (clean.isNotEmpty) {
+            pendingRichBlocks.add(
+              RichFormattedBlock(
+                type: 'paragraph',
+                size: 'normal',
+                align: 'start',
+                children: [RichTextNode(text: clean)],
+              ),
+            );
+          }
+        }
+      }
+    }
+    flushRichBlocks();
+    if (blocks.isEmpty) {
+      blocks.add(
+        RichTextPageBlock(
+          placementId: newUuid(),
+          document: RichTextDocumentV2.empty(),
+        ),
+      );
+    }
+
+    var uniqueSlug = slugify(generated.slug);
+    if (uniqueSlug.isEmpty) uniqueSlug = 'page-${current.pages.length + 1}';
+    if (current.pages.any((p) => p.slug == uniqueSlug) ||
+        current.collections.any((c) => c.slug == uniqueSlug)) {
+      uniqueSlug = '$uniqueSlug-${current.pages.length + 1}';
+    }
+
+    final page = PageV2(
+      id: newUuid(),
+      slug: uniqueSlug,
+      title: generated.title,
+      published: generated.published,
+      description: generated.seoDescription.isNotEmpty
+          ? DescriptionV2(source: 'manual', value: generated.seoDescription)
+          : const DescriptionV2(source: 'auto'),
+      blocks: blocks,
+    );
+
+    _updateContent(current.copyWith(pages: [...current.pages, page]));
+    await _record('create', _l10n.tf('pages.activityCreate', {'title': page.title}));
+    showMessage(_l10n.tf('ai.pageSuccess', {'title': page.title}));
+    return page;
+  }
+
+  Future<List<CollectionV2>> createOrImportCollectionsWithAi({
+    required String mode,
+    required String prompt,
+    String rawInput = '',
+    bool generateImages = false,
+  }) async {
+    final current = _content;
+    if (current == null) {
+      throw ApiException(_l10n.t('msg.contentNotLoaded'));
+    }
+    final defs = await _aiService.generateCollections(
+      mode: mode,
+      prompt: prompt,
+      rawInput: rawInput,
+      locale: _localeCode,
+      userEmail: _accountEmail,
+    );
+
+    var working = current;
+    final createdCollections = <CollectionV2>[];
+    var totalItems = 0;
+
+    for (final def in defs) {
+      final kind = def.kind == 'gallery' ? 'gallery' : 'content';
+      final layout = kind == 'gallery'
+          ? (def.listLayout == 'masonry' ? 'masonry' : 'grid')
+          : (def.listLayout == 'list' ? 'list' : 'grid');
+
+      var colSlug = slugify(def.slug);
+      if (colSlug.isEmpty) colSlug = 'collection-${working.collections.length + 1}';
+      if (working.collections.any((c) => c.slug == colSlug) ||
+          working.pages.any((p) => p.slug == colSlug)) {
+        colSlug = '$colSlug-${working.collections.length + 1}';
+      }
+
+      final created = ContentMutations.createCollection(
+        working,
+        name: def.name.isEmpty ? colSlug : def.name,
+        slug: colSlug,
+        kind: kind,
+        layout: layout,
+        loading: 'show-more',
+      );
+      working = created.content;
+      var collection = created.collection;
+
+      final tagField = collection.fields
+          .where((f) => f.type == 'category')
+          .firstOrNull;
+      final galleryField = collection.fields
+          .where((f) => f.type == 'gallery')
+          .firstOrNull;
+      final richField = collection.fields
+          .where((f) => f.type == 'text' && f.format == 'rich')
+          .firstOrNull;
+      final plainField = collection.fields
+          .where((f) => f.type == 'text' && f.format == 'plain')
+          .firstOrNull;
+
+      for (final tag in def.tags) {
+        if (tagField != null && tag.isNotEmpty) {
+          working = ContentMutations.addTagToCollection(
+            working,
+            collection.id,
+            tagField.id,
+            tag,
+          );
+        }
+      }
+      collection = working.collections.firstWhere((c) => c.id == collection.id);
+
+      for (final itemDef in def.items) {
+        final itemTitle = itemDef.title.isNotEmpty ? itemDef.title : itemDef.slug;
+        for (final tag in itemDef.tags) {
+          if (tagField != null && tag.isNotEmpty) {
+            working = ContentMutations.addTagToCollection(
+              working,
+              collection.id,
+              tagField.id,
+              tag,
+            );
+          }
+        }
+        collection = working.collections.firstWhere((c) => c.id == collection.id);
+        final updatedTagField = collection.fields
+            .where((f) => f.type == 'category')
+            .firstOrNull;
+
+        final added = ContentMutations.createItem(
+          working,
+          collection.id,
+          title: itemTitle,
+        );
+        working = added.content;
+        var item = added.item;
+        final values = Map<String, dynamic>.from(item.values);
+
+        if (updatedTagField != null && itemDef.tags.isNotEmpty) {
+          final tagIds = <String>[];
+          for (final tagName in itemDef.tags) {
+            final match = updatedTagField.categories
+                .where((c) => c.name.toLowerCase() == tagName.toLowerCase())
+                .firstOrNull;
+            if (match != null) tagIds.add(match.id);
+          }
+          values[updatedTagField.id] = tagIds;
+        }
+
+        if (richField != null && itemDef.body.isNotEmpty) {
+          final blocks = itemDef.body
+              .split(RegExp(r'\n\s*\n'))
+              .map((p) => p.trim())
+              .where((p) => p.isNotEmpty)
+              .map(
+                (p) => RichFormattedBlock(
+                  type: 'paragraph',
+                  size: 'normal',
+                  align: 'start',
+                  children: [RichTextNode(text: p)],
+                ),
+              )
+              .toList();
+          values[richField.id] = RichTextDocumentV2(blocks: blocks).toJson();
+        }
+        if (plainField != null && itemDef.date.isNotEmpty) {
+          values[plainField.id] = itemDef.date;
+        }
+
+        MediaRef? cover;
+        if (generateImages) {
+          final imgPrompt = itemDef.imagePrompt.isNotEmpty
+              ? itemDef.imagePrompt
+              : itemTitle;
+          try {
+            final art = await generateAiImage(prompt: imgPrompt);
+            if (art.pngBytes != null && art.pngBytes!.isNotEmpty) {
+              cover = await uploadImage(art.pngBytes!, alt: art.alt);
+              if (galleryField != null) {
+                values[galleryField.id] = [cover.toJson()];
+              }
+            }
+          } catch (_) {}
+        }
+
+        item = item.copyWith(
+          title: itemTitle,
+          published: itemDef.published,
+          coverImage: cover,
+          description: itemDef.description.isNotEmpty
+              ? DescriptionV2(source: 'manual', value: itemDef.description)
+              : item.description,
+          values: values,
+        );
+        working = ContentMutations.updateItem(working, item);
+        totalItems++;
+      }
+
+      createdCollections.add(collection);
+    }
+
+    _updateContent(working);
+    for (final c in createdCollections) {
+      await _record(
+        'create',
+        _l10n.tf('collections.activityCreate', {'name': c.name}),
+      );
+    }
+    showMessage(
+      _l10n.tf('ai.collectionSuccess', {
+        'collections': '${createdCollections.length}',
+        'items': '$totalItems',
+      }),
+    );
+    return createdCollections;
+  }
+
+  Future<void> publishCloudflareFallback({
+    String environment = 'production',
+  }) async {
+    if (_busy || _saving || _content == null) return;
+    final email = _accountEmail?.trim() ?? '';
+    if (email.isEmpty) {
+      showMessage(_l10n.t('account.requiredForPublish'), isError: true);
+      return;
+    }
+    if (_dirty) {
+      final ok = await saveContent(
+        activityLabel: _l10n.t('msg.saveBeforePublish'),
+      );
+      if (!ok) return;
+    }
+    await _runBusy(() async {
+      final files = await _prepareStaticFilesForPublish();
+      final result = await _aiService.publishCloudflareFallback(
+        googleEmail: email,
+        siteName: _content!.site.name,
+        environment: environment,
+        files: files,
+      );
+      publishing.lastPublishResult = result;
+      publishing.publishedUrlsByProvider['cloudflare-pages'] = result.url;
+      if (publishing.selectedProviderId == 'cloudflare-pages') {
+        publishing.publishedUrl = result.url;
+      }
+      await _record(
+        'publish',
+        '${_l10n.t('publish.providerCloudflare')} ($email)',
+      );
+      showMessage(result.message ?? _l10n.t('msg.cfPublishedVerified'));
+    });
+  }
+
+  Future<void> publishGitHubFallback({
+    String branch = 'gh-pages',
+  }) async {
+    if (_busy || _saving || _content == null) return;
+    final email = _accountEmail?.trim() ?? '';
+    if (email.isEmpty) {
+      showMessage(_l10n.t('account.requiredForPublish'), isError: true);
+      return;
+    }
+    if (_dirty) {
+      final ok = await saveContent(
+        activityLabel: _l10n.t('msg.saveBeforePublish'),
+      );
+      if (!ok) return;
+    }
+    await _runBusy(() async {
+      final files = await _prepareStaticFilesForPublish();
+      final result = await _aiService.publishGitHubFallback(
+        googleEmail: email,
+        siteName: _content!.site.name,
+        branch: branch,
+        files: files,
+      );
+      publishing.lastPublishResult = result;
+      publishing.publishedUrlsByProvider['github-pages'] = result.url;
+      if (publishing.selectedProviderId == 'github-pages') {
+        publishing.publishedUrl = result.url;
+      }
+      await _record(
+        'publish',
+        '${_l10n.t('publish.providerGitHub')} ($email)',
+      );
+      showMessage(result.message ?? _l10n.t('msg.ghPublished'));
     });
   }
 

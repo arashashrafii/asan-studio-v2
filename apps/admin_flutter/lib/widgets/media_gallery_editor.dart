@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import '../core/i18n/studio_localizations.dart';
 import '../core/theme/studio_theme.dart';
 import '../models/content_v2.dart';
 import '../state/studio_controller.dart';
+import 'ai_field_chat_sheet.dart';
 import 'offline_media_image.dart';
 import 'studio_ui.dart';
 
@@ -60,6 +62,22 @@ class _MediaGalleryEditorState extends State<MediaGalleryEditor> {
     }
   }
 
+  Future<void> _openAiImageDialog() async {
+    if (widget.readOnly || _uploading) return;
+    final l10n = context.l10n;
+    await showAiFieldChatDialog(
+      context: context,
+      controller: widget.controller,
+      fieldLabel: widget.maxItems == 1
+          ? l10n.t('pageEditor.blockImage')
+          : l10n.t('pageEditor.blockGallery'),
+      fieldKind: widget.maxItems == 1 ? 'image' : 'gallery',
+      onInsertImage: (media) {
+        widget.onChanged([...widget.images, media]);
+      },
+    );
+  }
+
   void _move(int index, int delta) {
     final target = index + delta;
     if (target < 0 || target >= widget.images.length) return;
@@ -82,6 +100,7 @@ class _MediaGalleryEditorState extends State<MediaGalleryEditor> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final canAdd = !widget.readOnly && widget.images.length < widget.maxItems;
     final isNarrow = StudioBreakpoints.isMobile(MediaQuery.of(context).size.width);
@@ -117,7 +136,7 @@ class _MediaGalleryEditorState extends State<MediaGalleryEditor> {
                 ),
                 const SizedBox(height: StudioSpacing.sm),
                 Text(
-                  'هنوز تصویری اضافه نشده است.',
+                  l10n.t('mediaGallery.empty'),
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -137,13 +156,13 @@ class _MediaGalleryEditorState extends State<MediaGalleryEditor> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   IconButton(
-                    tooltip: 'انتقال به بالا',
+                    tooltip: l10n.t('pageEditor.moveUp'),
                     icon: const Icon(Icons.arrow_upward_rounded,
                         size: StudioIconSize.md),
                     onPressed: index > 0 ? () => _move(index, -1) : null,
                   ),
                   IconButton(
-                    tooltip: 'انتقال به پایین',
+                    tooltip: l10n.t('pageEditor.moveDown'),
                     icon: const Icon(Icons.arrow_downward_rounded,
                         size: StudioIconSize.md),
                     onPressed: index < widget.images.length - 1
@@ -151,7 +170,7 @@ class _MediaGalleryEditorState extends State<MediaGalleryEditor> {
                         : null,
                   ),
                   IconButton(
-                    tooltip: 'حذف تصویر',
+                    tooltip: l10n.t('mediaGallery.remove'),
                     icon: Icon(
                       Icons.delete_outline_rounded,
                       size: StudioIconSize.md,
@@ -169,8 +188,8 @@ class _MediaGalleryEditorState extends State<MediaGalleryEditor> {
                     key: ValueKey('alt_${img.src}_$index'),
                     initialValue: img.alt,
                     enabled: !widget.readOnly,
-                    decoration: const InputDecoration(
-                      labelText: 'متن جایگزین (Alt)',
+                    decoration: InputDecoration(
+                      labelText: l10n.t('mediaGallery.altLabel'),
                       isDense: true,
                     ),
                     onChanged: (v) => _updateItem(
@@ -183,8 +202,8 @@ class _MediaGalleryEditorState extends State<MediaGalleryEditor> {
                     key: ValueKey('title_${img.src}_$index'),
                     initialValue: img.title ?? '',
                     enabled: !widget.readOnly,
-                    decoration: const InputDecoration(
-                      labelText: 'عنوان یا زیرنویس تصویر',
+                    decoration: InputDecoration(
+                      labelText: l10n.t('itemEditor.itemTitleLabel'),
                       isDense: true,
                     ),
                     onChanged: (v) => _updateItem(
@@ -237,14 +256,14 @@ class _MediaGalleryEditorState extends State<MediaGalleryEditor> {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   IconButton(
-                                    tooltip: 'انتقال به بالا',
+                                    tooltip: l10n.t('pageEditor.moveUp'),
                                     icon: const Icon(Icons.arrow_upward_rounded,
                                         size: StudioIconSize.md),
                                     onPressed:
                                         index > 0 ? () => _move(index, -1) : null,
                                   ),
                                   IconButton(
-                                    tooltip: 'انتقال به پایین',
+                                    tooltip: l10n.t('pageEditor.moveDown'),
                                     icon: const Icon(Icons.arrow_downward_rounded,
                                         size: StudioIconSize.md),
                                     onPressed: index < widget.images.length - 1
@@ -252,7 +271,7 @@ class _MediaGalleryEditorState extends State<MediaGalleryEditor> {
                                         : null,
                                   ),
                                   IconButton(
-                                    tooltip: 'حذف تصویر',
+                                    tooltip: l10n.t('mediaGallery.remove'),
                                     icon: Icon(
                                       Icons.delete_outline_rounded,
                                       size: StudioIconSize.md,
@@ -271,22 +290,36 @@ class _MediaGalleryEditorState extends State<MediaGalleryEditor> {
           ),
         if (canAdd) ...[
           const SizedBox(height: StudioSpacing.md),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: OutlinedButton.icon(
-              onPressed: _uploading ? null : _pickAndUpload,
-              icon: _uploading
-                  ? const SizedBox(
-                      width: StudioIconSize.sm,
-                      height: StudioIconSize.sm,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.add_photo_alternate_outlined,
-                      size: StudioIconSize.md),
-              label: Text(
-                widget.maxItems == 1 ? 'انتخاب تصویر' : 'افزودن تصویر به گالری',
+          Wrap(
+            spacing: StudioSpacing.sm,
+            runSpacing: StudioSpacing.sm,
+            children: [
+              OutlinedButton.icon(
+                onPressed: _uploading ? null : _pickAndUpload,
+                icon: _uploading
+                    ? const SizedBox(
+                        width: StudioIconSize.sm,
+                        height: StudioIconSize.sm,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.add_photo_alternate_outlined,
+                        size: StudioIconSize.md),
+                label: Text(
+                  widget.maxItems == 1
+                      ? l10n.t('pageEditor.chooseImage')
+                      : l10n.t('mediaGallery.addImage'),
+                ),
               ),
-            ),
+              FilledButton.tonalIcon(
+                key: const ValueKey('media_gallery_ai_btn'),
+                onPressed: _uploading ? null : _openAiImageDialog,
+                icon: const Icon(
+                  Icons.auto_awesome_rounded,
+                  size: StudioIconSize.md,
+                ),
+                label: Text(l10n.t('mediaGallery.aiImage')),
+              ),
+            ],
           ),
         ],
       ],

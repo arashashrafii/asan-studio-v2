@@ -94,6 +94,6 @@ void main() {
     await tester.pump();
 
     expect(find.text('Corporate Preview'), findsOneWidget);
-    expect(find.textContaining('2 فایل، 2 مسیر HTML'), findsOneWidget);
+    expect(find.textContaining('2 files, 2 HTML routes'), findsOneWidget);
   });
 }

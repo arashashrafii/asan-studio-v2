@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import '../core/i18n/studio_localizations.dart';
 import '../core/interfaces/studio_interfaces.dart';
 import '../core/theme/studio_theme.dart';
 import '../models/theme_config.dart';
+import '../state/studio_controller.dart';
+import 'ai_workflow_dialogs.dart';
 import 'studio_ui.dart';
 
 class ThemeSettingsPanel extends StatefulWidget {
@@ -12,6 +15,8 @@ class ThemeSettingsPanel extends StatefulWidget {
   final Future<ThemeStateInfo> Function(String themeId)? onApplyTheme;
   final Future<List<InstalledTheme>> Function()? onRefreshThemes;
   final bool usingPureDartFallback;
+  final StudioController? controller;
+  final VoidCallback? onCreateWithAi;
 
   const ThemeSettingsPanel({
     super.key,
@@ -22,6 +27,8 @@ class ThemeSettingsPanel extends StatefulWidget {
     this.onApplyTheme,
     this.onRefreshThemes,
     this.usingPureDartFallback = false,
+    this.controller,
+    this.onCreateWithAi,
   });
 
   @override
@@ -30,6 +37,7 @@ class ThemeSettingsPanel extends StatefulWidget {
 
 class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
   static const int _pageSize = 10;
+  static const String _allCategoryKey = '__all__';
 
   ThemeStateInfo? _info;
   String _choice = '';
@@ -39,7 +47,7 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
   String _error = '';
   String _catalogMessage = '';
   String _query = '';
-  String _category = 'همه';
+  String _category = _allCategoryKey;
   int _shown = _pageSize;
   double _lastLoadedMaxExtent = -1;
   final ScrollController _themeScroll = ScrollController();
@@ -97,9 +105,8 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
         _shown = _pageSize;
         _lastLoadedMaxExtent = -1;
         if (announceCatalog) {
-          final names = themes.map((t) => t.name).join('، ');
-          _catalogMessage =
-              '${themes.length} قالب شناسایی شد ($names).';
+          final names = themes.map((t) => t.name).join(', ');
+          _catalogMessage = '${themes.length} theme(s) detected ($names).';
         }
       });
     } catch (_) {
@@ -123,7 +130,7 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
 
   String _presentDiagnostic(String msg) {
     if (msg.contains('not valid JSON')) {
-      return 'فایل تنظیمات قالب قابل‌خواندن نیست. «اعمال قالب» را بزنید؛ محتوای سایت تغییر نمی‌کند.';
+      return 'Theme configuration file is invalid JSON. Click Apply theme to regenerate it cleanly; your content is preserved.';
     }
     return msg;
   }
@@ -135,7 +142,7 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
         info?.installedThemes.where((t) => t.id == _choice).firstOrNull;
     if (selectedCandidate != null && selectedCandidate.status != 'installed') {
       setState(() {
-        _error = 'پیش از فعال‌سازی، ابتدا قالب را نصب کنید.';
+        _error = 'Install the theme before activating it.';
       });
       return;
     }
@@ -153,7 +160,9 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
       setState(() {
         _info = result;
         _choice = result.selectedTheme.id;
-        _message = 'قالب ${result.selectedTheme.name} ساخته و فعال شد.';
+        _message = context.l10n.tf('themePanel.appliedSuccess', {
+          'name': result.selectedTheme.name,
+        });
       });
     } catch (e) {
       if (!mounted) return;
@@ -188,7 +197,7 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
         );
         _choice = updated.id;
         _message =
-            'قالب ${updated.name} بررسی و نصب شد. برای تغییر ظاهر سایت، «اعمال قالب» را بزنید.';
+            'Theme "${updated.name}" verified & installed. Click Apply theme to activate it.';
       });
     } catch (e) {
       if (!mounted) return;
@@ -197,6 +206,24 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
       });
     } finally {
       if (mounted) setState(() => _installing.remove(candidate.id));
+    }
+  }
+
+  Future<void> _handleCreateWithAi() async {
+    if (widget.onCreateWithAi != null) {
+      widget.onCreateWithAi!();
+      return;
+    }
+    final ctrl = widget.controller;
+    if (ctrl == null) return;
+    final created = await showAiThemeGeneratorDialog(context, ctrl);
+    if (created != null && mounted) {
+      await _load();
+      if (!mounted) return;
+      setState(() {
+        _choice = created.id;
+        _message = context.l10n.tf('ai.themeSuccess', {'name': created.name});
+      });
     }
   }
 
@@ -244,17 +271,19 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final info = _info;
     final allThemes = info?.installedThemes ?? const <InstalledTheme>[];
     final categorySet = allThemes.expand((e) => e.categories).toSet().toList()
       ..sort();
-    final categories = ['همه', ...categorySet];
-    final activeCategory = categories.contains(_category) ? _category : 'همه';
+    final categories = [_allCategoryKey, ...categorySet];
+    final activeCategory =
+        categories.contains(_category) ? _category : _allCategoryKey;
     final queryLower = _query.trim().toLowerCase();
     final filteredThemes = allThemes.where((t) {
-      final matchesCategory =
-          activeCategory == 'همه' || t.categories.contains(activeCategory);
+      final matchesCategory = activeCategory == _allCategoryKey ||
+          t.categories.contains(activeCategory);
       if (!matchesCategory) return false;
       if (queryLower.isEmpty) return true;
       final searchable =
@@ -271,11 +300,12 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
         (selectedThemeObj == null || selectedThemeObj.status == 'installed') &&
         info != null &&
         (_choice != info.selectedTheme.id || !info.configAvailable);
+    final showAiButton =
+        widget.controller != null || widget.onCreateWithAi != null;
 
     return StudioSectionCard(
-      title: 'قالب سایت (Hugo)',
-      subtitle:
-          'قالب فقط ظاهر سایت را تعیین می‌کند. صفحه‌ها، مجموعه‌ها و تصاویر شما جداگانه نگهداری می‌شوند.',
+      title: l10n.t('themePanel.title'),
+      subtitle: l10n.t('themePanel.subtitle'),
       icon: Icons.palette_outlined,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -284,18 +314,17 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
             const LinearProgressIndicator()
           else if (info != null) ...[
             if (widget.usingPureDartFallback)
-              const Padding(
-                padding: EdgeInsets.only(bottom: StudioSpacing.sm),
+              Padding(
+                padding: const EdgeInsets.only(bottom: StudioSpacing.sm),
                 child: StudioAlertBanner(
                   tone: StudioTone.warning,
-                  message:
-                      'موتور Hugo در دسترس نیست؛ پیش‌نمایش و ZIP با مولد سادهٔ داخلی ساخته می‌شود و ممکن است با قالب انتخابی یکسان نباشد.',
+                  message: l10n.t('preview.usingFallback'),
                 ),
               ),
             TextField(
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search),
-                labelText: 'جست‌وجوی قالب',
+              decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.search),
+                labelText: l10n.t('search.placeholder'),
               ),
               onChanged: (v) => setState(() {
                 _query = v;
@@ -306,14 +335,19 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
             const SizedBox(height: StudioSpacing.sm),
             DropdownButtonFormField<String>(
               initialValue: activeCategory,
-              decoration: const InputDecoration(
-                labelText: 'فیلتر دسته‌بندی',
+              decoration: InputDecoration(
+                labelText: l10n.t('app.defaultCategory'),
               ),
               items: categories
-                  .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                  .map(
+                    (c) => DropdownMenuItem(
+                      value: c,
+                      child: Text(c == _allCategoryKey ? 'All' : c),
+                    ),
+                  )
                   .toList(),
               onChanged: (v) => setState(() {
-                _category = v ?? 'همه';
+                _category = v ?? _allCategoryKey;
                 _shown = _pageSize;
                 _lastLoadedMaxExtent = -1;
               }),
@@ -328,7 +362,7 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
               child: filteredThemes.isEmpty
                   ? Center(
                       child: Text(
-                        'قالبی مطابق فیلتر انتخابی یافت نشد.',
+                        l10n.t('search.noResults'),
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
@@ -367,7 +401,7 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
                                     }),
                                     icon: const Icon(Icons.expand_more_rounded),
                                     label: Text(
-                                      'نمایش ۱۰ قالب دیگر (${filteredThemes.length - _shown} باقی‌مانده)',
+                                      '${l10n.t('collections.loadingShowMore')} (${filteredThemes.length - _shown})',
                                     ),
                                   ),
                                 ),
@@ -377,7 +411,7 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
                             final isInstalled = t.status == 'installed';
                             final isActive = t.id == info.selectedTheme.id;
                             final isInstalling = _installing.contains(t.id);
-                            final categoriesLabel = t.categories.join('، ');
+                            final categoriesLabel = t.categories.join(', ');
                             return Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
@@ -407,11 +441,11 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
                                     children: [
                                       Text(
                                         t.description.isNotEmpty
-                                            ? 'نسخهٔ ${t.version} · ${t.description}'
-                                            : 'نسخهٔ ${t.version} · قالب استاندارد Hugo',
+                                            ? 'v${t.version} · ${t.description}'
+                                            : 'v${t.version} · Hugo Theme Contract v1',
                                       ),
                                       Text(
-                                        'دسته: $categoriesLabel',
+                                        categoriesLabel,
                                         style: theme.textTheme.bodySmall
                                             ?.copyWith(
                                           color: theme
@@ -421,8 +455,8 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
                                     ],
                                   ),
                                   secondary: isActive
-                                      ? const StudioStatusBadge(
-                                          label: 'فعال',
+                                      ? StudioStatusBadge(
+                                          label: l10n.t('themePanel.activeBadge'),
                                           tone: StudioTone.success,
                                           icon: Icons.check_rounded,
                                           dense: true,
@@ -441,9 +475,9 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
                                         Expanded(
                                           child: Text(
                                             t.compatible
-                                                ? 'قابل نصب از GitHub · $categoriesLabel'
+                                                ? '${l10n.t('themePanel.availableBadge')} · $categoriesLabel'
                                                 : (t.error ??
-                                                    'ناسازگار یا فاقد مانیفست معتبر'),
+                                                    'Incompatible theme manifest'),
                                             style: theme.textTheme.bodySmall,
                                           ),
                                         ),
@@ -467,8 +501,8 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
                                                 ),
                                           label: Text(
                                             isInstalling
-                                                ? 'در حال نصب…'
-                                                : 'نصب',
+                                                ? l10n.t('app.loading')
+                                                : l10n.t('themePanel.installButton'),
                                           ),
                                         ),
                                       ],
@@ -508,7 +542,9 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
                           size: StudioIconSize.md,
                         ),
                   label: Text(
-                    _applying ? 'در حال ساخت…' : 'اعمال قالب',
+                    _applying
+                        ? l10n.t('app.saving')
+                        : l10n.t('themePanel.applyButton'),
                   ),
                 ),
                 OutlinedButton.icon(
@@ -522,38 +558,38 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
                     Icons.manage_search_rounded,
                     size: StudioIconSize.md,
                   ),
-                  label: const Text('بررسی قالب‌ها'),
+                  label: Text(l10n.t('themePanel.refreshCatalog')),
                 ),
+                if (showAiButton)
+                  FilledButton.tonalIcon(
+                    key: const ValueKey('theme_panel_ai_create_btn'),
+                    onPressed: _applying ? null : _handleCreateWithAi,
+                    icon: const Icon(
+                      Icons.auto_awesome_rounded,
+                      size: StudioIconSize.md,
+                    ),
+                    label: Text(l10n.t('themePanel.createWithAi')),
+                  ),
               ],
             ),
-            const SizedBox(height: StudioSpacing.md),
-            Container(
-              padding: const EdgeInsets.all(StudioSpacing.md),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerLow,
-                border: Border.all(color: theme.colorScheme.outlineVariant),
-                borderRadius: StudioRadius.medium,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'قالب‌های داخلی به‌صورت ۱۰۰٪ آفلاین کار می‌کنند و قالب‌های عمومی دارای برچسب asan-studio-theme از GitHub به‌صورت خودکار کشف و ذخیره می‌شوند.',
-                    style: theme.textTheme.bodySmall,
+            if (_catalogMessage.isNotEmpty) ...[
+              const SizedBox(height: StudioSpacing.md),
+              Container(
+                padding: const EdgeInsets.all(StudioSpacing.md),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerLow,
+                  border: Border.all(color: theme.colorScheme.outlineVariant),
+                  borderRadius: StudioRadius.medium,
+                ),
+                child: Text(
+                  _catalogMessage,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.primary,
+                    fontWeight: FontWeight.w600,
                   ),
-                  if (_catalogMessage.isNotEmpty) ...[
-                    const SizedBox(height: StudioSpacing.xs),
-                    Text(
-                      _catalogMessage,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.primary,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ],
+                ),
               ),
-            ),
+            ],
           ],
           if (_message.isNotEmpty) ...[
             const SizedBox(height: StudioSpacing.md),

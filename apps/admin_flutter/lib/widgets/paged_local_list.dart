@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../core/i18n/studio_localizations.dart';
 
 /// Adds local records in groups of ten while keeping filtering/sorting upstream.
 class PagedLocalList<T> extends StatefulWidget {
@@ -24,14 +25,6 @@ class _PagedLocalListState<T> extends State<PagedLocalList<T>> {
     if (!identical(oldWidget.items, widget.items)) { _shown = 10; _rendered.clear(); _rendered.addAll(widget.items.take(10)); _previousItems = widget.items; }
   }
 
-  void _maybeLoad() {
-    if (_loading || _shown >= widget.items.length || !_scroll.hasClients) return;
-    if (_scroll.position.extentAfter < 180) {
-      setState(() { _loading = true; final next = (_shown + 10).clamp(0, widget.items.length); _rendered.addAll(widget.items.skip(_shown).take(next - _shown)); _shown = next; });
-      WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) setState(() => _loading = false); });
-    }
-  }
-
   void _appendNext() {
     if (_loading || _shown >= widget.items.length) return;
     setState(() { _loading = true; final next = (_shown + 10).clamp(0, widget.items.length); _rendered.addAll(widget.items.skip(_shown).take(next - _shown)); _shown = next; });
@@ -49,8 +42,24 @@ class _PagedLocalListState<T> extends State<PagedLocalList<T>> {
   Widget build(BuildContext context) {
     if (!identical(_previousItems, widget.items)) { _previousItems = widget.items; _rendered..clear()..addAll(widget.items.take(10)); _shown = _rendered.length; }
     if (widget.items.isEmpty) return widget.emptyBuilder?.call() ?? const SizedBox.shrink();
+    final l10n = context.l10n;
     final list = ListView.builder(controller: _scroll, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), itemCount: _rendered.length, itemBuilder: (context, index) => widget.itemBuilder(context, _rendered[index]));
-    return NotificationListener<ScrollNotification>(onNotification: _onScroll, child: Column(children: [list, if (_shown < widget.items.length) Align(alignment: AlignmentDirectional.centerEnd, child: TextButton(onPressed: _appendNext, child: const Text('نمایش ۱۰ مورد دیگر')))]));
+    return NotificationListener<ScrollNotification>(
+      onNotification: _onScroll,
+      child: Column(
+        children: [
+          list,
+          if (_shown < widget.items.length)
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: TextButton(
+                onPressed: _appendNext,
+                child: Text(l10n.t('list.showMore')),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   @override

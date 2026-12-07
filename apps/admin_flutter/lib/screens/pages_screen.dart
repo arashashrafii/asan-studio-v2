@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import '../core/i18n/studio_localizations.dart';
 import '../core/theme/studio_theme.dart';
 import '../state/studio_controller.dart';
+import '../widgets/ai_workflow_dialogs.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/help_dialog.dart';
-import '../widgets/studio_ui.dart';
 import '../widgets/paged_local_list.dart';
+import '../widgets/studio_ui.dart';
 
 class PagesScreen extends StatelessWidget {
   final StudioController controller;
@@ -22,9 +24,10 @@ class PagesScreen extends StatelessWidget {
       barrierDismissible: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
+          final l10n = ctx.l10n;
           final canCreate = title.trim().isNotEmpty;
           return AlertDialog(
-            title: const Text('ساخت صفحه جدید'),
+            title: Text(l10n.t('pages.createDialogTitle')),
             content: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
               child: Column(
@@ -33,19 +36,21 @@ class PagesScreen extends StatelessWidget {
                   TextField(
                     autofocus: true,
                     onChanged: (value) => setDialogState(() => title = value),
-                    decoration: const InputDecoration(labelText: 'عنوان صفحه'),
+                    decoration: InputDecoration(
+                      labelText: l10n.t('pages.titleLabel'),
+                    ),
                   ),
                   const SizedBox(height: StudioSpacing.md),
                   TextField(
                     textDirection: TextDirection.ltr,
                     onChanged: (value) => slug = value,
-                    decoration: const InputDecoration(
-                      labelText: 'نشانی کوتاه (اختیاری، انگلیسی)',
+                    decoration: InputDecoration(
+                      labelText: l10n.t('pages.slugLabel'),
                       hintText: 'about-us',
                       suffixIcon: HelpButton(
-                        title: 'راهنمای نشانی (Slug)',
-                        description:
-                            'نشانی کوتاه فقط با حروف کوچک انگلیسی، عدد و خط تیره نوشته می‌شود و آدرس صفحه در سایت را می‌سازد (مثلاً about-us).',
+                        title: l10n.t('pages.slugHelpTitle'),
+                        description: l10n.t('pages.slugHelpDesc'),
+                        controller: controller,
                       ),
                     ),
                   ),
@@ -56,12 +61,12 @@ class PagesScreen extends StatelessWidget {
               TextButton.icon(
                 onPressed: () => Navigator.of(ctx).pop(false),
                 icon: const Icon(Icons.close_rounded, size: StudioIconSize.md),
-                label: const Text('انصراف'),
+                label: Text(l10n.t('app.cancel')),
               ),
               FilledButton.icon(
                 onPressed: canCreate ? () => Navigator.of(ctx).pop(true) : null,
                 icon: const Icon(Icons.add_rounded, size: StudioIconSize.md),
-                label: const Text('افزودن'),
+                label: Text(l10n.t('app.add')),
               ),
             ],
           );
@@ -76,6 +81,7 @@ class PagesScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final data = controller.content;
     if (data == null) return const SizedBox.shrink();
     final theme = Theme.of(context);
@@ -84,101 +90,156 @@ class PagesScreen extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudioPageHeader(
-          title: 'صفحه‌ها',
-          subtitle: '${data.pages.length} صفحه ثبت‌شده در ساختار سایت',
+          title: l10n.t('pages.title'),
+          subtitle: l10n.tf('pages.countSubtitle', {
+            'count': '${data.pages.length}',
+          }),
+          actions: [
+            FilledButton.tonalIcon(
+              key: const ValueKey('pages_ai_create_btn'),
+              onPressed: controller.busy
+                  ? null
+                  : () async {
+                      final created = await showAiPageDialog(
+                        context,
+                        controller,
+                      );
+                      if (created != null) {
+                        controller.goTo('page:${created.id}');
+                      }
+                    },
+              icon: const Icon(
+                Icons.auto_awesome_rounded,
+                size: StudioIconSize.md,
+              ),
+              label: Text(l10n.t('pages.aiCreatePage')),
+            ),
+          ],
         ),
         if (data.pages.isEmpty)
           StudioEmptyState(
             icon: Icons.article_outlined,
-            title: 'هنوز صفحه‌ای ساخته نشده است',
-            description:
-                'اولین صفحه سایت خود (مثل درباره ما یا تماس) را بسازید و با بلوک‌های محتوا بچینید.',
-            action: FilledButton.icon(
-              onPressed: () => showCreatePageDialog(context, controller),
-              icon: const Icon(Icons.add_rounded, size: StudioIconSize.md),
-              label: const Text('افزودن'),
+            title: l10n.t('pages.emptyTitle'),
+            description: l10n.t('pages.empty'),
+            action: Wrap(
+              spacing: StudioSpacing.sm,
+              runSpacing: StudioSpacing.sm,
+              alignment: WrapAlignment.center,
+              children: [
+                FilledButton.tonalIcon(
+                  onPressed: controller.busy
+                      ? null
+                      : () async {
+                          final created = await showAiPageDialog(
+                            context,
+                            controller,
+                          );
+                          if (created != null) {
+                            controller.goTo('page:${created.id}');
+                          }
+                        },
+                  icon: const Icon(
+                    Icons.auto_awesome_rounded,
+                    size: StudioIconSize.md,
+                  ),
+                  label: Text(l10n.t('pages.aiCreatePage')),
+                ),
+                FilledButton.icon(
+                  onPressed: () => showCreatePageDialog(context, controller),
+                  icon: const Icon(Icons.add_rounded, size: StudioIconSize.md),
+                  label: Text(l10n.t('app.add')),
+                ),
+              ],
             ),
           )
         else
-          PagedLocalList(items: data.pages, itemBuilder: (context, page) => Column(children: [
-            Card(
-              clipBehavior: Clip.antiAlias,
-              child: ListTile(
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: StudioSpacing.lg,
-                  vertical: StudioSpacing.sm,
-                ),
-                leading: Container(
-                  width: 40,
-                  height: 40,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.primaryContainer,
-                    borderRadius: StudioRadius.small,
-                  ),
-                  child: Icon(
-                    Icons.article_outlined,
-                    size: StudioIconSize.lg - 2,
-                    color: theme.colorScheme.primary,
-                  ),
-                ),
-                title: Text(page.title),
-                subtitle: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Directionality(
-                    textDirection: TextDirection.ltr,
-                    child: Text(
-                      '/${page.slug}/  ·  ${page.blocks.length} بلوک',
+          PagedLocalList(
+            items: data.pages,
+            itemBuilder: (context, page) => Column(
+              children: [
+                Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: ListTile(
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: StudioSpacing.lg,
+                      vertical: StudioSpacing.sm,
                     ),
-                  ),
-                ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    StudioStatusBadge(
-                      label: page.published ? 'منتشرشده' : 'پیش‌نویس',
-                      tone: page.published
-                          ? StudioTone.success
-                          : StudioTone.neutral,
-                      dense: true,
-                    ),
-                    const SizedBox(width: StudioSpacing.xs),
-                    IconButton(
-                      tooltip: 'ویرایش',
-                      icon: const Icon(
-                        Icons.edit_outlined,
-                        size: StudioIconSize.md,
+                    leading: Container(
+                      width: 40,
+                      height: 40,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.primaryContainer,
+                        borderRadius: StudioRadius.small,
                       ),
-                      onPressed: () => controller.goTo('page:${page.id}'),
-                    ),
-                    IconButton(
-                      tooltip: 'حذف',
-                      icon: Icon(
-                        Icons.delete_outline_rounded,
-                        size: StudioIconSize.md,
-                        color: theme.colorScheme.error,
+                      child: Icon(
+                        Icons.article_outlined,
+                        size: StudioIconSize.lg - 2,
+                        color: theme.colorScheme.primary,
                       ),
-                      onPressed: () async {
-                        final confirmed = await showConfirmDialog(
-                          context,
-                          title: 'حذف صفحه',
-                          message:
-                              'آیا از حذف صفحهٔ «${page.title}» مطمئن هستید؟',
-                          confirmLabel: 'حذف',
-                          destructive: true,
-                        );
-                        if (confirmed) {
-                          controller.deletePage(page.id);
-                        }
-                      },
                     ),
-                  ],
+                    title: Text(page.title),
+                    subtitle: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: Text(
+                          '/${page.slug}/  ·  ${l10n.tf('pages.blocksCount', {'count': '${page.blocks.length}'})}',
+                        ),
+                      ),
+                    ),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        StudioStatusBadge(
+                          label: page.published
+                              ? l10n.t('app.published')
+                              : l10n.t('app.draft'),
+                          tone: page.published
+                              ? StudioTone.success
+                              : StudioTone.neutral,
+                          dense: true,
+                        ),
+                        const SizedBox(width: StudioSpacing.xs),
+                        IconButton(
+                          tooltip: l10n.t('app.edit'),
+                          icon: const Icon(
+                            Icons.edit_outlined,
+                            size: StudioIconSize.md,
+                          ),
+                          onPressed: () => controller.goTo('page:${page.id}'),
+                        ),
+                        IconButton(
+                          tooltip: l10n.t('app.delete'),
+                          icon: Icon(
+                            Icons.delete_outline_rounded,
+                            size: StudioIconSize.md,
+                            color: theme.colorScheme.error,
+                          ),
+                          onPressed: () async {
+                            final confirmed = await showConfirmDialog(
+                              context,
+                              title: l10n.t('pages.deleteTitle'),
+                              message: l10n.tf('pages.deleteConfirm', {
+                                'title': page.title,
+                              }),
+                              confirmLabel: l10n.t('app.delete'),
+                              destructive: true,
+                            );
+                            if (confirmed) {
+                              controller.deletePage(page.id);
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                    onTap: () => controller.goTo('page:${page.id}'),
+                  ),
                 ),
-                onTap: () => controller.goTo('page:${page.id}'),
-              ),
+                const SizedBox(height: StudioSpacing.sm),
+              ],
             ),
-            const SizedBox(height: StudioSpacing.sm),
-          ])),
+          ),
       ],
     );
   }

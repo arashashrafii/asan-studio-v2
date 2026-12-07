@@ -640,10 +640,10 @@ void main() {
         expect(find.text('Theme 22'), findsOneWidget);
         expect(find.text('Theme 01'), findsNothing);
 
-        // Reset category to همه and test search across all 25 themes (Theme 24 at index 23).
+        // Reset category to All and test search across all 25 themes (Theme 24 at index 23).
         await tester.tap(find.byType(DropdownButtonFormField<String>));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('همه').last);
+        await tester.tap(find.text('All').last);
         await tester.pumpAndSettle();
 
         expect(find.text('Theme 24'), findsNothing); // reset to first 10

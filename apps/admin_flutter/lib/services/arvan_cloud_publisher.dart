@@ -159,17 +159,17 @@ class ArvanCloudPublisher {
   static const List<ArvanRegionPreset> presets = [
     ArvanRegionPreset(
       region: 'ir-thr-at1',
-      label: 'تهران (سیمین - ir-thr-at1)',
+      label: 'Tehran (Simin - ir-thr-at1)',
       endpoint: 's3.ir-thr-at1.arvanstorage.ir',
     ),
     ArvanRegionPreset(
       region: 'ir-thr-at2',
-      label: 'تهران (فورست - ir-thr-at2)',
+      label: 'Tehran (Forrest - ir-thr-at2)',
       endpoint: 's3.ir-thr-at2.arvanstorage.ir',
     ),
     ArvanRegionPreset(
       region: 'ir-tbz-sh1',
-      label: 'تبریز (شهریار - ir-tbz-sh1)',
+      label: 'Tabriz (Shahriar - ir-tbz-sh1)',
       endpoint: 's3.ir-tbz-sh1.arvanstorage.ir',
     ),
   ];
@@ -250,7 +250,7 @@ class ArvanCloudPublisher {
     final ak = accessKey.trim();
     final sk = secretKey.trim();
     if (ak.isEmpty || sk.isEmpty) {
-      throw const ApiException('Access Key و Secret Key ابر آروان الزامی هستند.');
+      throw const ApiException('ArvanCloud Access Key and Secret Key are required.');
     }
     final resolvedRegion =
         (region != null && region.trim().isNotEmpty) ? region.trim() : _region;
@@ -274,13 +274,13 @@ class ArvanCloudPublisher {
     );
     if (probe.statusCode == 401 || probe.statusCode == 403) {
       throw const ApiException(
-        'کلیدهای دسترسی ابر آروان معتبر نیستند یا مجوز کافی ندارند.',
+        'Invalid ArvanCloud credentials or insufficient permissions.',
         statusCode: 403,
       );
     }
     if (probe.statusCode < 200 || probe.statusCode >= 300) {
       throw ApiException(
-        'بررسی اتصال به ابر آروان ناموفق بود (HTTP ${probe.statusCode}).',
+        'Failed to verify ArvanCloud connection (HTTP ${probe.statusCode}).',
         statusCode: probe.statusCode,
       );
     }
@@ -329,7 +329,7 @@ class ArvanCloudPublisher {
     final ak = await _secrets.readSecret(_accessKeySecretKey);
     final sk = await _secrets.readSecret(_secretKeySecretKey);
     if (ak == null || ak.isEmpty || sk == null || sk.isEmpty) {
-      throw const ApiException('ابتدا کلیدهای دسترسی ابر آروان را متصل کنید.');
+      throw const ApiException('Connect your ArvanCloud credentials first.');
     }
 
     final region = (regionOverride?.trim().isNotEmpty ?? false)
@@ -357,7 +357,7 @@ class ArvanCloudPublisher {
     final files = IncrementalPublishHelper.validateBuildFiles(rawFiles);
 
     // 1. Ensure bucket exists and static website hosting is enabled
-    onProgress?.call('در حال بررسی باکت «$bucket» در ابر آروان...');
+    onProgress?.call('Checking ArvanCloud bucket "$bucket"...');
     final headResp = await _signedRequest(
       method: 'HEAD',
       endpoint: endpoint,
@@ -367,7 +367,7 @@ class ArvanCloudPublisher {
       secretKey: sk,
     );
     if (headResp.statusCode == 404) {
-      onProgress?.call('در حال ساخت باکت عمومی «$bucket» در ابر آروان...');
+      onProgress?.call('Creating public bucket "$bucket" on ArvanCloud...');
       final createResp = await _signedRequest(
         method: 'PUT',
         endpoint: endpoint,
@@ -379,13 +379,13 @@ class ArvanCloudPublisher {
       );
       if (createResp.statusCode < 200 || createResp.statusCode >= 300) {
         throw ApiException(
-          'ساخت باکت «$bucket» در ابر آروان ناموفق بود (HTTP ${createResp.statusCode}).',
+          'Failed to create ArvanCloud bucket "$bucket" (HTTP ${createResp.statusCode}).',
           statusCode: createResp.statusCode,
         );
       }
     } else if (headResp.statusCode < 200 || headResp.statusCode >= 300) {
       throw ApiException(
-        'دسترسی به باکت «$bucket» ممکن نشد (HTTP ${headResp.statusCode}).',
+        'Cannot access ArvanCloud bucket "$bucket" (HTTP ${headResp.statusCode}).',
         statusCode: headResp.statusCode,
       );
     }
@@ -405,7 +405,7 @@ class ArvanCloudPublisher {
     );
 
     // 2. List remote objects + optional manifest for incremental diff
-    onProgress?.call('در حال دریافت فهرست فایل‌های فعلی باکت...');
+    onProgress?.call('Fetching remote bucket object list...');
     final remoteEtags = await _listAllObjects(
       bucket: bucket,
       endpoint: endpoint,
@@ -474,7 +474,7 @@ class ArvanCloudPublisher {
         unchangedFiles: unchanged.length,
         deletedFiles: 0,
         message: IncrementalPublishHelper.formatIncrementalSummary(
-          hostLabel: 'ابر آروان',
+          hostLabel: 'ArvanCloud',
           added: 0,
           modified: 0,
           unchanged: unchanged.length,
@@ -487,7 +487,7 @@ class ArvanCloudPublisher {
       final path = toUpload[i];
       final bytes = files[path]!;
       onProgress?.call(
-        'آپلود تغییرات در ابر آروان (${i + 1} از ${toUpload.length})...',
+        'Uploading changes to ArvanCloud (${i + 1} / ${toUpload.length})...',
       );
       final contentMd5 = base64Encode(md5.convert(bytes).bytes);
       final putResp = await _signedRequest(
@@ -506,7 +506,7 @@ class ArvanCloudPublisher {
       );
       if (putResp.statusCode < 200 || putResp.statusCode >= 300) {
         throw ApiException(
-          'آپلود فایل «$path» به ابر آروان ناموفق بود (HTTP ${putResp.statusCode}).',
+          'Failed to upload "$path" to ArvanCloud (HTTP ${putResp.statusCode}).',
           statusCode: putResp.statusCode,
         );
       }
@@ -515,7 +515,7 @@ class ArvanCloudPublisher {
     for (var i = 0; i < deleted.length; i++) {
       final path = deleted[i];
       onProgress?.call(
-        'حذف فایل‌های قدیمی از باکت آروان (${i + 1} از ${deleted.length})...',
+        'Deleting removed files from ArvanCloud (${i + 1} / ${deleted.length})...',
       );
       final delResp = await _signedRequest(
         method: 'DELETE',
@@ -528,7 +528,7 @@ class ArvanCloudPublisher {
       if (delResp.statusCode < 200 ||
           (delResp.statusCode >= 300 && delResp.statusCode != 404)) {
         throw ApiException(
-          'حذف فایل «$path» از ابر آروان ناموفق بود (HTTP ${delResp.statusCode}).',
+          'Failed to delete "$path" from ArvanCloud (HTTP ${delResp.statusCode}).',
           statusCode: delResp.statusCode,
         );
       }
@@ -561,7 +561,7 @@ class ArvanCloudPublisher {
       unchangedFiles: unchanged.length,
       deletedFiles: deleted.length,
       message: IncrementalPublishHelper.formatIncrementalSummary(
-        hostLabel: 'ابر آروان',
+        hostLabel: 'ArvanCloud',
         added: added.length,
         modified: modified.length,
         unchanged: unchanged.length,
@@ -595,7 +595,7 @@ class ArvanCloudPublisher {
       );
       if (resp.statusCode < 200 || resp.statusCode >= 300) {
         throw ApiException(
-          'دریافت فهرست فایل‌های باکت ناموفق بود (HTTP ${resp.statusCode}).',
+          'Failed to list ArvanCloud bucket objects (HTTP ${resp.statusCode}).',
           statusCode: resp.statusCode,
         );
       }

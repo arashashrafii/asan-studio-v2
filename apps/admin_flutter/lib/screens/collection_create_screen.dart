@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import '../core/i18n/studio_localizations.dart';
 import '../core/theme/studio_theme.dart';
 import '../models/content_v2.dart';
 import '../state/studio_controller.dart';
+import '../widgets/ai_workflow_dialogs.dart';
 import '../widgets/help_dialog.dart';
 import '../widgets/studio_ui.dart';
 
@@ -34,9 +36,13 @@ class CollectionCreateScreenState extends State<CollectionCreateScreen> {
   }
 
   void submit() {
+    final l10n = widget.controller.l10n;
     final name = _nameCtrl.text.trim();
     if (name.isEmpty) {
-      widget.controller.showMessage('نام مجموعه را وارد کنید.', isError: true);
+      widget.controller.showMessage(
+        l10n.t('val.collectionNameRequired'),
+        isError: true,
+      );
       return;
     }
     final slug = _slugCtrl.text.trim().isNotEmpty
@@ -54,16 +60,38 @@ class CollectionCreateScreenState extends State<CollectionCreateScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const StudioPageHeader(
-          title: 'ساخت مجموعه جدید',
-          subtitle: 'نوع مجموعه و چیدمان نمایش موارد را در سایت مشخص کنید.',
+        StudioPageHeader(
+          title: l10n.t('collections.createTitle'),
+          subtitle: l10n.t('collections.createSubtitle'),
+          actions: [
+            FilledButton.tonalIcon(
+              key: const ValueKey('collection_create_ai_btn'),
+              onPressed: widget.controller.busy
+                  ? null
+                  : () async {
+                      final created = await showAiCollectionDialog(
+                        context,
+                        widget.controller,
+                      );
+                      if (created != null && created.isNotEmpty) {
+                        widget.controller.goTo('collection:${created.first.id}');
+                      }
+                    },
+              icon: const Icon(
+                Icons.auto_awesome_rounded,
+                size: StudioIconSize.md,
+              ),
+              label: Text(l10n.t('collections.aiCreateOrImport')),
+            ),
+          ],
         ),
         StudioSectionCard(
-          title: 'مشخصات مجموعه',
+          title: l10n.t('collections.detailsTitle'),
           icon: Icons.collections_bookmark_outlined,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -71,21 +99,21 @@ class CollectionCreateScreenState extends State<CollectionCreateScreen> {
               TextField(
                 controller: _nameCtrl,
                 autofocus: true,
-                decoration: const InputDecoration(
-                  labelText: 'نام مجموعه (مثلاً مقالات یا آثار)',
+                decoration: InputDecoration(
+                  labelText: l10n.t('collections.nameLabel'),
                 ),
               ),
               const SizedBox(height: StudioSpacing.md),
               TextField(
                 controller: _slugCtrl,
                 textDirection: TextDirection.ltr,
-                decoration: const InputDecoration(
-                  labelText: 'نشانی فهرست (Slug انگلیسی)',
+                decoration: InputDecoration(
+                  labelText: l10n.t('collections.slugLabel'),
                   hintText: 'articles',
                   suffixIcon: HelpButton(
-                    title: 'راهنمای نشانی (Slug)',
-                    description:
-                        'اگر این بخش را خالی بگذارید، نشانی به‌صورت خودکار بر اساس نام مجموعه ساخته می‌شود.',
+                    title: l10n.t('pages.slugHelpTitle'),
+                    description: l10n.t('collections.slugAutoHelp'),
+                    controller: widget.controller,
                   ),
                 ),
               ),
@@ -93,29 +121,36 @@ class CollectionCreateScreenState extends State<CollectionCreateScreen> {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text('نوع مجموعه', style: theme.textTheme.titleSmall),
+                  Text(
+                    l10n.t('collections.kindLabel'),
+                    style: theme.textTheme.titleSmall,
+                  ),
                   const SizedBox(width: StudioSpacing.xs),
-                  const HelpButton(
-                    title: 'تفاوت نوع مجموعه',
-                    description:
-                        'مجموعه محتوایی برای مقاله‌ها، آثار و نوشته‌ها با فیلد متن غنی و تصویر جلد مناسب است. گالری برای نمایش مجموعه‌عکس با چیدمان شبکه‌ای یا آجری ساخته شده است.',
+                  HelpButton(
+                    title: l10n.t('collections.kindHelpTitle'),
+                    description: l10n.t('collections.kindHelpDesc'),
+                    controller: widget.controller,
                   ),
                 ],
               ),
               const SizedBox(height: StudioSpacing.sm),
               SegmentedButton<String>(
-                segments: const [
+                segments: [
                   ButtonSegment(
                     value: 'content',
-                    icon: Icon(Icons.library_books_outlined,
-                        size: StudioIconSize.sm),
-                    label: Text('محتوایی (متن و تصویر)'),
+                    icon: const Icon(
+                      Icons.library_books_outlined,
+                      size: StudioIconSize.sm,
+                    ),
+                    label: Text(l10n.t('collections.kindContent')),
                   ),
                   ButtonSegment(
                     value: 'gallery',
-                    icon: Icon(Icons.photo_library_outlined,
-                        size: StudioIconSize.sm),
-                    label: Text('گالری تصویر'),
+                    icon: const Icon(
+                      Icons.photo_library_outlined,
+                      size: StudioIconSize.sm,
+                    ),
+                    label: Text(l10n.t('collections.kindGallery')),
                   ),
                 ],
                 selected: {_kind},
@@ -138,21 +173,23 @@ class CollectionCreateScreenState extends State<CollectionCreateScreen> {
                 children: [
                   DropdownButtonFormField<String>(
                     value: _layout,
-                    decoration: const InputDecoration(labelText: 'چیدمان فهرست'),
+                    decoration: InputDecoration(
+                      labelText: l10n.t('collections.layoutLabel'),
+                    ),
                     items: [
-                      const DropdownMenuItem(
+                      DropdownMenuItem(
                         value: 'grid',
-                        child: Text('شبکه‌ای (Grid)'),
+                        child: Text(l10n.t('collections.layoutGrid')),
                       ),
                       if (_kind == 'content')
-                        const DropdownMenuItem(
+                        DropdownMenuItem(
                           value: 'list',
-                          child: Text('فهرستی (List)'),
+                          child: Text(l10n.t('collections.layoutList')),
                         ),
                       if (_kind == 'gallery')
-                        const DropdownMenuItem(
+                        DropdownMenuItem(
                           value: 'masonry',
-                          child: Text('آجری (Masonry)'),
+                          child: Text(l10n.t('collections.layoutMasonry')),
                         ),
                     ],
                     onChanged: (v) {
@@ -161,17 +198,17 @@ class CollectionCreateScreenState extends State<CollectionCreateScreen> {
                   ),
                   DropdownButtonFormField<String>(
                     value: _loading,
-                    decoration: const InputDecoration(
-                      labelText: 'شیوه بارگذاری موارد',
+                    decoration: InputDecoration(
+                      labelText: l10n.t('collections.loadingLabel'),
                     ),
-                    items: const [
+                    items: [
                       DropdownMenuItem(
                         value: 'show-more',
-                        child: Text('دکمه نمایش بیشتر'),
+                        child: Text(l10n.t('collections.loadingShowMore')),
                       ),
                       DropdownMenuItem(
                         value: 'pagination',
-                        child: Text('صفحه‌بندی'),
+                        child: Text(l10n.t('collections.loadingPagination')),
                       ),
                     ],
                     onChanged: (v) {
@@ -195,7 +232,7 @@ class CollectionCreateScreenState extends State<CollectionCreateScreen> {
                           Icons.close_rounded,
                           size: StudioIconSize.md,
                         ),
-                        label: const Text('انصراف'),
+                        label: Text(l10n.t('app.cancel')),
                       ),
                       FilledButton.icon(
                         onPressed: submit,
@@ -203,7 +240,7 @@ class CollectionCreateScreenState extends State<CollectionCreateScreen> {
                           Icons.save_outlined,
                           size: StudioIconSize.md,
                         ),
-                        label: const Text('ذخیره'),
+                        label: Text(l10n.t('app.saveChanges')),
                       ),
                     ],
                   ),

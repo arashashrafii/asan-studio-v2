@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../core/i18n/studio_localizations.dart';
 import '../core/theme/studio_theme.dart';
 
 /// Semantic tone used across badges, alert banners, and status rows.
@@ -396,7 +397,7 @@ class StudioAlertBanner extends StatelessWidget {
           ),
           if (onDismiss != null)
             IconButton(
-              tooltip: 'بستن',
+              tooltip: context.l10n.t('app.close'),
               visualDensity: VisualDensity.compact,
               onPressed: onDismiss,
               icon: Icon(
@@ -508,31 +509,32 @@ class StudioLoadingState extends StatelessWidget {
 
 /// Standardized error state card with optional retry action.
 class StudioErrorState extends StatelessWidget {
-  final String title;
+  final String? title;
   final String message;
   final VoidCallback? onRetry;
-  final String retryLabel;
+  final String? retryLabel;
 
   const StudioErrorState({
     super.key,
-    this.title = 'بروز خطا',
+    this.title,
     required this.message,
     this.onRetry,
-    this.retryLabel = 'تلاش مجدد',
+    this.retryLabel,
   });
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return StudioAlertBanner(
       tone: StudioTone.danger,
-      title: title,
+      title: title ?? l10n.t('app.retry'),
       message: message,
       actions: [
         if (onRetry != null)
           OutlinedButton.icon(
             onPressed: onRetry,
             icon: const Icon(Icons.refresh_rounded, size: StudioIconSize.md),
-            label: Text(retryLabel),
+            label: Text(retryLabel ?? l10n.t('app.retry')),
           ),
       ],
     );

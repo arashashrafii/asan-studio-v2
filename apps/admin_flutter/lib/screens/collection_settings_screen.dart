@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../core/i18n/studio_localizations.dart';
 import '../core/theme/studio_theme.dart';
 import '../models/content_v2.dart';
 import '../state/studio_controller.dart';
@@ -58,13 +59,14 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final data = widget.controller.content;
     final collection = widget.controller.findCollection(widget.collectionId);
     if (data == null || collection == null) {
-      return const StudioEmptyState(
+      return StudioEmptyState(
         icon: Icons.collections_bookmark_outlined,
-        title: 'مجموعه مورد نظر پیدا نشد',
-        description: 'ممکن است این مجموعه حذف شده باشد.',
+        title: l10n.t('collections.notFound'),
+        description: l10n.t('collections.notFoundDesc'),
       );
     }
 
@@ -78,11 +80,15 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudioPageHeader(
-          title: 'تنظیمات ${collection.name}',
-          subtitle: '/${collection.routeBase}/  ·  ساختار، چیدمان و برچسب‌ها',
+          title: l10n.tf('collections.settingsPageTitle', {
+            'name': collection.name,
+          }),
+          subtitle: l10n.tf('collections.settingsPageSubtitle', {
+            'route': collection.routeBase,
+          }),
         ),
         StudioSectionCard(
-          title: 'تنظیمات پایه و نمایش',
+          title: l10n.t('collections.basicSettingsTitle'),
           icon: Icons.tune_rounded,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -90,7 +96,9 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
               TextFormField(
                 key: ValueKey('col_name_${collection.id}'),
                 initialValue: collection.name,
-                decoration: const InputDecoration(labelText: 'نام مجموعه'),
+                decoration: InputDecoration(
+                  labelText: l10n.t('collections.nameLabel'),
+                ),
                 onChanged: (v) => widget.controller.updateCollection(
                   collection.copyWith(name: v),
                 ),
@@ -100,12 +108,12 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
                 key: ValueKey('col_slug_${collection.id}'),
                 initialValue: collection.slug,
                 textDirection: TextDirection.ltr,
-                decoration: const InputDecoration(
-                  labelText: 'نشانی فهرست (Slug)',
+                decoration: InputDecoration(
+                  labelText: l10n.t('collections.slugLabel'),
                   suffixIcon: HelpButton(
-                    title: 'راهنمای نشانی فهرست',
-                    description:
-                        'نشانی فهرست باید فقط با حروف کوچک انگلیسی، عدد و خط تیره نوشته شود و آدرس پایه موارد این مجموعه را تعیین می‌کند.',
+                    title: l10n.t('pages.slugHelpTitle'),
+                    description: l10n.t('collections.slugAutoHelp'),
+                    controller: widget.controller,
                   ),
                 ),
                 onChanged: (v) => widget.controller.updateCollection(
@@ -125,17 +133,24 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
                     child: DropdownButtonFormField<String>(
                       isExpanded: true,
                       value: collection.listLayout,
-                      decoration:
-                          const InputDecoration(labelText: 'چیدمان فهرست'),
+                      decoration: InputDecoration(
+                        labelText: l10n.t('collections.layoutLabel'),
+                      ),
                       items: [
-                        const DropdownMenuItem(
-                            value: 'grid', child: Text('شبکه‌ای')),
+                        DropdownMenuItem(
+                          value: 'grid',
+                          child: Text(l10n.t('collections.layoutGrid')),
+                        ),
                         if (collection.kind == 'content')
-                          const DropdownMenuItem(
-                              value: 'list', child: Text('فهرستی')),
+                          DropdownMenuItem(
+                            value: 'list',
+                            child: Text(l10n.t('collections.layoutList')),
+                          ),
                         if (collection.kind == 'gallery')
-                          const DropdownMenuItem(
-                              value: 'masonry', child: Text('آجری')),
+                          DropdownMenuItem(
+                            value: 'masonry',
+                            child: Text(l10n.t('collections.layoutMasonry')),
+                          ),
                       ],
                       onChanged: (v) {
                         if (v != null) {
@@ -151,12 +166,18 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
                     child: DropdownButtonFormField<String>(
                       isExpanded: true,
                       value: collection.loading,
-                      decoration: const InputDecoration(labelText: 'بارگذاری'),
-                      items: const [
+                      decoration: InputDecoration(
+                        labelText: l10n.t('collections.loadingLabel'),
+                      ),
+                      items: [
                         DropdownMenuItem(
-                            value: 'show-more', child: Text('نمایش بیشتر')),
+                          value: 'show-more',
+                          child: Text(l10n.t('collections.loadingShowMore')),
+                        ),
                         DropdownMenuItem(
-                            value: 'pagination', child: Text('صفحه‌بندی')),
+                          value: 'pagination',
+                          child: Text(l10n.t('collections.loadingPagination')),
+                        ),
                       ],
                       onChanged: (v) {
                         if (v != null) {
@@ -173,8 +194,9 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
                       key: ValueKey('col_ps_${collection.id}'),
                       initialValue: '${collection.pageSize}',
                       keyboardType: TextInputType.number,
-                      decoration:
-                          const InputDecoration(labelText: 'تعداد در صفحه'),
+                      decoration: InputDecoration(
+                        labelText: l10n.t('collections.pageSizeLabel'),
+                      ),
                       onChanged: (v) {
                         final n = int.tryParse(v);
                         if (n != null && n >= 1 && n <= 100) {
@@ -194,13 +216,13 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
                           (f) => f.id == collection.excerptSourceFieldId)
                       ? collection.excerptSourceFieldId
                       : null,
-                  decoration: const InputDecoration(
-                    labelText: 'فیلد منبع برای خلاصه خودکار',
+                  decoration: InputDecoration(
+                    labelText: l10n.t('collections.excerptSourceLabel'),
                   ),
                   items: [
-                    const DropdownMenuItem<String?>(
+                    DropdownMenuItem<String?>(
                       value: null,
-                      child: Text('بدون منبع خودکار'),
+                      child: Text(l10n.t('collections.excerptNoAuto')),
                     ),
                     for (final f in textFields)
                       DropdownMenuItem<String?>(
@@ -224,8 +246,8 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
         // Tag management
         if (primaryTagField != null) ...[
           StudioSectionCard(
-            title: 'مدیریت برچسب‌ها',
-            subtitle: 'برای برچسب‌گذاری و فیلتر موارد این مجموعه استفاده می‌شود.',
+            title: l10n.t('collections.tagsTitle'),
+            subtitle: l10n.t('collections.tagsSubtitle'),
             icon: Icons.sell_outlined,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -234,8 +256,8 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
                   builder: (context, constraints) {
                     final input = TextField(
                       controller: _tagInputCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'نام برچسب جدید',
+                      decoration: InputDecoration(
+                        labelText: l10n.t('collections.addTagHint'),
                         isDense: true,
                       ),
                       onSubmitted: (_) {
@@ -262,7 +284,7 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
                           Icons.add_rounded,
                           size: StudioIconSize.md,
                         ),
-                        label: const Text('افزودن برچسب'),
+                        label: Text(l10n.t('collections.addTagButton')),
                       ),
                     );
                     if (StudioBreakpoints.isMobile(constraints.maxWidth)) {
@@ -288,7 +310,7 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
                 const SizedBox(height: StudioSpacing.md),
                 if (primaryTagField.categories.isEmpty)
                   Text(
-                    'هنوز برچسبی تعریف نشده است.',
+                    l10n.t('collections.noTagsYet'),
                     style: theme.textTheme.bodySmall,
                   )
                 else
@@ -316,7 +338,7 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
                 if (suggestions.isNotEmpty) ...[
                   const SizedBox(height: StudioSpacing.lg),
                   Text(
-                    'پیشنهاد از سایر مجموعه‌ها:',
+                    l10n.t('collections.tagSuggestions'),
                     style: theme.textTheme.labelLarge,
                   ),
                   const SizedBox(height: StudioSpacing.sm),
@@ -326,8 +348,10 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
                     children: [
                       for (final s in suggestions)
                         ActionChip(
-                          avatar: const Icon(Icons.add_rounded,
-                              size: StudioIconSize.sm),
+                          avatar: const Icon(
+                            Icons.add_rounded,
+                            size: StudioIconSize.sm,
+                          ),
                           label: Text(s),
                           onPressed: () =>
                               widget.controller.addTagToCollection(
@@ -347,13 +371,13 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
 
         // Custom Fields Manager
         StudioSectionCard(
-          title: 'فیلدهای ساختار مجموعه',
-          subtitle: 'فیلدهایی که برای هر مورد در این مجموعه تکمیل می‌شوند.',
+          title: l10n.t('collections.fieldsTitle'),
+          subtitle: l10n.t('collections.fieldsSubtitle'),
           icon: Icons.view_list_outlined,
-          titleTrailing: const HelpButton(
-            title: 'راهنمای فیلدهای ساختار',
-            description:
-                'فیلدهای متنی (ساده یا پیشرفته)، پیوند، برچسب و گالری ساختار فرم ویرایش هر مورد در این مجموعه را می‌سازند.',
+          titleTrailing: HelpButton(
+            title: l10n.t('collections.fieldsTitle'),
+            description: l10n.t('collections.fieldsHelpDesc'),
+            controller: widget.controller,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -362,7 +386,7 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
                 Padding(
                   padding: const EdgeInsets.only(bottom: StudioSpacing.md),
                   child: Text(
-                    'هنوز فیلد اضافه‌ای تعریف نشده است.',
+                    l10n.t('collections.noFieldsYet'),
                     style: theme.textTheme.bodySmall,
                   ),
                 )
@@ -380,18 +404,18 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
                           tone: StudioTone.neutral,
                           label: f.type == 'text'
                               ? (f.format == 'rich'
-                                  ? 'متن پیشرفته'
-                                  : 'متن ساده')
+                                  ? l10n.t('collections.fieldTextRich')
+                                  : l10n.t('collections.fieldTextPlain'))
                               : f.type == 'category'
-                                  ? 'برچسب'
+                                  ? l10n.t('collections.tagsTitle')
                                   : f.type == 'gallery'
-                                      ? 'گالری تصویر'
-                                      : 'پیوند (Link)',
+                                      ? l10n.t('collections.fieldGallery')
+                                      : l10n.t('collections.fieldLink'),
                         ),
                       ),
                     ),
                     trailing: IconButton(
-                      tooltip: 'حذف فیلد',
+                      tooltip: l10n.t('collections.deleteField'),
                       icon: Icon(
                         Icons.delete_outline_rounded,
                         color: theme.colorScheme.error,
@@ -413,8 +437,8 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
                     width: 220,
                     child: TextField(
                       controller: _fieldLabelCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'عنوان فیلد جدید',
+                      decoration: InputDecoration(
+                        labelText: l10n.t('collections.fieldLabel'),
                         isDense: true,
                       ),
                     ),
@@ -424,17 +448,27 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
                     child: DropdownButtonFormField<String>(
                       isExpanded: true,
                       value: _newFieldType,
-                      decoration: const InputDecoration(
-                        labelText: 'نوع فیلد',
+                      decoration: InputDecoration(
+                        labelText: l10n.t('collections.fieldType'),
                         isDense: true,
                       ),
-                      items: const [
-                        DropdownMenuItem(value: 'text', child: Text('متن')),
-                        DropdownMenuItem(value: 'link', child: Text('پیوند')),
+                      items: [
                         DropdownMenuItem(
-                            value: 'category', child: Text('برچسب')),
+                          value: 'text',
+                          child: Text(l10n.t('collections.fieldTextPlain')),
+                        ),
                         DropdownMenuItem(
-                            value: 'gallery', child: Text('گالری')),
+                          value: 'link',
+                          child: Text(l10n.t('collections.fieldLink')),
+                        ),
+                        DropdownMenuItem(
+                          value: 'category',
+                          child: Text(l10n.t('collections.tagsTitle')),
+                        ),
+                        DropdownMenuItem(
+                          value: 'gallery',
+                          child: Text(l10n.t('collections.fieldGallery')),
+                        ),
                       ],
                       onChanged: (v) {
                         if (v != null) setState(() => _newFieldType = v);
@@ -447,15 +481,19 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
                       child: DropdownButtonFormField<String>(
                         isExpanded: true,
                         value: _newFieldFormat,
-                        decoration: const InputDecoration(
-                          labelText: 'قالب متن',
+                        decoration: InputDecoration(
+                          labelText: l10n.t('collections.textFormatLabel'),
                           isDense: true,
                         ),
-                        items: const [
+                        items: [
                           DropdownMenuItem(
-                              value: 'plain', child: Text('ساده')),
+                            value: 'plain',
+                            child: Text(l10n.t('collections.textFormatPlain')),
+                          ),
                           DropdownMenuItem(
-                              value: 'rich', child: Text('پیشرفته')),
+                            value: 'rich',
+                            child: Text(l10n.t('collections.textFormatRich')),
+                          ),
                         ],
                         onChanged: (v) {
                           if (v != null) setState(() => _newFieldFormat = v);
@@ -484,7 +522,7 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
                         Icons.add_rounded,
                         size: StudioIconSize.md,
                       ),
-                      label: const Text('افزودن فیلد'),
+                      label: Text(l10n.t('collections.addFieldButton')),
                     ),
                   ),
                 ],

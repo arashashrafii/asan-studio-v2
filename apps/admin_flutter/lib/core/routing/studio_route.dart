@@ -1,3 +1,4 @@
+import '../i18n/studio_localizations.dart';
 import '../../models/content_v2.dart';
 
 class BreadcrumbItem {
@@ -108,8 +109,9 @@ class StudioRouteParser {
     ContentV2? content, {
     String? fallbackCollectionId,
   }) {
+    final l10n = StudioLocalizations.current;
     final items = <BreadcrumbItem>[
-      const BreadcrumbItem(label: 'خانه', route: 'overview'),
+      BreadcrumbItem(label: l10n.t('nav.breadcrumbHome'), route: 'overview'),
     ];
 
     PageV2? findPage(String id) =>
@@ -123,44 +125,79 @@ class StudioRouteParser {
       case OverviewRoute():
         break;
       case PagesRoute():
-        items.add(const BreadcrumbItem(label: 'صفحه‌ها', route: 'pages'));
+        items.add(BreadcrumbItem(label: l10n.t('nav.pages'), route: 'pages'));
       case PageEditorRoute(:final pageId, :final raw):
         final page = findPage(pageId);
-        items.add(const BreadcrumbItem(label: 'صفحه‌ها', route: 'pages'));
-        items.add(BreadcrumbItem(label: page?.title ?? 'ویرایش صفحه', route: raw));
+        items.add(BreadcrumbItem(label: l10n.t('nav.pages'), route: 'pages'));
+        items.add(
+          BreadcrumbItem(
+            label: page?.title ?? l10n.t('nav.breadcrumbEditPage'),
+            route: raw,
+          ),
+        );
       case CollectionsRoute():
         items.add(
-          const BreadcrumbItem(label: 'مجموعه‌ها', route: 'collections'),
+          BreadcrumbItem(
+            label: l10n.t('nav.collections'),
+            route: 'collections',
+          ),
         );
       case CollectionCreateRoute(:final raw):
         items.add(
-          const BreadcrumbItem(label: 'مجموعه‌ها', route: 'collections'),
-        );
-        items.add(BreadcrumbItem(label: 'مجموعه جدید', route: raw));
-      case CollectionItemsRoute(:final collectionId, :final raw):
-        final c = findCollection(collectionId);
-        items.add(
-          const BreadcrumbItem(label: 'مجموعه‌ها', route: 'collections'),
-        );
-        items.add(BreadcrumbItem(label: c?.name ?? 'مجموعه', route: raw));
-      case CollectionSettingsRoute(:final collectionId, :final raw):
-        final c = findCollection(collectionId);
-        items.add(
-          const BreadcrumbItem(label: 'مجموعه‌ها', route: 'collections'),
+          BreadcrumbItem(
+            label: l10n.t('nav.collections'),
+            route: 'collections',
+          ),
         );
         items.add(
           BreadcrumbItem(
-            label: c?.name ?? 'مجموعه',
+            label: l10n.t('nav.breadcrumbNewCollection'),
+            route: raw,
+          ),
+        );
+      case CollectionItemsRoute(:final collectionId, :final raw):
+        final c = findCollection(collectionId);
+        items.add(
+          BreadcrumbItem(
+            label: l10n.t('nav.collections'),
+            route: 'collections',
+          ),
+        );
+        items.add(
+          BreadcrumbItem(
+            label: c?.name ?? l10n.t('nav.breadcrumbCollection'),
+            route: raw,
+          ),
+        );
+      case CollectionSettingsRoute(:final collectionId, :final raw):
+        final c = findCollection(collectionId);
+        items.add(
+          BreadcrumbItem(
+            label: l10n.t('nav.collections'),
+            route: 'collections',
+          ),
+        );
+        items.add(
+          BreadcrumbItem(
+            label: c?.name ?? l10n.t('nav.breadcrumbCollection'),
             route: 'collection:$collectionId',
           ),
         );
-        items.add(BreadcrumbItem(label: 'تنظیمات و برچسب‌ها', route: raw));
+        items.add(
+          BreadcrumbItem(
+            label: l10n.t('nav.breadcrumbCollectionSettings'),
+            route: raw,
+          ),
+        );
       case ItemEditorRoute(:final itemId, :final raw):
         final item = findItem(itemId);
         final colId = item?.collectionId ?? fallbackCollectionId;
         final c = colId != null ? findCollection(colId) : null;
         items.add(
-          const BreadcrumbItem(label: 'مجموعه‌ها', route: 'collections'),
+          BreadcrumbItem(
+            label: l10n.t('nav.collections'),
+            route: 'collections',
+          ),
         );
         if (c != null) {
           items.add(
@@ -168,21 +205,30 @@ class StudioRouteParser {
           );
         } else if (colId != null) {
           items.add(
-            BreadcrumbItem(label: 'مجموعه', route: 'collection:$colId'),
+            BreadcrumbItem(
+              label: l10n.t('nav.breadcrumbCollection'),
+              route: 'collection:$colId',
+            ),
           );
         }
         items.add(
           BreadcrumbItem(
-            label: item?.title ?? item?.slug ?? 'ویرایش مورد',
+            label: item?.title ?? item?.slug ?? l10n.t('nav.breadcrumbEditItem'),
             route: raw,
           ),
         );
       case SettingsRoute():
-        items.add(const BreadcrumbItem(label: 'تنظیمات', route: 'settings'));
+        items.add(
+          BreadcrumbItem(label: l10n.t('nav.settings'), route: 'settings'),
+        );
       case PublishRoute():
-        items.add(const BreadcrumbItem(label: 'ساخت و انتشار', route: 'publish'));
+        items.add(
+          BreadcrumbItem(label: l10n.t('nav.publish'), route: 'publish'),
+        );
       case PreviewRoute():
-        items.add(const BreadcrumbItem(label: 'پیش‌نمایش سایت', route: 'preview'));
+        items.add(
+          BreadcrumbItem(label: l10n.t('nav.preview'), route: 'preview'),
+        );
     }
 
     return items;

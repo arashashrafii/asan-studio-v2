@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import '../core/i18n/studio_localizations.dart';
 import '../core/theme/studio_theme.dart';
 
 /// Unified native Hugo viewer serving the compiled Hugo files in-memory
@@ -140,11 +141,12 @@ class _HugoPreviewFrameState extends State<HugoPreviewFrame> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     if (_error != null) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(StudioSpacing.xl),
-          child: Text('خطا در راه‌اندازی پیش‌نمایش Hugo: $_error'),
+          child: Text('Hugo preview error: $_error'),
         ),
       );
     }
@@ -183,12 +185,12 @@ class _HugoPreviewFrameState extends State<HugoPreviewFrame> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    indexTitleMatch?.group(1) ?? 'خروجی Hugo آماده است',
+                    indexTitleMatch?.group(1) ?? l10n.t('preview.title'),
                     style: theme.textTheme.titleLarge,
                   ),
                   const SizedBox(height: StudioSpacing.sm),
                   Text(
-                    'پیش‌نمایش از خروجی ساخته‌شدهٔ Hugo (${widget.files.length} فایل، ${htmlRoutes.length} مسیر HTML).',
+                    'Hugo (${l10n.tf('preview.buildSummary', {'files': widget.files.length, 'routes': htmlRoutes.length})}).',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -198,7 +200,7 @@ class _HugoPreviewFrameState extends State<HugoPreviewFrame> {
                     FilledButton.icon(
                       onPressed: () => launchUrl(Uri.parse(_baseUrl!)),
                       icon: const Icon(Icons.open_in_browser_rounded),
-                      label: const Text('باز کردن پیش‌نمایش Hugo در مرورگر'),
+                      label: Text(l10n.t('preview.openFullscreen')),
                     ),
                   ],
                 ],

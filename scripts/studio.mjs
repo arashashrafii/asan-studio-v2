@@ -1,8 +1,11 @@
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import zlib from 'node:zlib';
+import { createAiGatewayServer } from './ai_server.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -398,10 +401,284 @@ function ensurePublicThemes(env) {
   }
 }
 
+function crc32Bytes(buf) {
+  let crc = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) {
+    crc ^= buf[i];
+    for (let j = 0; j < 8; j++) {
+      crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+    }
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function pngChunk(type, data) {
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length, 0);
+  const typeBuf = Buffer.from(type, 'ascii');
+  const crcBuf = Buffer.alloc(4);
+  crcBuf.writeUInt32BE(crc32Bytes(Buffer.concat([typeBuf, data])), 0);
+  return Buffer.concat([len, typeBuf, data, crcBuf]);
+}
+
+function makeSolidPng(width, height, [rTop, gTop, bTop], [rBot, gBot, bBot]) {
+  const sig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 2; // RGB
+  const stride = 1 + width * 3;
+  const raw = Buffer.alloc(stride * height);
+  for (let y = 0; y < height; y++) {
+    const t = height > 1 ? y / (height - 1) : 0;
+    const r = Math.round(rTop + (rBot - rTop) * t);
+    const g = Math.round(gTop + (gBot - gTop) * t);
+    const b = Math.round(bTop + (bBot - bTop) * t);
+    const rowOffset = y * stride;
+    raw[rowOffset] = 0;
+    for (let x = 0; x < width; x++) {
+      const px = rowOffset + 1 + x * 3;
+      raw[px] = r;
+      raw[px + 1] = g;
+      raw[px + 2] = b;
+    }
+  }
+  const idat = zlib.deflateSync(raw);
+  return Buffer.concat([
+    sig,
+    pngChunk('IHDR', ihdr),
+    pngChunk('IDAT', idat),
+    pngChunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+function ensureFallbackSampleAssets() {
+  const sampleJsonPath = path.join(FLUTTER_DIR_APP, 'assets', 'sample', 'sara_rahanjam.json');
+  const mediaFiles = [
+    ['11111111-1111-4111-8111-111111111111.png', [37, 75, 58], [218, 210, 195]],
+    ['22222222-2222-4222-8222-222222222222.png', [155, 73, 55], [245, 242, 235]],
+    ['33333333-3333-4333-8333-333333333333.png', [48, 63, 79], [229, 224, 216]],
+  ];
+
+  ensureDir(path.dirname(sampleJsonPath));
+  ensureDir(path.join(FLUTTER_DIR_APP, 'assets', 'sample_media'));
+
+  for (const [name, topColor, botColor] of mediaFiles) {
+    const target = path.join(FLUTTER_DIR_APP, 'assets', 'sample_media', name);
+    if (!fs.existsSync(target)) {
+      fs.writeFileSync(target, makeSolidPng(320, 240, topColor, botColor));
+    }
+  }
+
+  if (!fs.existsSync(sampleJsonPath)) {
+    const sampleDoc = {
+      site: {
+        name: 'Sara Rahanjam',
+        tagline: 'Selected Works & Visual Studies',
+        email: 'studio@example.com',
+        phone: '',
+        language: 'en',
+        direction: 'ltr',
+      },
+      pages: [
+        {
+          id: 'page-home',
+          slug: 'home',
+          title: 'Home',
+          published: true,
+          description: {
+            source: 'manual',
+            value: 'Portfolio and visual studies by Sara Rahanjam.',
+          },
+          blocks: [
+            {
+              type: 'richText',
+              placementId: 'blk-home-intro',
+              document: {
+                type: 'doc',
+                blocks: [
+                  {
+                    type: 'heading',
+                    level: 2,
+                    size: 'large',
+                    align: 'start',
+                    children: [{ type: 'text', text: 'Atelier & Visual Studies', marks: [] }],
+                  },
+                  {
+                    type: 'paragraph',
+                    size: 'normal',
+                    align: 'start',
+                    children: [
+                      {
+                        type: 'text',
+                        text: 'A curated static portfolio built offline with Asan Studio.',
+                        marks: [],
+                      },
+                    ],
+                  },
+                ],
+              },
+            },
+            {
+              type: 'image',
+              placementId: 'blk-home-hero',
+              align: 'center',
+              size: 'large',
+              media: {
+                src: '/media/11111111-1111-4111-8111-111111111111.png',
+                alt: 'Atelier study I',
+                title: 'Atelier Study I',
+              },
+            },
+            {
+              type: 'collectionView',
+              placementId: 'blk-home-works',
+              collectionId: 'col-works',
+              view: 'list',
+              sort: 'manual',
+              limit: 6,
+            },
+          ],
+        },
+        {
+          id: 'page-about',
+          slug: 'about',
+          title: 'About',
+          published: true,
+          description: {
+            source: 'manual',
+            value: 'Biography and studio notes.',
+          },
+          blocks: [
+            {
+              type: 'richText',
+              placementId: 'blk-about-body',
+              document: {
+                type: 'doc',
+                blocks: [
+                  {
+                    type: 'paragraph',
+                    size: 'normal',
+                    align: 'start',
+                    children: [
+                      {
+                        type: 'text',
+                        text: 'Exploring material texture, light, and spatial composition.',
+                        marks: [],
+                      },
+                    ],
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+      collections: [
+        {
+          id: 'col-works',
+          slug: 'works',
+          name: 'Works',
+          kind: 'gallery',
+          listLayout: 'grid',
+          loading: 'show-more',
+          pageSize: 12,
+          presetId: 'gallery',
+          routeBase: 'works',
+          fields: [
+            {
+              id: 'fld-tags',
+              type: 'category',
+              label: 'Tags',
+              categories: [
+                { id: 'cat-studies', slug: 'studies', name: 'Studies' },
+              ],
+            },
+            {
+              id: 'fld-gallery',
+              type: 'gallery',
+              label: 'Images',
+              maxItems: 10,
+            },
+            {
+              id: 'fld-year',
+              type: 'text',
+              label: 'Year',
+              format: 'plain',
+            },
+          ],
+        },
+      ],
+      items: [
+        {
+          id: 'item-study-1',
+          collectionId: 'col-works',
+          slug: 'study-one',
+          published: true,
+          title: 'Study I',
+          coverImage: {
+            src: '/media/11111111-1111-4111-8111-111111111111.png',
+            alt: 'Study I',
+          },
+          description: { source: 'manual', value: 'Warm botanical and mineral tone study.' },
+          values: {
+            'fld-tags': ['cat-studies'],
+            'fld-gallery': [
+              { src: '/media/11111111-1111-4111-8111-111111111111.png', alt: 'Study I' },
+            ],
+            'fld-year': '2026',
+          },
+        },
+        {
+          id: 'item-study-2',
+          collectionId: 'col-works',
+          slug: 'study-two',
+          published: true,
+          title: 'Study II',
+          coverImage: {
+            src: '/media/22222222-2222-4222-8222-222222222222.png',
+            alt: 'Study II',
+          },
+          description: { source: 'manual', value: 'Terracotta pigment study on textured paper.' },
+          values: {
+            'fld-tags': ['cat-studies'],
+            'fld-gallery': [
+              { src: '/media/22222222-2222-4222-8222-222222222222.png', alt: 'Study II' },
+            ],
+            'fld-year': '2026',
+          },
+        },
+        {
+          id: 'item-study-3',
+          collectionId: 'col-works',
+          slug: 'study-three',
+          published: true,
+          title: 'Study III',
+          coverImage: {
+            src: '/media/33333333-3333-4333-8333-333333333333.png',
+            alt: 'Study III',
+          },
+          description: { source: 'manual', value: 'Slate and limestone architectural composition.' },
+          values: {
+            'fld-tags': ['cat-studies'],
+            'fld-gallery': [
+              { src: '/media/33333333-3333-4333-8333-333333333333.png', alt: 'Study III' },
+            ],
+            'fld-year': '2026',
+          },
+        },
+      ],
+    };
+    fs.writeFileSync(sampleJsonPath, `${JSON.stringify(sampleDoc, null, 2)}\n`);
+  }
+}
+
 function buildFlutterWeb() {
   const { flutter, dart } = ensureFlutter();
   const env = buildEnv([path.dirname(flutter), path.dirname(ensureGo())]);
   ensurePublicThemes(env);
+  ensureFallbackSampleAssets();
   try {
     run('git', ['config', '--global', '--add', 'safe.directory', FLUTTER_DIR], { env });
   } catch {
@@ -456,13 +733,13 @@ function ensureBuilt(force = false) {
   ensureWebBuilt(force);
 }
 
-const WARMUP_HTML = `<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta http-equiv="refresh" content="4"><title>Asan Studio</title></head><body style="font-family:system-ui;padding:2rem;max-width:660px;margin:auto;background:#f7f5f1;color:#232724;line-height:1.8"><h1>Asan Studio در حال آماده‌سازی است…</h1><p>سرور وب در حال کامپایل است و این صفحه به‌صورت خودکار تازه‌سازی می‌شود.</p></body></html>`;
+const WARMUP_HTML = `<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8"><meta http-equiv="refresh" content="4"><title>Asan Studio</title></head><body style="font-family:system-ui;padding:2rem;max-width:660px;margin:auto;background:#f7f5f1;color:#232724;line-height:1.8"><h1>Asan Studio is preparing…</h1><p>The web host is compiling and this page refreshes automatically.</p></body></html>`;
 
 function createWarmupServer(port) {
   const server = http.createServer((req, res) => {
     if ((req.url || '').startsWith('/api/')) {
       res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end('{"error":"سرور در حال آماده‌سازی است"}');
+      res.end('{"error":"Server is starting up"}');
       return;
     }
     res.writeHead(200, {
@@ -472,6 +749,19 @@ function createWarmupServer(port) {
     res.end(WARMUP_HTML);
   });
   return new Promise((resolve) => server.listen(Number(port), '0.0.0.0', () => resolve(server)));
+}
+
+function getFreePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.on('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const addr = srv.address();
+      const port = addr && typeof addr === 'object' ? addr.port : 0;
+      srv.close(() => resolve(String(port)));
+    });
+  });
 }
 
 function runCommandAsync(cmd, args, opts = {}) {
@@ -503,16 +793,23 @@ async function startServer(defaultPort = '46219') {
     }
   }
 
+  const goPort = await getFreePort();
   const env = {
     ...buildEnv(),
-    PORT: port,
+    PORT: goPort,
   };
 
-  log(`Starting Asan Studio Web host on 0.0.0.0:${env.PORT}...`);
+  log(`Starting Asan Studio Web host + AI gateway on 0.0.0.0:${port} (Go relay on 127.0.0.1:${goPort})...`);
   const child = spawn(SERVER_BIN, [], {
     cwd: ROOT_DIR,
     env,
     stdio: 'inherit',
+  });
+
+  const gateway = createAiGatewayServer({ goPort });
+  await new Promise((resolve, reject) => {
+    gateway.once('error', reject);
+    gateway.listen(Number(port), '0.0.0.0', resolve);
   });
 
   let webBuilder = null;
@@ -534,6 +831,11 @@ async function startServer(defaultPort = '46219') {
   }
 
   const forwardSignal = (signal) => {
+    try {
+      gateway.close();
+    } catch {
+      // ignore
+    }
     if (webBuilder && !webBuilder.killed) {
       webBuilder.kill(signal);
     }
@@ -545,6 +847,11 @@ async function startServer(defaultPort = '46219') {
   process.on('SIGTERM', () => forwardSignal('SIGTERM'));
 
   child.on('exit', (code, signal) => {
+    try {
+      gateway.close();
+    } catch {
+      // ignore
+    }
     if (webBuilder && !webBuilder.killed) {
       webBuilder.kill('SIGTERM');
     }
@@ -557,10 +864,12 @@ async function startServer(defaultPort = '46219') {
 
 function lintProject() {
   run(process.execPath, ['--check', __filename]);
+  run(process.execPath, ['--check', path.join(ROOT_DIR, 'scripts', 'ai_server.mjs')]);
   run(process.execPath, ['--check', path.join(ROOT_DIR, 'scripts', 'test', 'browser-hugo.test.mjs')]);
   const goBin = findInPath('go') || (fs.existsSync(path.join(GO_DIR, 'bin', 'go')) ? path.join(GO_DIR, 'bin', 'go') : null);
   if (goBin) {
     const env = buildEnv([path.dirname(goBin)]);
+    ensurePublicThemes(env);
     run(goBin, ['vet', './...'], { cwd: SERVER_DIR, env });
     run(goBin, ['vet', './...'], { cwd: path.join(SERVER_DIR, 'engine'), env });
   }

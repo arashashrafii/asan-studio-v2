@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import '../core/i18n/studio_localizations.dart';
 import '../core/theme/studio_theme.dart';
 import '../models/content_v2.dart';
 import '../state/studio_controller.dart';
+import '../widgets/ai_field_chat_sheet.dart';
 import '../widgets/help_dialog.dart';
 import '../widgets/media_gallery_editor.dart';
 import '../widgets/offline_media_image.dart';
@@ -58,51 +60,54 @@ class PageEditorScreen extends StatefulWidget {
     final picked = await showDialog<String>(
       context: context,
       barrierDismissible: true,
-      builder: (ctx) => AlertDialog(
-        icon: Icon(
-          Icons.add_box_outlined,
-          color: Theme.of(ctx).colorScheme.primary,
-          size: StudioIconSize.xl,
-        ),
-        title: const Text('افزودن بلوک محتوا'),
-        content: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ListTile(
-                leading: const Icon(Icons.notes_rounded),
-                title: const Text('متن و پاراگراف (Rich Text)'),
-                onTap: () => Navigator.of(ctx).pop('richText'),
-              ),
-              ListTile(
-                leading: const Icon(Icons.image_outlined),
-                title: const Text('تک‌تصویر'),
-                onTap: () => Navigator.of(ctx).pop('image'),
-              ),
-              ListTile(
-                leading: const Icon(Icons.photo_library_outlined),
-                title: const Text('گالری تصاویر'),
-                onTap: () => Navigator.of(ctx).pop('gallery'),
-              ),
-              if (hasCollections)
+      builder: (ctx) {
+        final l10n = ctx.l10n;
+        return AlertDialog(
+          icon: Icon(
+            Icons.add_box_outlined,
+            color: Theme.of(ctx).colorScheme.primary,
+            size: StudioIconSize.xl,
+          ),
+          title: Text(l10n.t('nav.addBlockTooltip')),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 ListTile(
-                  leading: const Icon(Icons.view_module_outlined),
-                  title: const Text('نمایش مجموعه یا مورد'),
-                  onTap: () => Navigator.of(ctx).pop('collectionView'),
+                  leading: const Icon(Icons.notes_rounded),
+                  title: Text(l10n.t('pageEditor.addRichText')),
+                  onTap: () => Navigator.of(ctx).pop('richText'),
                 ),
-            ],
+                ListTile(
+                  leading: const Icon(Icons.image_outlined),
+                  title: Text(l10n.t('pageEditor.addImage')),
+                  onTap: () => Navigator.of(ctx).pop('image'),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.photo_library_outlined),
+                  title: Text(l10n.t('pageEditor.addGallery')),
+                  onTap: () => Navigator.of(ctx).pop('gallery'),
+                ),
+                if (hasCollections)
+                  ListTile(
+                    leading: const Icon(Icons.view_module_outlined),
+                    title: Text(l10n.t('pageEditor.addCollectionView')),
+                    onTap: () => Navigator.of(ctx).pop('collectionView'),
+                  ),
+              ],
+            ),
           ),
-        ),
-        actions: [
-          TextButton.icon(
-            onPressed: () => Navigator.of(ctx).pop(),
-            icon: const Icon(Icons.close_rounded, size: StudioIconSize.md),
-            label: const Text('انصراف'),
-          ),
-        ],
-      ),
+          actions: [
+            TextButton.icon(
+              onPressed: () => Navigator.of(ctx).pop(),
+              icon: const Icon(Icons.close_rounded, size: StudioIconSize.md),
+              label: Text(l10n.t('app.cancel')),
+            ),
+          ],
+        );
+      },
     );
     if (picked != null) {
       addBlockToPage(controller, page, picked);
@@ -115,6 +120,13 @@ class PageEditorScreen extends StatefulWidget {
 
 class _PageEditorScreenState extends State<PageEditorScreen> {
   final _picker = ImagePicker();
+  final Map<String, int> _aiFieldRev = {};
+
+  void _bumpFieldRev(String key) {
+    setState(() {
+      _aiFieldRev[key] = (_aiFieldRev[key] ?? 0) + 1;
+    });
+  }
 
   void _updateBlock(PageV2 page, int index, PageBlockV2 next) {
     final blocks = [...page.blocks];
@@ -142,13 +154,14 @@ class _PageEditorScreenState extends State<PageEditorScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final data = widget.controller.content;
     final page = widget.controller.findPage(widget.pageId);
     if (data == null || page == null) {
-      return const StudioEmptyState(
+      return StudioEmptyState(
         icon: Icons.find_in_page_outlined,
-        title: 'صفحه مورد نظر پیدا نشد',
-        description: 'ممکن است این صفحه حذف شده یا نشانی آن تغییر کرده باشد.',
+        title: l10n.t('pages.notFound'),
+        description: l10n.t('pageEditor.notFoundDesc'),
       );
     }
 
@@ -161,39 +174,62 @@ class _PageEditorScreenState extends State<PageEditorScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StudioPageHeader(
-          title: page.title.trim().isEmpty ? 'ویرایش صفحه' : page.title,
-          subtitle: '/${page.slug}/  ·  ${page.blocks.length} بلوک محتوا',
+          title: page.title.trim().isEmpty
+              ? l10n.t('pageEditor.editFallbackTitle')
+              : page.title,
+          subtitle:
+              '/${page.slug}/  ·  ${l10n.tf('pages.blocksCount', {'count': '${page.blocks.length}'})}',
           titleTrailing: StudioStatusBadge(
-            label: page.published ? 'منتشرشده' : 'پیش‌نویس',
+            label: page.published
+                ? l10n.t('app.published')
+                : l10n.t('app.draft'),
             tone: page.published ? StudioTone.success : StudioTone.neutral,
             dense: true,
           ),
         ),
         StudioSectionCard(
-          title: 'مشخصات و محتوای صفحه',
-          subtitle: 'عنوان و وضعیت انتشار صفحه؛ تنظیمات نشانی و سئو در بخش کشویی',
+          title: l10n.t('pageEditor.pageDetails'),
+          subtitle: l10n.t('pageEditor.detailsSubtitle'),
           icon: Icons.tune_rounded,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TextFormField(
-                key: ValueKey('page_title_${page.id}'),
-                initialValue: page.title,
-                decoration: InputDecoration(
-                  labelText: 'عنوان صفحه',
-                  errorText: titleError,
-                ),
-                onChanged: (v) => widget.controller.updatePage(
-                  page.copyWith(title: v),
-                ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      key: ValueKey(
+                        'page_title_${page.id}_${_aiFieldRev['title'] ?? 0}',
+                      ),
+                      initialValue: page.title,
+                      decoration: InputDecoration(
+                        labelText: l10n.t('pages.titleLabel'),
+                        errorText: titleError,
+                      ),
+                      onChanged: (v) => widget.controller.updatePage(
+                        page.copyWith(title: v),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: StudioSpacing.sm),
+                  AiFieldButton(
+                    controller: widget.controller,
+                    fieldLabel: l10n.t('pages.titleLabel'),
+                    fieldKind: 'text',
+                    initialValue: page.title,
+                    onApplyText: (txt) {
+                      widget.controller.updatePage(page.copyWith(title: txt));
+                      _bumpFieldRev('title');
+                    },
+                  ),
+                ],
               ),
               const SizedBox(height: StudioSpacing.sm),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('انتشار در سایت'),
-                subtitle: const Text(
-                  'در صورت خاموش بودن، این صفحه به عنوان پیش‌نویس می‌ماند.',
-                ),
+                title: Text(l10n.t('pageEditor.publishSwitch')),
+                subtitle: Text(l10n.t('pageEditor.draftHint')),
                 value: page.published,
                 onChanged: (v) => widget.controller.updatePage(
                   page.copyWith(published: v),
@@ -212,7 +248,7 @@ class _PageEditorScreenState extends State<PageEditorScreen> {
                   Icons.link_rounded,
                   size: StudioIconSize.md,
                 ),
-                title: const Text('تنظیمات نشانی و سئو'),
+                title: Text(l10n.t('pageEditor.urlSeoHeader')),
                 subtitle: Text(
                   '/${page.slug}/',
                   textDirection: TextDirection.ltr,
@@ -226,12 +262,12 @@ class _PageEditorScreenState extends State<PageEditorScreen> {
                     initialValue: page.slug,
                     textDirection: TextDirection.ltr,
                     decoration: InputDecoration(
-                      labelText: 'نشانی کوتاه (Slug)',
+                      labelText: l10n.t('pages.slugLabel'),
                       errorText: slugError,
-                      suffixIcon: const HelpButton(
-                        title: 'نشانی کوتاه صفحه',
-                        description:
-                            'بخشی از نشانی اینترنتی صفحه است (مثلاً /about/). بهتر است فقط از حروف کوچک انگلیسی، عدد و خط تیره استفاده کنید.',
+                      suffixIcon: HelpButton(
+                        title: l10n.t('pages.slugHelpTitle'),
+                        description: l10n.t('pages.slugHelpDesc'),
+                        controller: widget.controller,
                       ),
                     ),
                     onChanged: (v) => widget.controller.updatePage(
@@ -239,23 +275,53 @@ class _PageEditorScreenState extends State<PageEditorScreen> {
                     ),
                   ),
                   const SizedBox(height: StudioSpacing.md),
-                  TextFormField(
-                    key: ValueKey('page_desc_${page.id}'),
-                    initialValue: page.description.value ?? '',
-                    maxLines: 2,
-                    decoration: const InputDecoration(
-                      labelText: 'توضیح متا (سئو)',
-                      suffixIcon: HelpButton(
-                        title: 'توضیح متا',
-                        description:
-                            'خلاصه‌ای کوتاه برای موتورهای جستجو و اشتراک‌گذاری لینک؛ در صورت خالی ماندن، به‌طور خودکار از متن صفحه ساخته می‌شود.',
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: TextFormField(
+                          key: ValueKey(
+                            'page_desc_${page.id}_${_aiFieldRev['desc'] ?? 0}',
+                          ),
+                          initialValue: page.description.value ?? '',
+                          maxLines: 2,
+                          decoration: InputDecoration(
+                            labelText: l10n.t('pageEditor.seoDescription'),
+                            suffixIcon: HelpButton(
+                              title: l10n.t('pageEditor.metaDescHelpTitle'),
+                              description: l10n.t('pageEditor.metaDescHelpDesc'),
+                              controller: widget.controller,
+                            ),
+                          ),
+                          onChanged: (v) => widget.controller.updatePage(
+                            page.copyWith(
+                              description: DescriptionV2(
+                                source: 'manual',
+                                value: v,
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
-                    onChanged: (v) => widget.controller.updatePage(
-                      page.copyWith(
-                        description: DescriptionV2(source: 'manual', value: v),
+                      const SizedBox(width: StudioSpacing.sm),
+                      AiFieldButton(
+                        controller: widget.controller,
+                        fieldLabel: l10n.t('pageEditor.seoDescription'),
+                        fieldKind: 'text',
+                        initialValue: page.description.value ?? '',
+                        onApplyText: (txt) {
+                          widget.controller.updatePage(
+                            page.copyWith(
+                              description: DescriptionV2(
+                                source: 'manual',
+                                value: txt,
+                              ),
+                            ),
+                          );
+                          _bumpFieldRev('desc');
+                        },
                       ),
-                    ),
+                    ],
                   ),
                 ],
               ),
@@ -266,54 +332,58 @@ class _PageEditorScreenState extends State<PageEditorScreen> {
         Row(
           children: [
             Text(
-              'بلوک‌های محتوا',
+              l10n.t('pageEditor.blocksTitle'),
               style: theme.textTheme.titleMedium,
             ),
             const Spacer(),
             PopupMenuButton<String>(
-              tooltip: 'افزودن بلوک محتوا',
+              tooltip: l10n.t('nav.addBlockTooltip'),
               onSelected: (type) => _addBlock(page, type),
               itemBuilder: (_) => [
-                const PopupMenuItem(
+                PopupMenuItem(
                   value: 'richText',
                   child: Row(
                     children: [
-                      Icon(Icons.notes_rounded, size: StudioIconSize.md),
-                      SizedBox(width: StudioSpacing.sm),
-                      Text('متن و پاراگراف (Rich Text)'),
+                      const Icon(Icons.notes_rounded, size: StudioIconSize.md),
+                      const SizedBox(width: StudioSpacing.sm),
+                      Text(l10n.t('pageEditor.addRichText')),
                     ],
                   ),
                 ),
-                const PopupMenuItem(
+                PopupMenuItem(
                   value: 'image',
                   child: Row(
                     children: [
-                      Icon(Icons.image_outlined, size: StudioIconSize.md),
-                      SizedBox(width: StudioSpacing.sm),
-                      Text('تک‌تصویر'),
+                      const Icon(Icons.image_outlined, size: StudioIconSize.md),
+                      const SizedBox(width: StudioSpacing.sm),
+                      Text(l10n.t('pageEditor.addImage')),
                     ],
                   ),
                 ),
-                const PopupMenuItem(
+                PopupMenuItem(
                   value: 'gallery',
                   child: Row(
                     children: [
-                      Icon(Icons.photo_library_outlined,
-                          size: StudioIconSize.md),
-                      SizedBox(width: StudioSpacing.sm),
-                      Text('گالری تصاویر'),
+                      const Icon(
+                        Icons.photo_library_outlined,
+                        size: StudioIconSize.md,
+                      ),
+                      const SizedBox(width: StudioSpacing.sm),
+                      Text(l10n.t('pageEditor.addGallery')),
                     ],
                   ),
                 ),
                 if (data.collections.isNotEmpty)
-                  const PopupMenuItem(
+                  PopupMenuItem(
                     value: 'collectionView',
                     child: Row(
                       children: [
-                        Icon(Icons.view_module_outlined,
-                            size: StudioIconSize.md),
-                        SizedBox(width: StudioSpacing.sm),
-                        Text('نمایش مجموعه یا مورد'),
+                        const Icon(
+                          Icons.view_module_outlined,
+                          size: StudioIconSize.md,
+                        ),
+                        const SizedBox(width: StudioSpacing.sm),
+                        Text(l10n.t('pageEditor.addCollectionView')),
                       ],
                     ),
                   ),
@@ -322,7 +392,7 @@ class _PageEditorScreenState extends State<PageEditorScreen> {
                 child: FilledButton.tonalIcon(
                   onPressed: () {},
                   icon: const Icon(Icons.add_rounded, size: StudioIconSize.md),
-                  label: const Text('افزودن بلوک'),
+                  label: Text(l10n.t('pageEditor.addBlockBtn')),
                 ),
               ),
             ),
@@ -332,8 +402,8 @@ class _PageEditorScreenState extends State<PageEditorScreen> {
         if (page.blocks.isEmpty)
           StudioEmptyState(
             icon: Icons.view_agenda_outlined,
-            title: 'این صفحه هنوز بلوکی ندارد',
-            description: 'از دکمهٔ «افزودن» در نوار پایین یا بالا اولین بخش صفحه را اضافه کنید.',
+            title: l10n.t('pageEditor.emptyBlocksTitle'),
+            description: l10n.t('pageEditor.emptyBlocksDesc'),
             action: FilledButton.tonalIcon(
               onPressed: () => PageEditorScreen.showAddBlockDialog(
                 context,
@@ -341,7 +411,7 @@ class _PageEditorScreenState extends State<PageEditorScreen> {
                 page,
               ),
               icon: const Icon(Icons.add_rounded, size: StudioIconSize.md),
-              label: const Text('افزودن'),
+              label: Text(l10n.t('app.add')),
             ),
           )
         else
@@ -360,12 +430,25 @@ class _PageEditorScreenState extends State<PageEditorScreen> {
     int index,
     PageBlockV2 block,
   ) {
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     final (label, icon) = switch (block) {
-      RichTextPageBlock() => ('بلوک متن پیشرفته', Icons.notes_rounded),
-      GalleryPageBlock() => ('بلوک گالری تصاویر', Icons.photo_library_outlined),
-      ImagePageBlock() => ('بلوک تک‌تصویر', Icons.image_outlined),
-      CollectionViewPageBlock() => ('بلوک نمایش مجموعه', Icons.view_module_outlined),
+      RichTextPageBlock() => (
+        l10n.t('pageEditor.blockRichText'),
+        Icons.notes_rounded,
+      ),
+      GalleryPageBlock() => (
+        l10n.t('pageEditor.blockGallery'),
+        Icons.photo_library_outlined,
+      ),
+      ImagePageBlock() => (
+        l10n.t('pageEditor.blockImage'),
+        Icons.image_outlined,
+      ),
+      CollectionViewPageBlock() => (
+        l10n.t('pageEditor.blockCollectionView'),
+        Icons.view_module_outlined,
+      ),
     };
 
     return StudioSectionCard(
@@ -376,7 +459,7 @@ class _PageEditorScreenState extends State<PageEditorScreen> {
         mainAxisSize: MainAxisSize.min,
         children: [
           IconButton(
-            tooltip: 'انتقال به بالا',
+            tooltip: l10n.t('pageEditor.moveUp'),
             icon: const Icon(
               Icons.arrow_upward_rounded,
               size: StudioIconSize.md,
@@ -384,7 +467,7 @@ class _PageEditorScreenState extends State<PageEditorScreen> {
             onPressed: index > 0 ? () => _moveBlock(page, index, -1) : null,
           ),
           IconButton(
-            tooltip: 'انتقال به پایین',
+            tooltip: l10n.t('pageEditor.moveDown'),
             icon: const Icon(
               Icons.arrow_downward_rounded,
               size: StudioIconSize.md,
@@ -394,7 +477,7 @@ class _PageEditorScreenState extends State<PageEditorScreen> {
                 : null,
           ),
           IconButton(
-            tooltip: 'حذف بلوک',
+            tooltip: l10n.t('pageEditor.removeBlock'),
             icon: Icon(
               Icons.delete_outline_rounded,
               size: StudioIconSize.md,
@@ -416,13 +499,21 @@ class _PageEditorScreenState extends State<PageEditorScreen> {
             children: [
               DropdownButtonFormField<String>(
                 value: block.layout,
-                decoration: const InputDecoration(labelText: 'چیدمان گالری'),
-                items: const [
-                  DropdownMenuItem(value: 'grid', child: Text('شبکه‌ای (Grid)')),
-                  DropdownMenuItem(value: 'list', child: Text('فهرستی (List)')),
+                decoration: InputDecoration(
+                  labelText: l10n.t('pageEditor.galleryLayout'),
+                ),
+                items: [
+                  DropdownMenuItem(
+                    value: 'grid',
+                    child: Text(l10n.t('collections.layoutGrid')),
+                  ),
+                  DropdownMenuItem(
+                    value: 'list',
+                    child: Text(l10n.t('collections.layoutList')),
+                  ),
                   DropdownMenuItem(
                     value: 'masonry',
-                    child: Text('آجری (Masonry)'),
+                    child: Text(l10n.t('collections.layoutMasonry')),
                   ),
                 ],
                 onChanged: (v) {
@@ -452,6 +543,8 @@ class _PageEditorScreenState extends State<PageEditorScreen> {
     int index,
     ImagePageBlock block,
   ) {
+    final l10n = context.l10n;
+    final blockKey = block.placementId ?? '$index';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -468,35 +561,92 @@ class _PageEditorScreenState extends State<PageEditorScreen> {
               );
               final fields = Column(
                 children: [
-                  TextFormField(
-                    initialValue: block.media!.alt,
-                    decoration: const InputDecoration(
-                      labelText: 'متن جایگزین (Alt)',
-                      isDense: true,
-                    ),
-                    onChanged: (v) => _updateBlock(
-                      page,
-                      index,
-                      block.copyWith(media: block.media!.copyWith(alt: v)),
-                    ),
-                  ),
-                  const SizedBox(height: StudioSpacing.sm),
-                  TextFormField(
-                    initialValue: block.media!.title ?? '',
-                    decoration: const InputDecoration(
-                      labelText: 'زیرنویس تصویر',
-                      isDense: true,
-                    ),
-                    onChanged: (v) => _updateBlock(
-                      page,
-                      index,
-                      block.copyWith(
-                        media: block.media!.copyWith(
-                          title: v,
-                          clearTitle: v.isEmpty,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextFormField(
+                          key: ValueKey(
+                            'img_alt_${blockKey}_${_aiFieldRev['alt_$blockKey'] ?? 0}',
+                          ),
+                          initialValue: block.media!.alt,
+                          decoration: InputDecoration(
+                            labelText: l10n.t('pageEditor.altText'),
+                            isDense: true,
+                          ),
+                          onChanged: (v) => _updateBlock(
+                            page,
+                            index,
+                            block.copyWith(media: block.media!.copyWith(alt: v)),
+                          ),
                         ),
                       ),
-                    ),
+                      const SizedBox(width: StudioSpacing.xs),
+                      AiFieldButton(
+                        controller: widget.controller,
+                        fieldLabel: l10n.t('pageEditor.altText'),
+                        fieldKind: 'text',
+                        initialValue: block.media!.alt,
+                        onApplyText: (txt) {
+                          _updateBlock(
+                            page,
+                            index,
+                            block.copyWith(
+                              media: block.media!.copyWith(alt: txt),
+                            ),
+                          );
+                          _bumpFieldRev('alt_$blockKey');
+                        },
+                        onInsertImage: (media) => _updateBlock(
+                          page,
+                          index,
+                          block.copyWith(media: media),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: StudioSpacing.sm),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextFormField(
+                          key: ValueKey(
+                            'img_cap_${blockKey}_${_aiFieldRev['cap_$blockKey'] ?? 0}',
+                          ),
+                          initialValue: block.media!.title ?? '',
+                          decoration: InputDecoration(
+                            labelText: l10n.t('pageEditor.imageCaption'),
+                            isDense: true,
+                          ),
+                          onChanged: (v) => _updateBlock(
+                            page,
+                            index,
+                            block.copyWith(
+                              media: block.media!.copyWith(
+                                title: v,
+                                clearTitle: v.isEmpty,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: StudioSpacing.xs),
+                      AiFieldButton(
+                        controller: widget.controller,
+                        fieldLabel: l10n.t('pageEditor.imageCaption'),
+                        fieldKind: 'text',
+                        initialValue: block.media!.title ?? '',
+                        onApplyText: (txt) {
+                          _updateBlock(
+                            page,
+                            index,
+                            block.copyWith(
+                              media: block.media!.copyWith(title: txt),
+                            ),
+                          );
+                          _bumpFieldRev('cap_$blockKey');
+                        },
+                      ),
+                    ],
                   ),
                 ],
               );
@@ -538,18 +688,48 @@ class _PageEditorScreenState extends State<PageEditorScreen> {
                 _updateBlock(page, index, block.copyWith(media: media));
               },
               icon: const Icon(Icons.image_outlined, size: StudioIconSize.md),
-              label: Text(block.media == null ? 'انتخاب تصویر' : 'تغییر تصویر'),
+              label: Text(
+                block.media == null
+                    ? l10n.t('pageEditor.chooseImage')
+                    : l10n.t('pageEditor.changeImage'),
+              ),
+            ),
+            FilledButton.tonalIcon(
+              onPressed: () => showAiFieldChatDialog(
+                context: context,
+                controller: widget.controller,
+                fieldLabel: l10n.t('pageEditor.blockImage'),
+                fieldKind: 'image',
+                onInsertImage: (media) =>
+                    _updateBlock(page, index, block.copyWith(media: media)),
+              ),
+              icon: const Icon(
+                Icons.auto_awesome_rounded,
+                size: StudioIconSize.md,
+              ),
+              label: Text(l10n.t('mediaGallery.aiImage')),
             ),
             SizedBox(
               width: 160,
               child: DropdownButtonFormField<String>(
                 value: block.align ?? 'center',
-                decoration:
-                    const InputDecoration(labelText: 'تراز', isDense: true),
-                items: const [
-                  DropdownMenuItem(value: 'start', child: Text('آغاز')),
-                  DropdownMenuItem(value: 'center', child: Text('وسط')),
-                  DropdownMenuItem(value: 'end', child: Text('پایان')),
+                decoration: InputDecoration(
+                  labelText: l10n.t('pageEditor.align'),
+                  isDense: true,
+                ),
+                items: [
+                  DropdownMenuItem(
+                    value: 'start',
+                    child: Text(l10n.t('pageEditor.alignStart')),
+                  ),
+                  DropdownMenuItem(
+                    value: 'center',
+                    child: Text(l10n.t('pageEditor.alignCenter')),
+                  ),
+                  DropdownMenuItem(
+                    value: 'end',
+                    child: Text(l10n.t('pageEditor.alignEnd')),
+                  ),
                 ],
                 onChanged: (v) {
                   if (v != null) {
@@ -562,12 +742,23 @@ class _PageEditorScreenState extends State<PageEditorScreen> {
               width: 160,
               child: DropdownButtonFormField<String>(
                 value: block.size ?? 'large',
-                decoration:
-                    const InputDecoration(labelText: 'اندازه', isDense: true),
-                items: const [
-                  DropdownMenuItem(value: 'small', child: Text('کوچک')),
-                  DropdownMenuItem(value: 'medium', child: Text('متوسط')),
-                  DropdownMenuItem(value: 'large', child: Text('بزرگ')),
+                decoration: InputDecoration(
+                  labelText: l10n.t('pageEditor.size'),
+                  isDense: true,
+                ),
+                items: [
+                  DropdownMenuItem(
+                    value: 'small',
+                    child: Text(l10n.t('pageEditor.sizeSmall')),
+                  ),
+                  DropdownMenuItem(
+                    value: 'medium',
+                    child: Text(l10n.t('pageEditor.sizeMedium')),
+                  ),
+                  DropdownMenuItem(
+                    value: 'large',
+                    child: Text(l10n.t('pageEditor.sizeLarge')),
+                  ),
                 ],
                 onChanged: (v) {
                   if (v != null) {
@@ -588,6 +779,7 @@ class _PageEditorScreenState extends State<PageEditorScreen> {
     int index,
     CollectionViewPageBlock block,
   ) {
+    final l10n = context.l10n;
     final collections = data.collections;
     final selectedCollection =
         collections.where((c) => c.id == block.collectionId).firstOrNull;
@@ -602,7 +794,9 @@ class _PageEditorScreenState extends State<PageEditorScreen> {
       children: [
         DropdownButtonFormField<String>(
           value: selectedCollection?.id,
-          decoration: const InputDecoration(labelText: 'انتخاب مجموعه'),
+          decoration: InputDecoration(
+            labelText: l10n.t('pageEditor.selectCollection'),
+          ),
           items: [
             for (final c in collections)
               DropdownMenuItem(value: c.id, child: Text(c.name)),
@@ -622,13 +816,13 @@ class _PageEditorScreenState extends State<PageEditorScreen> {
           value: collectionItems.any((i) => i.id == block.itemId)
               ? block.itemId
               : null,
-          decoration: const InputDecoration(
-            labelText: 'نمایش کل مجموعه یا یک مورد خاص',
+          decoration: InputDecoration(
+            labelText: l10n.t('pageEditor.displayTargetLabel'),
           ),
           items: [
-            const DropdownMenuItem<String?>(
+            DropdownMenuItem<String?>(
               value: null,
-              child: Text('نمایش فهرست موارد مجموعه'),
+              child: Text(l10n.t('pageEditor.displayAllItems')),
             ),
             for (final item in collectionItems)
               DropdownMenuItem<String?>(
@@ -652,11 +846,22 @@ class _PageEditorScreenState extends State<PageEditorScreen> {
                 width: 170,
                 child: DropdownButtonFormField<String>(
                   value: block.view,
-                  decoration: const InputDecoration(labelText: 'چیدمان'),
-                  items: const [
-                    DropdownMenuItem(value: 'grid', child: Text('شبکه‌ای')),
-                    DropdownMenuItem(value: 'list', child: Text('فهرستی')),
-                    DropdownMenuItem(value: 'masonry', child: Text('آجری')),
+                  decoration: InputDecoration(
+                    labelText: l10n.t('pageEditor.viewStyle'),
+                  ),
+                  items: [
+                    DropdownMenuItem(
+                      value: 'grid',
+                      child: Text(l10n.t('collections.layoutGrid')),
+                    ),
+                    DropdownMenuItem(
+                      value: 'list',
+                      child: Text(l10n.t('collections.layoutList')),
+                    ),
+                    DropdownMenuItem(
+                      value: 'masonry',
+                      child: Text(l10n.t('collections.layoutMasonry')),
+                    ),
                   ],
                   onChanged: (v) {
                     if (v != null) {
@@ -669,11 +874,22 @@ class _PageEditorScreenState extends State<PageEditorScreen> {
                 width: 170,
                 child: DropdownButtonFormField<String>(
                   value: block.sort,
-                  decoration: const InputDecoration(labelText: 'مرتب‌سازی'),
-                  items: const [
-                    DropdownMenuItem(value: 'manual', child: Text('دستی')),
-                    DropdownMenuItem(value: 'newest', child: Text('جدیدترین')),
-                    DropdownMenuItem(value: 'title', child: Text('حروف الفبا')),
+                  decoration: InputDecoration(
+                    labelText: l10n.t('pageEditor.sortOrder'),
+                  ),
+                  items: [
+                    DropdownMenuItem(
+                      value: 'manual',
+                      child: Text(l10n.t('pageEditor.sortManual')),
+                    ),
+                    DropdownMenuItem(
+                      value: 'newest',
+                      child: Text(l10n.t('pageEditor.sortNewest')),
+                    ),
+                    DropdownMenuItem(
+                      value: 'title',
+                      child: Text(l10n.t('pageEditor.sortTitle')),
+                    ),
                   ],
                   onChanged: (v) {
                     if (v != null) {
@@ -688,7 +904,9 @@ class _PageEditorScreenState extends State<PageEditorScreen> {
                   key: ValueKey('limit_${block.placementId ?? index}'),
                   initialValue: '${block.limit}',
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'تعداد نمایش'),
+                  decoration: InputDecoration(
+                    labelText: l10n.t('pageEditor.limitCount'),
+                  ),
                   onChanged: (v) {
                     final parsed = int.tryParse(v);
                     if (parsed != null && parsed >= 1 && parsed <= 100) {

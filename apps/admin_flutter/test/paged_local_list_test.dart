@@ -25,7 +25,7 @@ void main() {
     ));
     expect(find.text('item-9'), findsOneWidget);
     expect(find.text('item-10'), findsNothing);
-    await tester.tap(find.text('نمایش ۱۰ مورد دیگر'));
+    await tester.tap(find.text('Show 10 more'));
     await tester.pumpAndSettle();
     expect(find.text('item-19'), findsOneWidget);
     await tester.ensureVisible(find.text('filter'));

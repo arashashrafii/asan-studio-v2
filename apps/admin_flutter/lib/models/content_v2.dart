@@ -1,4 +1,5 @@
 import 'package:uuid/uuid.dart';
+import '../core/i18n/studio_localizations.dart';
 
 const _uuid = Uuid();
 
@@ -820,8 +821,8 @@ class SiteConfig {
     this.tagline = '',
     this.email = '',
     this.phone = '',
-    this.language = 'fa',
-    this.direction = 'rtl',
+    this.language = 'en',
+    this.direction = 'ltr',
   });
 
   SiteConfig copyWith({
@@ -843,7 +844,7 @@ class SiteConfig {
 
   factory SiteConfig.fromJson(Map<String, dynamic> json) {
     return SiteConfig(
-      name: json['name'] as String? ?? 'استودیو',
+      name: json['name'] as String? ?? StudioLocalizations.current.t('app.title'),
       tagline: json['tagline'] as String? ?? '',
       email: json['email'] as String? ?? '',
       phone: json['phone'] as String? ?? '',
@@ -888,14 +889,19 @@ class ContentV2 {
         items: items ?? this.items,
       );
 
-  factory ContentV2.empty() => const ContentV2(
-        site: SiteConfig(
-          name: 'استودیو',
-          tagline: 'وب‌سایت استاتیک و گالری آثار',
-          language: 'fa',
-          direction: 'rtl',
-        ),
-      );
+  factory ContentV2.empty() {
+    final l10n = StudioLocalizations.current;
+    return ContentV2(
+      site: SiteConfig(
+        name: l10n.isRtl ? 'استودیو' : 'Asan Studio',
+        tagline: l10n.isRtl
+            ? 'وب‌سایت استاتیک و گالری آثار'
+            : 'Static Website & Portfolio',
+        language: l10n.code,
+        direction: l10n.isRtl ? 'rtl' : 'ltr',
+      ),
+    );
+  }
 
   factory ContentV2.fromJson(Map<String, dynamic> json) {
     return ContentV2(
@@ -1008,25 +1014,32 @@ CollectionV2 makePresetCollection({
   final galleryId = newUuid();
   final richId = newUuid();
   final dateId = newUuid();
+  final l10n = StudioLocalizations.current;
   final fields = <CollectionFieldV2>[
-    CollectionFieldV2(id: tagsId, type: 'category', label: 'برچسب‌ها'),
+    CollectionFieldV2(
+      id: tagsId,
+      type: 'category',
+      label: l10n.t('app.defaultTag'),
+    ),
     CollectionFieldV2(
       id: galleryId,
       type: 'gallery',
-      label: kind == 'gallery' ? 'تصویر' : 'گالری تصاویر',
+      label: kind == 'gallery'
+          ? (l10n.isRtl ? 'تصویر' : 'Image')
+          : (l10n.isRtl ? 'گالری تصاویر' : 'Image Gallery'),
       maxItems: kind == 'gallery' ? 1 : 100,
     ),
     if (kind == 'content')
       CollectionFieldV2(
         id: richId,
         type: 'text',
-        label: 'متن',
+        label: l10n.isRtl ? 'متن' : 'Body',
         format: 'rich',
       ),
     CollectionFieldV2(
       id: dateId,
       type: 'text',
-      label: 'تاریخ',
+      label: l10n.isRtl ? 'تاریخ' : 'Date',
       format: 'plain',
     ),
   ];
@@ -1053,16 +1066,17 @@ class ContentValidationIssue {
 }
 
 List<ContentValidationIssue> validateContentV2(ContentV2 content) {
+  final l10n = StudioLocalizations.current;
   final issues = <ContentValidationIssue>[];
 
   if (content.site.name.trim().isEmpty) {
-    issues.add(const ContentValidationIssue('site.name', 'نام سایت را وارد کنید.'));
+    issues.add(ContentValidationIssue('site.name', l10n.t('val.siteNameRequired')));
   }
   if (content.site.email.isNotEmpty && !_emailRegExp.hasMatch(content.site.email)) {
-    issues.add(const ContentValidationIssue('site.email', 'نشانی ایمیل معتبر نیست.'));
+    issues.add(ContentValidationIssue('site.email', l10n.t('val.emailInvalid')));
   }
   if (content.pages.length + content.items.length > 500) {
-    issues.add(const ContentValidationIssue('items', 'تعداد کل صفحه‌ها و موارد مجموعه از حد مجاز (۵۰۰) بیشتر است.'));
+    issues.add(ContentValidationIssue('items', l10n.t('val.tooManyEntries')));
   }
 
   final ids = <String>{};
@@ -1071,14 +1085,19 @@ List<ContentValidationIssue> validateContentV2(ContentV2 content) {
 
   void addUniqueId(String id, String path) {
     if (!ids.add(id)) {
-      issues.add(ContentValidationIssue(path, 'شناسه تکراری است.'));
+      issues.add(ContentValidationIssue(path, l10n.t('val.duplicateId')));
     }
   }
 
   void addPath(String urlPath, String errorPath, String owner) {
     final existing = paths[urlPath];
     if (existing != null) {
-      issues.add(ContentValidationIssue(errorPath, 'این نشانی ($urlPath) از قبل توسط $existing استفاده شده است.'));
+      issues.add(
+        ContentValidationIssue(
+          errorPath,
+          l10n.tf('val.duplicatePath', {'path': urlPath, 'owner': existing}),
+        ),
+      );
     } else {
       paths[urlPath] = owner;
     }
@@ -1088,29 +1107,29 @@ List<ContentValidationIssue> validateContentV2(ContentV2 content) {
     final page = content.pages[i];
     addUniqueId(page.id, 'pages.$i.id');
     if (page.title.trim().isEmpty) {
-      issues.add(ContentValidationIssue('pages.$i.title', 'عنوان صفحه را وارد کنید.'));
+      issues.add(ContentValidationIssue('pages.$i.title', l10n.t('val.pageTitleRequired')));
     }
     if (!_slugRegExp.hasMatch(page.slug) || _reservedSlugs.contains(page.slug)) {
-      issues.add(ContentValidationIssue('pages.$i.slug', 'نشانی کوتاه صفحه معتبر نیست یا رزرو شده است.'));
+      issues.add(ContentValidationIssue('pages.$i.slug', l10n.t('val.pageSlugInvalid')));
     }
-    addPath('/${page.slug}/', 'pages.$i.slug', 'صفحهٔ «${page.title}»');
+    addPath('/${page.slug}/', 'pages.$i.slug', page.title);
   }
 
   for (var i = 0; i < content.collections.length; i++) {
     final c = content.collections[i];
     addUniqueId(c.id, 'collections.$i.id');
     if (c.name.trim().isEmpty) {
-      issues.add(ContentValidationIssue('collections.$i.name', 'نام مجموعه را وارد کنید.'));
+      issues.add(ContentValidationIssue('collections.$i.name', l10n.t('val.collectionNameRequired')));
     }
     if (!_slugRegExp.hasMatch(c.slug) || _reservedSlugs.contains(c.slug)) {
-      issues.add(ContentValidationIssue('collections.$i.slug', 'نشانی فهرست مجموعه معتبر نیست یا رزرو شده است.'));
+      issues.add(ContentValidationIssue('collections.$i.slug', l10n.t('val.collectionSlugInvalid')));
     }
-    addPath('/${c.slug}/', 'collections.$i.slug', 'مجموعهٔ «${c.name}»');
+    addPath('/${c.slug}/', 'collections.$i.slug', c.name);
     if (c.kind == 'content' && c.listLayout == 'masonry') {
-      issues.add(ContentValidationIssue('collections.$i.listLayout', 'چیدمان آجری برای مجموعهٔ محتوایی پشتیبانی نمی‌شود.'));
+      issues.add(ContentValidationIssue('collections.$i.listLayout', l10n.t('val.contentMasonryUnsupported')));
     }
     if (c.kind == 'gallery' && c.listLayout == 'list') {
-      issues.add(ContentValidationIssue('collections.$i.listLayout', 'برای گالری تصویر، شبکه یا چیدمان نامتقارن را انتخاب کنید.'));
+      issues.add(ContentValidationIssue('collections.$i.listLayout', l10n.t('val.galleryListUnsupported')));
     }
   }
 
@@ -1119,14 +1138,14 @@ List<ContentValidationIssue> validateContentV2(ContentV2 content) {
     addUniqueId(item.id, 'items.$i.id');
     final collection = collectionsById[item.collectionId];
     if (collection == null) {
-      issues.add(ContentValidationIssue('items.$i.collectionId', 'مجموعهٔ این مورد پیدا نشد.'));
+      issues.add(ContentValidationIssue('items.$i.collectionId', l10n.t('val.collectionMissing')));
       continue;
     }
     if (!_slugRegExp.hasMatch(item.slug)) {
-      issues.add(ContentValidationIssue('items.$i.slug', 'نشانی مورد باید فقط حروف کوچک انگلیسی، عدد و خط تیره باشد.'));
+      issues.add(ContentValidationIssue('items.$i.slug', l10n.t('val.itemSlugInvalid')));
     }
     if (collection.kind == 'content' && (item.title == null || item.title!.trim().isEmpty)) {
-      issues.add(ContentValidationIssue('items.$i.title', 'عنوان این مورد را وارد کنید.'));
+      issues.add(ContentValidationIssue('items.$i.title', l10n.t('val.itemTitleRequired')));
     }
     if (collection.kind == 'gallery' && item.published) {
       final imageField = collection.fields.where((f) => f.type == 'gallery').firstOrNull;
@@ -1134,14 +1153,14 @@ List<ContentValidationIssue> validateContentV2(ContentV2 content) {
       if (images is! List || images.isEmpty) {
         issues.add(ContentValidationIssue(
           'items.$i.values.${imageField?.id ?? ''}',
-          'برای انتشار تصویر، ابتدا عکس را اضافه کنید.',
+          l10n.t('val.galleryImageRequired'),
         ));
       }
     }
     if (item.coverImage != null && !_mediaSrcRegExp.hasMatch(item.coverImage!.src)) {
-      issues.add(ContentValidationIssue('items.$i.coverImage', 'مسیر تصویر روی جلد معتبر نیست.'));
+      issues.add(ContentValidationIssue('items.$i.coverImage', l10n.t('val.coverInvalid')));
     }
-    addPath('/${collection.routeBase}/${item.slug}/', 'items.$i.slug', 'مورد «${item.title ?? item.slug}»');
+    addPath('/${collection.routeBase}/${item.slug}/', 'items.$i.slug', item.title ?? item.slug);
 
     for (final field in collection.fields) {
       final value = item.values[field.id];
@@ -1155,7 +1174,7 @@ List<ContentValidationIssue> validateContentV2(ContentV2 content) {
           if (!isLocal && !validScheme) {
             issues.add(ContentValidationIssue(
               'items.$i.values.${field.id}',
-              'پیوند باید داخلی یا از نوع HTTP، HTTPS، ایمیل یا تلفن باشد.',
+              l10n.t('val.linkInvalid'),
             ));
           }
         }

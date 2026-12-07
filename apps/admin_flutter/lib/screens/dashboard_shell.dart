@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../core/i18n/studio_localizations.dart';
 import '../core/routing/studio_route.dart';
 import '../core/theme/studio_theme.dart';
 import '../state/studio_controller.dart';
+import '../widgets/account_signin_dialog.dart';
 import '../widgets/asan_studio_logo.dart';
 import '../widgets/confirm_dialog.dart';
+import '../widgets/help_dialog.dart';
+import '../widgets/language_selector_button.dart';
 import '../widgets/studio_ui.dart';
 import 'collection_create_screen.dart';
 import 'collection_items_screen.dart';
@@ -25,18 +29,18 @@ class DashboardShell extends StatefulWidget {
   const DashboardShell({super.key, required this.controller});
 
   static const _navItems = [
-    ('overview', 'نمای کلی', Icons.dashboard_outlined, Icons.dashboard_rounded),
-    ('pages', 'صفحه‌ها', Icons.article_outlined, Icons.article_rounded),
+    ('overview', 'nav.overview', Icons.dashboard_outlined, Icons.dashboard_rounded),
+    ('pages', 'nav.pages', Icons.article_outlined, Icons.article_rounded),
     (
       'collections',
-      'مجموعه‌ها',
+      'nav.collections',
       Icons.folder_copy_outlined,
       Icons.folder_copy_rounded,
     ),
-    ('settings', 'تنظیمات', Icons.tune_rounded, Icons.tune_rounded),
+    ('settings', 'nav.settings', Icons.tune_rounded, Icons.tune_rounded),
     (
       'publish',
-      'انتشار',
+      'nav.publish',
       Icons.rocket_launch_outlined,
       Icons.rocket_launch_rounded,
     ),
@@ -90,26 +94,31 @@ class _DashboardShellState extends State<DashboardShell> {
     return AnimatedBuilder(
       animation: controller,
       builder: (ctx, _) {
+        final l10n = ctx.l10n;
         if (controller.loading) {
-          return const Scaffold(
-            body: StudioLoadingState(label: 'در حال بارگذاری استودیو…'),
+          return Scaffold(
+            body: StudioLoadingState(label: l10n.t('nav.studioLoading')),
           );
         }
         if (controller.needsSetup) {
           return SetupScreen(controller: controller);
         }
 
-        final width = MediaQuery.of(ctx).size.width;
-        final isMobile = StudioBreakpoints.isMobile(width);
-        final isTablet = StudioBreakpoints.isTablet(width);
-        final isDesktop = StudioBreakpoints.isDesktop(width);
+        return LayoutBuilder(
+          builder: (ctx, constraints) {
+            final width = constraints.maxWidth.isFinite
+                ? constraints.maxWidth
+                : MediaQuery.of(ctx).size.width;
+            final isMobile = StudioBreakpoints.isMobile(width);
+            final isTablet = StudioBreakpoints.isTablet(width);
+            final isDesktop = StudioBreakpoints.isDesktop(width);
 
         final theme = Theme.of(ctx);
         final isDark = theme.brightness == Brightness.dark;
         final breadcrumbs = controller.breadcrumbs();
         final currentTitle = breadcrumbs.isNotEmpty
             ? breadcrumbs.last.label
-            : 'استودیو';
+            : l10n.t('app.title');
         final activeRoute = controller.parsedRoute;
         final hasPublishNotification =
             activeRoute is PublishRoute &&
@@ -129,6 +138,7 @@ class _DashboardShellState extends State<DashboardShell> {
                     child: _SidebarContent(
                       controller: controller,
                       isSelected: (nav) => _isSelectedNav(nav, activeRoute),
+                      showAccountControls: true,
                       onNavigate: (route) {
                         _scaffoldKey.currentState?.closeDrawer();
                         controller.goTo(route);
@@ -142,7 +152,7 @@ class _DashboardShellState extends State<DashboardShell> {
             automaticallyImplyLeading: false,
             leading: isMobile
                 ? IconButton(
-                    tooltip: 'منو',
+                    tooltip: l10n.t('app.menuTooltip'),
                     icon: const Icon(Icons.menu_rounded, size: 22),
                     onPressed: () => _scaffoldKey.currentState?.openDrawer(),
                   )
@@ -155,18 +165,28 @@ class _DashboardShellState extends State<DashboardShell> {
               overflow: TextOverflow.ellipsis,
             ),
             actions: [
-              IconButton(
-                tooltip: isDark ? 'حالت روشن' : 'حالت تاریک',
-                icon: Icon(
-                  isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+              LanguageSelectorButton(controller: controller),
+              const SizedBox(width: StudioSpacing.xs),
+              if (!isMobile) ...[
+                AccountBadgeButton(controller: controller),
+                const SizedBox(width: StudioSpacing.xs),
+              ],
+              AiHelpAppBarButton(controller: controller),
+              if (!isMobile)
+                IconButton(
+                  tooltip: isDark
+                      ? l10n.t('app.lightModeTooltip')
+                      : l10n.t('app.darkModeTooltip'),
+                  icon: Icon(
+                    isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+                  ),
+                  onPressed: () => controller.toggleThemeMode(theme.brightness),
                 ),
-                onPressed: () => controller.toggleThemeMode(theme.brightness),
-              ),
               const SizedBox(width: StudioSpacing.xs),
               IconButton(
                 tooltip: activeRoute is PreviewRoute
-                    ? 'بازگشت به نمای کلی'
-                    : 'پیش‌نمایش سایت',
+                    ? l10n.t('nav.backToOverviewTooltip')
+                    : l10n.t('nav.previewTooltip'),
                 style: activeRoute is PreviewRoute
                     ? IconButton.styleFrom(
                         backgroundColor: theme.colorScheme.primaryContainer,
@@ -184,7 +204,7 @@ class _DashboardShellState extends State<DashboardShell> {
                   );
                 },
               ),
-              const SizedBox(width: StudioSpacing.md),
+              SizedBox(width: isMobile ? StudioSpacing.xs : StudioSpacing.md),
             ],
           ),
           bottomNavigationBar: isMobile
@@ -201,7 +221,7 @@ class _DashboardShellState extends State<DashboardShell> {
                             (item) => NavigationDestination(
                               icon: Icon(item.$3, size: 20),
                               selectedIcon: Icon(item.$4, size: 20),
-                              label: item.$2,
+                              label: l10n.t(item.$2),
                             ),
                           ),
                   ],
@@ -345,7 +365,7 @@ class _DashboardShellState extends State<DashboardShell> {
                                               item.$4,
                                               size: 20,
                                             ),
-                                            label: Text(item.$2),
+                                            label: Text(l10n.t(item.$2)),
                                           ),
                                       ],
                                     ),
@@ -359,6 +379,8 @@ class _DashboardShellState extends State<DashboardShell> {
                     ],
                   ),
           ),
+        );
+          },
         );
       },
     );
@@ -402,17 +424,21 @@ class _SidebarContent extends StatelessWidget {
   final StudioController controller;
   final bool Function(String navRoute) isSelected;
   final ValueChanged<String> onNavigate;
+  final bool showAccountControls;
 
   const _SidebarContent({
     required this.controller,
     required this.isSelected,
     required this.onNavigate,
+    this.showAccountControls = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final theme = Theme.of(context);
-    final siteName = controller.content?.site.name ?? 'استودیو';
+    final isDark = theme.brightness == Brightness.dark;
+    final siteName = controller.content?.site.name ?? l10n.t('app.title');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -436,7 +462,7 @@ class _SidebarContent extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Asan Studio',
+                      l10n.t('app.title'),
                       style: theme.textTheme.titleMedium?.copyWith(
                         color: theme.colorScheme.primary,
                         fontWeight: FontWeight.w800,
@@ -486,7 +512,7 @@ class _SidebarContent extends StatelessWidget {
                           size: StudioIconSize.md,
                         ),
                         title: Text(
-                          item.$2,
+                          l10n.t(item.$2),
                           style: theme.textTheme.titleSmall?.copyWith(
                             fontWeight: active
                                 ? FontWeight.w700
@@ -504,6 +530,30 @@ class _SidebarContent extends StatelessWidget {
             ],
           ),
         ),
+        if (showAccountControls)
+          Container(
+            padding: const EdgeInsets.all(StudioSpacing.md),
+            decoration: BoxDecoration(
+              border: Border(
+                top: BorderSide(color: theme.colorScheme.outlineVariant),
+              ),
+            ),
+            child: Row(
+              children: [
+                Expanded(child: AccountBadgeButton(controller: controller)),
+                const SizedBox(width: StudioSpacing.xs),
+                IconButton(
+                  tooltip: isDark
+                      ? l10n.t('app.lightModeTooltip')
+                      : l10n.t('app.darkModeTooltip'),
+                  icon: Icon(
+                    isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+                  ),
+                  onPressed: () => controller.toggleThemeMode(theme.brightness),
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }
@@ -519,13 +569,14 @@ class _BottomActionBar extends StatelessWidget {
   });
 
   List<StudioBottomAction> _buildActions(BuildContext context) {
+    final l10n = context.l10n;
     final route = controller.parsedRoute;
     final hasPending = controller.dirty || controller.pendingSync;
     final busy = controller.busy || controller.saving;
 
     final saveAction = StudioBottomAction(
-      label: 'ذخیره',
-      tooltip: 'ذخیره تغییرات (Ctrl+S)',
+      label: l10n.t('app.saveChanges'),
+      tooltip: l10n.t('nav.saveTooltip'),
       icon: Icons.save_outlined,
       loading: controller.saving,
       variant: StudioActionVariant.primary,
@@ -535,8 +586,8 @@ class _BottomActionBar extends StatelessWidget {
     );
 
     final discardAction = StudioBottomAction(
-      label: 'انصراف',
-      tooltip: 'لغو تغییرات ذخیره‌نشده',
+      label: l10n.t('app.discard'),
+      tooltip: l10n.t('nav.discardTooltip'),
       icon: Icons.close_rounded,
       variant: StudioActionVariant.outlined,
       onPressed: controller.saving ? null : controller.discardChanges,
@@ -545,30 +596,30 @@ class _BottomActionBar extends StatelessWidget {
     return switch (route) {
       PagesRoute() => [
           StudioBottomAction(
-            label: 'افزودن',
-            tooltip: 'افزودن صفحه جدید',
+            label: l10n.t('app.add'),
+            tooltip: l10n.t('nav.addPageTooltip'),
             icon: Icons.add_rounded,
             variant: hasPending
                 ? StudioActionVariant.tonal
                 : StudioActionVariant.primary,
-          onPressed: () =>
-              PagesScreen.showCreatePageDialog(context, controller),
+            onPressed: () =>
+                PagesScreen.showCreatePageDialog(context, controller),
           ),
           if (controller.dirty) discardAction,
           if (hasPending) saveAction,
         ],
       PageEditorRoute(:final pageId) => [
           StudioBottomAction(
-            label: 'بازگشت',
-            tooltip: 'بازگشت به فهرست صفحه‌ها',
+            label: l10n.t('app.back'),
+            tooltip: l10n.t('nav.backToPagesTooltip'),
             icon: Icons.arrow_back_rounded,
             variant: StudioActionVariant.outlined,
             onPressed: () => controller.goTo('pages'),
           ),
           if (controller.findPage(pageId) != null) ...[
             StudioBottomAction(
-              label: 'حذف',
-              tooltip: 'حذف صفحه',
+              label: l10n.t('app.delete'),
+              tooltip: l10n.t('nav.deletePageTooltip'),
               icon: Icons.delete_outline_rounded,
               variant: StudioActionVariant.danger,
               onPressed: () async {
@@ -576,9 +627,11 @@ class _BottomActionBar extends StatelessWidget {
                 if (page == null) return;
                 final confirmed = await showConfirmDialog(
                   context,
-                  title: 'حذف صفحه',
-                  message: 'آیا از حذف صفحهٔ «${page.title}» مطمئن هستید؟',
-                  confirmLabel: 'حذف',
+                  title: l10n.t('pages.deleteTitle'),
+                  message: l10n.tf('pages.deleteConfirm', {
+                    'title': page.title,
+                  }),
+                  confirmLabel: l10n.t('app.delete'),
                   destructive: true,
                 );
                 if (confirmed) {
@@ -587,14 +640,14 @@ class _BottomActionBar extends StatelessWidget {
               },
             ),
             StudioBottomAction(
-              label: 'افزودن',
-              tooltip: 'افزودن بلوک محتوا',
+              label: l10n.t('app.add'),
+              tooltip: l10n.t('nav.addBlockTooltip'),
               icon: Icons.add_box_outlined,
               variant: StudioActionVariant.tonal,
               onPressed: () {
                 final page = controller.findPage(pageId);
                 if (page != null) {
-                PageEditorScreen.showAddBlockDialog(context, controller, page);
+                  PageEditorScreen.showAddBlockDialog(context, controller, page);
                 }
               },
             ),
@@ -604,8 +657,8 @@ class _BottomActionBar extends StatelessWidget {
         ],
       CollectionsRoute() => [
           StudioBottomAction(
-            label: 'افزودن',
-            tooltip: 'افزودن مجموعه جدید',
+            label: l10n.t('app.add'),
+            tooltip: l10n.t('nav.addCollectionTooltip'),
             icon: Icons.add_rounded,
             variant: hasPending
                 ? StudioActionVariant.tonal
@@ -617,22 +670,22 @@ class _BottomActionBar extends StatelessWidget {
         ],
       CollectionCreateRoute() => [
           StudioBottomAction(
-            label: 'بازگشت',
-            tooltip: 'بازگشت به مجموعه‌ها',
+            label: l10n.t('app.back'),
+            tooltip: l10n.t('nav.backToCollectionsTooltip'),
             icon: Icons.arrow_back_rounded,
             variant: StudioActionVariant.outlined,
             onPressed: controller.goBack,
           ),
           StudioBottomAction(
-            label: 'انصراف',
-            tooltip: 'انصراف از ساخت مجموعه',
+            label: l10n.t('app.cancel'),
+            tooltip: l10n.t('nav.cancelCollectionTooltip'),
             icon: Icons.close_rounded,
             variant: StudioActionVariant.outlined,
             onPressed: controller.goBack,
           ),
           StudioBottomAction(
-            label: 'ذخیره',
-            tooltip: 'ذخیره و ساخت مجموعه',
+            label: l10n.t('app.saveChanges'),
+            tooltip: l10n.t('nav.saveCollectionTooltip'),
             icon: Icons.save_outlined,
             variant: StudioActionVariant.primary,
             onPressed: () => collectionCreateKey.currentState?.submit(),
@@ -640,24 +693,24 @@ class _BottomActionBar extends StatelessWidget {
         ],
       CollectionItemsRoute(:final collectionId) => [
           StudioBottomAction(
-            label: 'بازگشت',
-            tooltip: 'بازگشت به مجموعه‌ها',
+            label: l10n.t('app.back'),
+            tooltip: l10n.t('nav.backToCollectionsTooltip'),
             icon: Icons.arrow_back_rounded,
             variant: StudioActionVariant.outlined,
             onPressed: () => controller.goTo('collections'),
           ),
           if (controller.findCollection(collectionId) != null) ...[
             StudioBottomAction(
-              label: 'ویرایش',
-              tooltip: 'ویرایش تنظیمات و برچسب‌های مجموعه',
+              label: l10n.t('app.edit'),
+              tooltip: l10n.t('nav.editCollectionTooltip'),
               icon: Icons.edit_outlined,
               variant: StudioActionVariant.outlined,
               onPressed: () =>
                   controller.goTo('collection-settings:$collectionId'),
             ),
             StudioBottomAction(
-              label: 'افزودن',
-              tooltip: 'افزودن مورد جدید',
+              label: l10n.t('app.add'),
+              tooltip: l10n.t('nav.addItemTooltip'),
               icon: Icons.add_rounded,
               variant: hasPending
                   ? StudioActionVariant.tonal
@@ -673,16 +726,16 @@ class _BottomActionBar extends StatelessWidget {
         ],
       CollectionSettingsRoute(:final collectionId) => [
           StudioBottomAction(
-            label: 'بازگشت',
-            tooltip: 'بازگشت به موارد مجموعه',
+            label: l10n.t('app.back'),
+            tooltip: l10n.t('nav.backToItemsTooltip'),
             icon: Icons.arrow_back_rounded,
             variant: StudioActionVariant.outlined,
             onPressed: () => controller.goTo('collection:$collectionId'),
           ),
           if (controller.findCollection(collectionId) != null)
             StudioBottomAction(
-              label: 'حذف',
-              tooltip: 'حذف مجموعه',
+              label: l10n.t('app.delete'),
+              tooltip: l10n.t('nav.deleteCollectionTooltip'),
               icon: Icons.delete_outline_rounded,
               variant: StudioActionVariant.danger,
               onPressed: () async {
@@ -690,9 +743,11 @@ class _BottomActionBar extends StatelessWidget {
                 if (col == null) return;
                 final confirmed = await showConfirmDialog(
                   context,
-                  title: 'حذف مجموعه',
-                  message: 'آیا از حذف مجموعهٔ «${col.name}» مطمئن هستید؟',
-                  confirmLabel: 'حذف',
+                  title: l10n.t('collections.deleteTitle'),
+                  message: l10n.tf('collections.deleteConfirm', {
+                    'name': col.name,
+                  }),
+                  confirmLabel: l10n.t('app.delete'),
                   destructive: true,
                 );
                 if (!confirmed) return;
@@ -707,8 +762,8 @@ class _BottomActionBar extends StatelessWidget {
         ],
       ItemEditorRoute(:final itemId) => [
           StudioBottomAction(
-            label: 'بازگشت',
-            tooltip: 'بازگشت به فهرست مجموعه',
+            label: l10n.t('app.back'),
+            tooltip: l10n.t('nav.backToItemsTooltip'),
             icon: Icons.arrow_back_rounded,
             variant: StudioActionVariant.outlined,
             onPressed: () {
@@ -722,8 +777,8 @@ class _BottomActionBar extends StatelessWidget {
           ),
           if (controller.findItem(itemId) != null)
             StudioBottomAction(
-              label: 'حذف',
-              tooltip: 'حذف مورد',
+              label: l10n.t('app.delete'),
+              tooltip: l10n.t('nav.deleteItemTooltip'),
               icon: Icons.delete_outline_rounded,
               variant: StudioActionVariant.danger,
               onPressed: () async {
@@ -731,9 +786,11 @@ class _BottomActionBar extends StatelessWidget {
                 if (item == null) return;
                 final confirmed = await showConfirmDialog(
                   context,
-                  title: 'حذف مورد',
-                message: 'آیا از حذف «${item.title ?? item.slug}» مطمئن هستید؟',
-                  confirmLabel: 'حذف',
+                  title: l10n.t('itemEditor.deleteItem'),
+                  message: l10n.tf('itemEditor.deleteConfirm', {
+                    'name': item.title ?? item.slug,
+                  }),
+                  confirmLabel: l10n.t('app.delete'),
                   destructive: true,
                 );
                 if (confirmed) {
@@ -746,8 +803,8 @@ class _BottomActionBar extends StatelessWidget {
         ],
       SettingsRoute() => [
           StudioBottomAction(
-            label: 'بازگشت',
-            tooltip: 'بازگشت به صفحه قبل',
+            label: l10n.t('app.back'),
+            tooltip: l10n.t('nav.backTooltip'),
             icon: Icons.arrow_back_rounded,
             variant: StudioActionVariant.outlined,
             onPressed: controller.goBack,
@@ -757,15 +814,15 @@ class _BottomActionBar extends StatelessWidget {
         ],
       PreviewRoute() => [
           StudioBottomAction(
-            label: 'بازگشت',
-            tooltip: 'بازگشت به صفحه قبل',
+            label: l10n.t('app.back'),
+            tooltip: l10n.t('nav.backTooltip'),
             icon: Icons.arrow_back_rounded,
             variant: StudioActionVariant.outlined,
             onPressed: controller.goBack,
           ),
           StudioBottomAction(
-            label: 'بازسازی',
-            tooltip: 'بازسازی خروجی محلی',
+            label: l10n.t('nav.rebuildLabel'),
+            tooltip: l10n.t('nav.rebuildTooltip'),
             icon: Icons.refresh_rounded,
             variant: StudioActionVariant.tonal,
             onPressed: busy ? null : controller.buildLocalSite,
@@ -774,8 +831,8 @@ class _BottomActionBar extends StatelessWidget {
         ],
       PublishRoute() => [
           StudioBottomAction(
-            label: 'بازگشت',
-            tooltip: 'بازگشت به صفحه قبل',
+            label: l10n.t('app.back'),
+            tooltip: l10n.t('nav.backTooltip'),
             icon: Icons.arrow_back_rounded,
             variant: StudioActionVariant.outlined,
             onPressed: controller.goBack,

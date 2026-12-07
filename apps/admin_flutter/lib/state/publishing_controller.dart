@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/i18n/studio_localizations.dart';
 import '../core/interfaces/studio_interfaces.dart';
 import '../services/api_client.dart';
 import '../services/arvan_cloud_publisher.dart';
@@ -20,48 +21,89 @@ class PublishingController {
     PublishProviderInfo(
       id: 'cloudflare-pages',
       name: 'Cloudflare Pages',
-      subtitle: 'انتشار مستقیم خروجی استاتیک Hugo روی شبکهٔ جهانی Cloudflare',
+      subtitle: 'Direct Hugo static output deployment on Cloudflare global edge',
       supported: true,
       status: 'active',
       supportsAlternativePath: true,
       notes: [
-        'ورود با OAuth یا توکن API؛ ذخیرهٔ امن در Android Keystore و حافظهٔ تب در Web.',
+        'Connect via OAuth, API Token, or Google username managed fallback.',
       ],
     ),
     PublishProviderInfo(
       id: 'github-pages',
       name: 'GitHub Pages',
-      subtitle: 'ساخت خودکار مخزن و انتشار افزایشی روی github.io',
+      subtitle: 'Automatic repository setup and incremental deployment to github.io',
       supported: true,
       status: 'active',
       supportsAlternativePath: true,
       notes: [
-        'در هر انتشار فقط فایل‌های جدید یا تغییریافته ارسال و فایل‌های حذف‌شده پاک می‌شوند.',
+        'Only added/modified files are uploaded and deleted files are cleaned incrementally.',
       ],
     ),
     PublishProviderInfo(
       id: 'arvan-cloud',
-      name: 'ابر آروان',
-      subtitle: 'انتشار خودکار در فضای ابری آروان با فعال‌سازی میزبانی وب',
+      name: 'ArvanCloud Object Storage',
+      subtitle: 'Automatic bucket sync with static website hosting enabled',
       supported: true,
       status: 'active',
       supportsAlternativePath: true,
       notes: [
-        'امضای درخواست در دستگاه و ارسال افزایشی فقط برای فایل‌های تغییریافته.',
+        'Requests signed locally on device with SHA-256 incremental diffing.',
       ],
     ),
     PublishProviderInfo(
       id: 'ftp',
       name: 'FTP / FTPS',
-      subtitle: 'انتشار مستقیم افزایشی روی هاست اشتراکی یا سرور اختصاصی',
+      subtitle: 'Direct incremental sync to shared hosting or private server',
       supported: true,
       status: 'active',
       supportsAlternativePath: true,
       notes: [
-        'مقایسهٔ فایل‌ها با مانیفست SHA-256 و همگام‌سازی فقط تغییرات.',
+        'Compares files using remote SHA-256 manifest and uploads deltas only.',
       ],
     ),
   ];
+
+  static List<PublishProviderInfo> localizedProviders(StudioLocalizations l10n) {
+    return [
+      PublishProviderInfo(
+        id: 'cloudflare-pages',
+        name: l10n.t('publish.providerCloudflare'),
+        subtitle: l10n.t('publish.subtitle'),
+        supported: true,
+        status: 'active',
+        supportsAlternativePath: true,
+        notes: defaultProviders[0].notes,
+      ),
+      PublishProviderInfo(
+        id: 'github-pages',
+        name: l10n.t('publish.providerGitHub'),
+        subtitle: defaultProviders[1].subtitle,
+        supported: true,
+        status: 'active',
+        supportsAlternativePath: true,
+        notes: defaultProviders[1].notes,
+      ),
+      PublishProviderInfo(
+        id: 'arvan-cloud',
+        name: l10n.t('publish.providerArvan'),
+        subtitle: defaultProviders[2].subtitle,
+        supported: true,
+        status: 'active',
+        supportsAlternativePath: true,
+        notes: defaultProviders[2].notes,
+      ),
+      PublishProviderInfo(
+        id: 'ftp',
+        name: l10n.t('publish.providerFtp'),
+        subtitle: defaultProviders[3].subtitle,
+        supported: true,
+        status: 'active',
+        supportsAlternativePath: true,
+        notes: defaultProviders[3].notes,
+      ),
+    ];
+  }
 
   static const _publishedUrlPrefPrefix = 'studio-published-url-';
 
@@ -253,13 +295,13 @@ class PublishingController {
 
   Future<void> connectCloudflare() async {
     clearError();
-    progressMessage = 'در حال ورود امن به Cloudflare در مرورگر سیستم...';
+    progressMessage = 'Opening secure Cloudflare login in browser...';
     try {
       await api.connectCloudflare();
       await loadCloudflareState();
       if (cloudflareStatus?.authenticated != true) {
         throw const ApiException(
-          'بازگشت از ورود انجام شد اما حساب فعالی در Cloudflare تأیید نشد. دوباره تلاش کنید.',
+          'Login returned, but no active Cloudflare account was verified.',
         );
       }
       hasPendingCloudflareAuth = false;
@@ -275,13 +317,13 @@ class PublishingController {
 
   Future<void> connectCloudflareWithToken(String token) async {
     clearError();
-    progressMessage = 'در حال بررسی توکن و اتصال به Cloudflare...';
+    progressMessage = 'Verifying token and connecting to Cloudflare...';
     try {
       await api.connectCloudflareWithToken(token);
       await loadCloudflareState();
       if (cloudflareStatus?.authenticated != true) {
         throw const ApiException(
-          'توکن بررسی شد اما حساب فعالی در Cloudflare تأیید نشد.',
+          'Token verified, but no active Cloudflare account was found.',
         );
       }
       hasPendingCloudflareAuth = false;
@@ -296,13 +338,13 @@ class PublishingController {
 
   Future<void> completeCloudflareCallback(String callbackUrl) async {
     clearError();
-    progressMessage = 'در حال تأیید و تکمیل اتصال Cloudflare...';
+    progressMessage = 'Completing Cloudflare verification...';
     try {
       await api.completeCloudflareCallback(callbackUrl);
       await loadCloudflareState();
       if (cloudflareStatus?.authenticated != true) {
         throw const ApiException(
-          'نشانی بازگشت بررسی شد اما حساب فعالی در Cloudflare تأیید نشد.',
+          'Callback verified, but no active Cloudflare account was confirmed.',
         );
       }
       hasPendingCloudflareAuth = false;
@@ -324,7 +366,7 @@ class PublishingController {
 
   Future<void> disconnectCloudflare() async {
     clearError();
-    progressMessage = 'در حال قطع اتصال حساب Cloudflare...';
+    progressMessage = 'Disconnecting Cloudflare account...';
     try {
       await api.disconnectCloudflare();
       cloudflareStatus = const CloudflareStatus(
@@ -350,7 +392,7 @@ class PublishingController {
 
   Future<void> selectCloudflareAccount(String accountId) async {
     clearError();
-    progressMessage = 'در حال انتخاب حساب Cloudflare...';
+    progressMessage = 'Selecting Cloudflare account...';
     try {
       await api.selectCloudflareAccount(accountId);
       await loadCloudflareState();
@@ -365,7 +407,7 @@ class PublishingController {
 
   Future<void> selectCloudflareProject(String projectName) async {
     clearError();
-    progressMessage = 'در حال ثبت پروژه مقصد...';
+    progressMessage = 'Selecting Cloudflare Pages project...';
     try {
       await api.selectCloudflareProject(projectName);
       await loadCloudflareState();
@@ -382,14 +424,14 @@ class PublishingController {
     final normalized = projectName.trim();
     if (!isValidProjectName(normalized)) {
       const err = ApiException(
-        'نام پروژه باید فقط شامل حروف کوچک انگلیسی، عدد و خط تیره باشد.',
+        'Project name may only contain lowercase letters, digits, and hyphens.',
       );
       lastError = err.message;
       lastFailedAction = 'create_project';
       throw err;
     }
     clearError();
-    progressMessage = 'در حال ساخت پروژه جدید در Cloudflare Pages...';
+    progressMessage = 'Creating project on Cloudflare Pages...';
     try {
       await api.createCloudflareProject(normalized);
       await loadCloudflareState();
@@ -489,8 +531,8 @@ class PublishingController {
   }) async {
     clearError();
     progressMessage = environment == 'production'
-        ? 'در حال بررسی خروجی، بارگذاری فایل‌های تغییریافته و انتشار نهایی (Production)...'
-        : 'در حال بررسی خروجی، بارگذاری فایل‌های تغییریافته و انتشار نسخه پیش‌نمایش...';
+        ? 'Checking output, uploading changed files, and publishing Production...'
+        : 'Checking output, uploading changed files, and publishing Preview...';
     try {
       final result = await api.publishCloudflare(
         environment,
@@ -519,7 +561,7 @@ class PublishingController {
     String? branch,
   }) async {
     clearError();
-    progressMessage = 'در حال بررسی و اتصال به حساب GitHub...';
+    progressMessage = 'Verifying and connecting GitHub account...';
     try {
       gitHubStatus = await gitHub.connect(
         token: token,
@@ -538,7 +580,7 @@ class PublishingController {
 
   Future<void> disconnectGitHub() async {
     clearError();
-    progressMessage = 'در حال قطع اتصال GitHub...';
+    progressMessage = 'Disconnecting GitHub account...';
     try {
       await gitHub.disconnect();
       gitHubStatus = await gitHub.loadStatus();
@@ -563,7 +605,7 @@ class PublishingController {
     void Function()? onProgress,
   }) async {
     clearError();
-    progressMessage = 'در حال همگام‌سازی فایل‌های تغییریافته با GitHub Pages...';
+    progressMessage = 'Syncing changed files to GitHub Pages...';
     try {
       final result = await gitHub.publish(
         rawFiles: files,
@@ -596,7 +638,7 @@ class PublishingController {
     String? endpoint,
   }) async {
     clearError();
-    progressMessage = 'در حال بررسی کلیدهای دسترسی ابر آروان...';
+    progressMessage = 'Verifying ArvanCloud credentials...';
     try {
       arvanStatus = await arvan.connect(
         accessKey: accessKey,
@@ -617,7 +659,7 @@ class PublishingController {
 
   Future<void> disconnectArvan() async {
     clearError();
-    progressMessage = 'در حال قطع اتصال ابر آروان...';
+    progressMessage = 'Disconnecting ArvanCloud...';
     try {
       await arvan.disconnect();
       arvanStatus = await arvan.loadStatus();
@@ -643,7 +685,7 @@ class PublishingController {
     void Function()? onProgress,
   }) async {
     clearError();
-    progressMessage = 'در حال آپلود فایل‌های تغییریافته در ابر آروان...';
+    progressMessage = 'Uploading changed files to ArvanCloud...';
     try {
       final result = await arvan.publish(
         rawFiles: files,
@@ -671,7 +713,7 @@ class PublishingController {
 
   Future<FtpStatus> connectFtp(FtpCredentials creds) async {
     clearError();
-    progressMessage = 'در حال بررسی اتصال به سرور FTP...';
+    progressMessage = 'Testing FTP connection...';
     try {
       ftpStatus = await ftp.saveAndTestConnection(creds);
       return ftpStatus!;
@@ -686,7 +728,7 @@ class PublishingController {
 
   Future<void> disconnectFtp() async {
     clearError();
-    progressMessage = 'در حال پاک کردن اطلاعات اتصال FTP...';
+    progressMessage = 'Clearing FTP credentials...';
     try {
       await ftp.disconnect();
       ftpStatus = await ftp.loadStatus();
@@ -709,7 +751,7 @@ class PublishingController {
     void Function()? onProgress,
   }) async {
     clearError();
-    progressMessage = 'در حال همگام‌سازی فایل‌های تغییریافته با سرور FTP...';
+    progressMessage = 'Syncing changed files via FTP...';
     try {
       final result = await ftp.publish(
         rawFiles: files,

@@ -19,14 +19,14 @@ class InstalledTheme {
   final Map<String, String> tokens;
   final Uint8List? previewBytes;
 
-  String get category => categories.isNotEmpty ? categories.first : 'عمومی';
+  String get category => categories.isNotEmpty ? categories.first : 'general';
 
   const InstalledTheme({
     required this.id,
     required this.name,
     required this.version,
     this.description = '',
-    this.categories = const ['عمومی'],
+    this.categories = const ['general'],
     this.contractVersion = '1',
     this.bundleUrl = '',
     this.compatible = true,
@@ -69,7 +69,7 @@ class InstalledTheme {
     if (rawCategory is String) {
       addValue(rawCategory);
     }
-    return result.isEmpty ? const ['عمومی'] : List.unmodifiable(result);
+    return result.isEmpty ? const ['general'] : List.unmodifiable(result);
   }
 
   factory InstalledTheme.fromJson(Map<String, dynamic> json) {
@@ -222,7 +222,7 @@ const bundledAtelierTheme = InstalledTheme(
   name: 'Atelier',
   version: '1.0.0',
   categories: ['portfolio'],
-  description: 'گالری و پورتفولیوی هنری با تایپوگرافی کلاسیک و فضای کاغذی آرام',
+  description: 'Editorial gallery & portfolio theme with classic typography and warm paper tones',
   tokens: {
     'background': '#f5f2eb',
     'foreground': '#272b27',

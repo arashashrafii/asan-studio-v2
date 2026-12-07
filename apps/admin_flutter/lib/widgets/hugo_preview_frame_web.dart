@@ -54,7 +54,7 @@ class _HugoPreviewFrameState extends State<HugoPreviewFrame> {
       tagName: 'iframe',
       onElementCreated: (element) {
         final iframe = element as web.HTMLIFrameElement;
-        iframe.title = 'پیش‌نمایش Hugo';
+        iframe.title = 'Hugo Preview';
         iframe.style
           ..border = 'none'
           ..width = '100%'

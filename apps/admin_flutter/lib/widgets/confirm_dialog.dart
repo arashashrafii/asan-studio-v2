@@ -1,14 +1,19 @@
 import 'package:flutter/material.dart';
+import '../core/i18n/studio_localizations.dart';
 import '../core/theme/studio_theme.dart';
 
 Future<bool> showConfirmDialog(
   BuildContext context, {
   required String title,
   required String message,
-  String confirmLabel = 'تأیید',
-  String cancelLabel = 'انصراف',
+  String? confirmLabel,
+  String? cancelLabel,
   bool destructive = false,
 }) async {
+  final l10n = context.l10n;
+  final resolvedConfirm = confirmLabel ?? l10n.t('app.confirm');
+  final resolvedCancel = cancelLabel ?? l10n.t('app.cancel');
+
   final result = await showDialog<bool>(
     context: context,
     barrierDismissible: true,
@@ -33,7 +38,7 @@ Future<bool> showConfirmDialog(
           TextButton.icon(
             onPressed: () => Navigator.of(ctx).pop(false),
             icon: const Icon(Icons.close_rounded, size: StudioIconSize.md),
-            label: Text(cancelLabel),
+            label: Text(resolvedCancel),
           ),
           FilledButton.icon(
             style: destructive
@@ -47,7 +52,7 @@ Future<bool> showConfirmDialog(
               destructive ? Icons.delete_outline_rounded : Icons.check_rounded,
               size: StudioIconSize.md,
             ),
-            label: Text(confirmLabel),
+            label: Text(resolvedConfirm),
           ),
         ],
       );
