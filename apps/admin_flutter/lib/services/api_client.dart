@@ -490,17 +490,21 @@ class StudioApiClient implements StudioApiGateway {
   @override
   Future<ThemeStateInfo> getThemeState() async {
     final discovered = await listLocalHugoThemes();
-    var themes = discovered.isNotEmpty
+    final themes = discovered.isNotEmpty
         ? discovered
         : const [bundledAtelierTheme];
-    try {
-      final bundled = await loadBundledTheme(defaultThemeVersion);
-      registerLocalThemeBundle('atelier', bundled);
-    } catch (_) {
-      // The embedded catalog remains available if the Flutter asset is absent.
+    final store = OfflineStore();
+    final bundled = await loadBundledTheme(defaultThemeVersion);
+    registerLocalThemeBundle('atelier', bundled);
+    final cachedThemes = <InstalledTheme>[];
+    for (final saved in themes.where((theme) => theme.id != 'atelier')) {
+      final bytes = await store.readInstalledThemeBundle(saved.id);
+      if (bytes != null) {
+        registerLocalThemeBundle(saved.id, base64Decode(bytes));
+        cachedThemes.add(saved.copyWith(status: 'installed'));
+      }
     }
     final catalog = await discoverThemeCatalog();
-    final store = OfflineStore();
     final catalogInstalled = <InstalledTheme>[];
     for (final item in catalog) {
       final saved = await store.readInstalledThemeBundle(item.id);
@@ -511,7 +515,7 @@ class StudioApiClient implements StudioApiGateway {
     }
     return ThemeStateInfo(
       selectedTheme: themes.first,
-      installedThemes: [...themes, ...catalogInstalled.where((candidate) => !themes.any((installed) => installed.id == candidate.id)), ...catalog.where((candidate) => !themes.any((installed) => installed.id == candidate.id) && !catalogInstalled.any((installed) => installed.id == candidate.id))],
+      installedThemes: [...themes, ...cachedThemes.where((candidate) => !themes.any((installed) => installed.id == candidate.id)), ...catalogInstalled.where((candidate) => !themes.any((installed) => installed.id == candidate.id) && !cachedThemes.any((installed) => installed.id == candidate.id)), ...catalog.where((candidate) => !themes.any((installed) => installed.id == candidate.id) && !cachedThemes.any((installed) => installed.id == candidate.id) && !catalogInstalled.any((installed) => installed.id == candidate.id))],
       warnings: const [],
       configAvailable: true,
     );
@@ -524,7 +528,14 @@ class StudioApiClient implements StudioApiGateway {
         ? discovered
         : const [bundledAtelierTheme];
     final normalized = themeId.trim();
-    final match = themes.where((t) => t.id == normalized).firstOrNull;
+    final catalog = await OfflineStore().readInstalledThemeBundle(normalized);
+    if (catalog != null) {
+      registerLocalThemeBundle(normalized, base64Decode(catalog));
+    }
+    final match = themes.where((t) => t.id == normalized).firstOrNull ??
+        (catalog != null
+            ? InstalledTheme(id: normalized, name: normalized, version: '1.0.0', status: 'installed')
+            : null);
     if (match == null) {
       throw ApiException('قالب «$normalized» در فهرست قالب‌های Hugo نصب نیست.');
     }

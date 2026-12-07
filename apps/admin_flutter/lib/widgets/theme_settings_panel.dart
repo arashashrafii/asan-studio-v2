@@ -172,9 +172,7 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
                 shape: RoundedRectangleBorder(borderRadius: StudioRadius.medium),
                 value: t.id,
                 groupValue: _choice,
-                onChanged: _applying
-                    ? null
-                    : (v) => setState(() => _choice = v ?? t.id),
+                onChanged: _applying ? null : (v) => setState(() => _choice = v ?? t.id),
                 title: Row(
                   children: [
                     if (t.previewBytes != null && t.previewBytes!.isNotEmpty) ...[
@@ -225,10 +223,9 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
               runSpacing: StudioSpacing.sm,
               children: [
                 FilledButton.icon(
-                  onPressed: (_applying ||
-                          _choice.isEmpty ||
+                  onPressed: (_applying || _choice.isEmpty ||
                           (_choice == info.selectedTheme.id &&
-                              info.configAvailable))
+                              _choice == widget.activeThemeId))
                       ? null
                       : _apply,
                   icon: _applying
