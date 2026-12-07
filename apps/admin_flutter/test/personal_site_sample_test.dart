@@ -7,16 +7,12 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('bundles the Sara Rahanjam portfolio and its offline images', () async {
-    final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
-    if (!manifest.listAssets().contains('assets/sample/sara_rahanjam.json')) {
-      markTestSkipped('Private sample assets are not staged in this checkout.');
-      return;
-    }
     final sample = await createPersonalSiteSample();
     expect(sample.site.name, 'Sara Rahanjam');
     expect(sample.pages, isNotEmpty);
     expect(sample.items, isNotEmpty);
 
+    final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
     final assets = manifest.listAssets().toSet();
     final media = StaticSiteGenerator.collectReferencedMedia(sample);
     expect(media, isNotEmpty);

@@ -212,7 +212,7 @@ test('User sees dynamic Hugo themes, selects Corporate, and switches themes offl
   const applyTheme = page.getByRole('button', { name: 'اعمال قالب' });
   await applyTheme.scrollIntoViewIfNeeded();
   await applyTheme.click();
-  await page.waitForFunction(() => window.lastHugoIndex?.includes('<section class="hero">'), null, { timeout: 180_000 });
+  await page.getByText('قالب Atelier ساخته و فعال شد.').waitFor({ timeout: 180_000 });
   const switchedIndex = await page.evaluate(() => window.lastHugoIndex);
   assert.match(switchedIndex, /<section class="hero">/);
   assert.doesNotMatch(switchedIndex, /<section class="corp-hero">/);

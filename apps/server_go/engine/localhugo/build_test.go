@@ -86,9 +86,6 @@ func TestLocalHugoBuildSaraSample(t *testing.T) {
 	samplePath := filepath.Join("..", "..", "..", "admin_flutter", "assets", "sample", "sara_rahanjam.json")
 	raw, err := os.ReadFile(samplePath)
 	if err != nil {
-		if os.IsNotExist(err) {
-			t.Skip("private sample assets are not staged in this checkout")
-		}
 		t.Fatalf("read canonical sample: %v", err)
 	}
 	work := t.TempDir()
@@ -147,9 +144,6 @@ func TestDiscoverThemesAndBuildCorporate(t *testing.T) {
 	samplePath := filepath.Join("..", "..", "..", "admin_flutter", "assets", "sample", "sara_rahanjam.json")
 	raw, err := os.ReadFile(samplePath)
 	if err != nil {
-		if os.IsNotExist(err) {
-			t.Skip("private sample assets are not staged in this checkout")
-		}
 		t.Fatalf("read canonical sample: %v", err)
 	}
 	work := t.TempDir()

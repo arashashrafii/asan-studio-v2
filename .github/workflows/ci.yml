@@ -13,9 +13,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Prepare public theme assets
-        run: bash scripts/prepare-theme-assets.sh
-
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
@@ -31,9 +28,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Prepare public theme assets
-        run: bash scripts/prepare-theme-assets.sh
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2

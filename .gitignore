@@ -28,13 +28,7 @@ release-artifacts/
 /apps/site/public/media/
 /apps/admin_flutter/assets/themes/
 /apps/admin_flutter/assets/sample/
-!/apps/admin_flutter/assets/sample/
-/apps/admin_flutter/assets/sample/*
-!/apps/admin_flutter/assets/sample/.keep
 /apps/admin_flutter/assets/sample_media/
-!/apps/admin_flutter/assets/sample_media/
-/apps/admin_flutter/assets/sample_media/*
-!/apps/admin_flutter/assets/sample_media/.keep
 
 /content/content.json
 /content/.theme-settings-build-*.json

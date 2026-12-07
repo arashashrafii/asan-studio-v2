@@ -26,7 +26,7 @@ See [Publishing](docs/PUBLISHING.md) for host-specific details, incremental sync
 
 ## Sample content
 
-Run `bash scripts/prepare-theme-assets.sh` from the repository root before building the engine or running Flutter. It stages the versioned Atelier release and Corporate source into ignored build inputs. Public builds omit Sara's private sample. For an authorized build that should bundle it, run `ASAN_INCLUDE_PRIVATE_SAMPLE=1 bash scripts/prepare-theme-assets.sh`; Git must have read access to Artist, or set `ASAN_ARTIST_CHECKOUT` to an authorized local clone. These staged files remain local build inputs and are never committed. Distribute builds containing the private sample only to authorized recipients.
+Run `bash scripts/prepare-theme-assets.sh` from the repository root before building the engine or running Flutter. The script stages the versioned Atelier release, Corporate source, and the canonical sample and media from the private Artist repository into ignored build input directories. Git must have read access to Artist, or set `ASAN_ARTIST_CHECKOUT` to an authorized local clone. Prepared app builds keep their bundled offline workflows. Distribute builds containing the private sample only to authorized recipients.
 
 ## Changes and checks
 
