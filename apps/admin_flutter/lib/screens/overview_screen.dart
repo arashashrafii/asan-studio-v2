@@ -12,34 +12,6 @@ class OverviewScreen extends StatelessWidget {
 
   const OverviewScreen({super.key, required this.controller});
 
-  static const _persianWeekdays = [
-    'شنبه',
-    'یکشنبه',
-    'دوشنبه',
-    'سه‌شنبه',
-    'چهارشنبه',
-    'پنج‌شنبه',
-    'جمعه',
-  ];
-
-  static const _englishWeekdays = [
-    'Mon',
-    'Tue',
-    'Wed',
-    'Thu',
-    'Fri',
-    'Sat',
-    'Sun',
-  ];
-
-  String _weekdayLabel(DateTime date, StudioLocalizations l10n) {
-    if (l10n.isRtl) {
-      final idx = (date.weekday + 1) % 7;
-      return _persianWeekdays[idx];
-    }
-    return _englishWeekdays[(date.weekday - 1) % 7];
-  }
-
   List<_DayActivity> _build7DaySeries(
     List<ActivityEvent> events,
     StudioLocalizations l10n,
@@ -54,7 +26,7 @@ class OverviewScreen extends StatelessWidget {
         final dt = DateTime.fromMillisecondsSinceEpoch(e.at);
         return !dt.isBefore(day) && dt.isBefore(nextDay);
       }).length;
-      result.add(_DayActivity(_weekdayLabel(day, l10n), count));
+      result.add(_DayActivity(l10n.weekdayShort(day.weekday), count));
     }
     return result;
   }

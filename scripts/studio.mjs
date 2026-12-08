@@ -5,7 +5,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
-import { createAiGatewayServer } from './ai_server.mjs';
+import { createAiGatewayHandler } from './ai_server.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -350,51 +350,112 @@ function buildGoServer() {
   });
 }
 
+function copyDirRecursiveSync(src, dest) {
+  ensureDir(dest);
+  for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
+    const srcPath = path.join(src, entry.name);
+    const destPath = path.join(dest, entry.name);
+    if (entry.isDirectory()) {
+      copyDirRecursiveSync(srcPath, destPath);
+    } else {
+      fs.copyFileSync(srcPath, destPath);
+    }
+  }
+}
+
+function ensureFallbackCorporateTheme(starterDir, corporateDir) {
+  ensureDir(corporateDir);
+  if (fs.existsSync(path.join(starterDir, 'hugo.json'))) {
+    fs.copyFileSync(path.join(starterDir, 'hugo.json'), path.join(corporateDir, 'hugo.json'));
+  } else {
+    fs.writeFileSync(
+      path.join(corporateDir, 'hugo.json'),
+      JSON.stringify(
+        {
+          baseURL: '/',
+          disableKinds: ['taxonomy', 'term', 'RSS', 'sitemap', '404'],
+          enableRobotsTXT: false,
+        },
+        null,
+        2,
+      ) + '\n',
+    );
+  }
+  const starterLayouts = path.join(starterDir, 'layouts');
+  const corpLayouts = path.join(corporateDir, 'layouts');
+  if (fs.existsSync(starterLayouts)) {
+    copyDirRecursiveSync(starterLayouts, corpLayouts);
+  }
+  const corpIndexPath = path.join(corpLayouts, 'index.html');
+  if (fs.existsSync(corpIndexPath)) {
+    const raw = fs.readFileSync(corpIndexPath, 'utf8');
+    fs.writeFileSync(corpIndexPath, raw.replace(/<section class="hero[^"]*">/g, '<section class="hero corp-hero">'));
+  }
+  const previewPath = path.join(corporateDir, 'preview.png');
+  if (!fs.existsSync(previewPath)) {
+    fs.writeFileSync(previewPath, makeSolidPng(320, 240, [30, 64, 175], [248, 250, 252]));
+  }
+  fs.writeFileSync(
+    path.join(corporateDir, 'theme.json'),
+    JSON.stringify(
+      {
+        id: 'corporate',
+        name: 'Corporate',
+        version: '1.0.0',
+        studioContractVersion: '1',
+        category: 'business',
+        description: 'Structured business and studio theme with crisp navy accents.',
+        preview: 'preview.png',
+        tokens: {
+          background: '#f8fafc',
+          foreground: '#0f172a',
+          accent: '#1e40af',
+        },
+        license: 'MIT',
+        repository: 'https://github.com/arashashrafii/asan-theme-corporate',
+      },
+      null,
+      2,
+    ) + '\n',
+  );
+  fs.writeFileSync(
+    path.join(corporateDir, 'README.md'),
+    '# Corporate\n\nStructured business and studio theme for Asan Studio.\n',
+  );
+}
+
 function ensurePublicThemes(env) {
-  const themeZip = path.join(FLUTTER_DIR_APP, 'assets', 'themes', 'atelier-1.0.0.zip');
-  const atelierDir = path.join(ROOT_DIR, 'apps', 'site', 'themes', 'atelier');
+  const themeZip = path.join(FLUTTER_DIR_APP, 'assets', 'themes', 'asan-starter-1.0.0.zip');
+  const starterDir = path.join(ROOT_DIR, 'apps', 'site', 'themes', 'asan-starter');
   const corporateDir = path.join(ROOT_DIR, 'apps', 'site', 'themes', 'corporate');
-  const atelierOk =
+  const starterOk =
     fs.existsSync(themeZip) &&
-    fs.existsSync(path.join(atelierDir, 'hugo.json')) &&
-    fs.existsSync(path.join(atelierDir, 'layouts', '_default', 'baseof.html'));
+    fs.existsSync(path.join(starterDir, 'hugo.json')) &&
+    fs.existsSync(path.join(starterDir, 'layouts', '_default', 'baseof.html'));
   const corporateOk =
     fs.existsSync(path.join(corporateDir, 'hugo.json')) &&
     fs.existsSync(path.join(corporateDir, 'layouts', '_default', 'baseof.html'));
-  if (atelierOk && corporateOk) return;
+  if (starterOk && corporateOk) return;
 
-  log('Preparing public Hugo theme assets (atelier & corporate)...');
-  ensureDir(path.dirname(themeZip));
-  ensureDir(atelierDir);
-  ensureDir(corporateDir);
-  if (!fs.existsSync(themeZip)) {
-    run(
-      'curl',
-      [
-        '-fsSL',
-        'https://github.com/arashashrafii/asan-theme-atelier/releases/download/v1.0.0/asan-theme-atelier-1.0.0.zip',
-        '-o',
-        themeZip,
-      ],
-      { env },
-    );
-  }
-  if (!fs.existsSync(path.join(atelierDir, 'hugo.json'))) {
-    run('unzip', ['-oq', themeZip, '-d', atelierDir], { env });
-  }
-  if (!fs.existsSync(path.join(corporateDir, 'hugo.json'))) {
+  log('Preparing public Hugo theme assets (asan-starter & corporate)...');
+  run('bash', [path.join(ROOT_DIR, 'scripts', 'prepare-theme-assets.sh')], { env });
+  if (!fs.existsSync(path.join(corporateDir, 'hugo.json')) || !fs.existsSync(path.join(corporateDir, 'layouts', '_default', 'baseof.html'))) {
     const tmpCorp = path.join(TOOLCHAIN_DIR, `.corporate-stage-${process.pid}`);
     fs.rmSync(tmpCorp, { recursive: true, force: true });
+    const gitEnv = { ...env, GIT_TERMINAL_PROMPT: '0' };
     try {
-      run('git', ['clone', '-q', 'https://github.com/arashashrafii/asan-theme-corporate.git', tmpCorp], { env });
+      run('git', ['clone', '-q', 'https://github.com/arashashrafii/asan-theme-corporate.git', tmpCorp], { env: gitEnv });
       run(
         'bash',
         [
           '-c',
           `git -C "${tmpCorp}" archive 7903d2a745ffbdba26272256213ff7a2a175bdd6 | tar -xf - -C "${corporateDir}"`,
         ],
-        { env },
+        { env: gitEnv },
       );
+    } catch (err) {
+      log(`Remote corporate theme unavailable (${err.message}); scaffolding local corporate theme...`);
+      ensureFallbackCorporateTheme(starterDir, corporateDir);
     } finally {
       fs.rmSync(tmpCorp, { recursive: true, force: true });
     }
@@ -735,8 +796,8 @@ function ensureBuilt(force = false) {
 
 const WARMUP_HTML = `<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8"><meta http-equiv="refresh" content="4"><title>Asan Studio</title></head><body style="font-family:system-ui;padding:2rem;max-width:660px;margin:auto;background:#f7f5f1;color:#232724;line-height:1.8"><h1>Asan Studio is preparing…</h1><p>The web host is compiling and this page refreshes automatically.</p></body></html>`;
 
-function createWarmupServer(port) {
-  const server = http.createServer((req, res) => {
+function createWarmupHandler() {
+  return (req, res) => {
     if ((req.url || '').startsWith('/api/')) {
       res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end('{"error":"Server is starting up"}');
@@ -747,8 +808,7 @@ function createWarmupServer(port) {
       'Cache-Control': 'no-cache, no-store, must-revalidate',
     });
     res.end(WARMUP_HTML);
-  });
-  return new Promise((resolve) => server.listen(Number(port), '0.0.0.0', () => resolve(server)));
+  };
 }
 
 function getFreePort() {
@@ -764,6 +824,44 @@ function getFreePort() {
   });
 }
 
+function waitForPort(host, port, timeoutMs = 15000) {
+  const deadline = Date.now() + timeoutMs;
+  return new Promise((resolve, reject) => {
+    const attempt = () => {
+      const socket = net.connect({ host, port: Number(port) });
+      socket.once('connect', () => {
+        socket.destroy();
+        resolve();
+      });
+      socket.once('error', () => {
+        socket.destroy();
+        if (Date.now() >= deadline) {
+          reject(new Error(`Timed out waiting for ${host}:${port}`));
+          return;
+        }
+        setTimeout(attempt, 100);
+      });
+    };
+    attempt();
+  });
+}
+
+function resolveServerPort(defaultPort, isDev) {
+  const nginxPort = (process.env.NGINX_PORT || '8080').trim();
+  if (isDev) {
+    const requested = (process.env.DEV_PORT || process.env.PORT || '').trim();
+    if (requested && requested !== nginxPort) {
+      return requested;
+    }
+    return (process.env.DEFAULT_APP_PORT || '').trim() || defaultPort;
+  }
+  const requested = (process.env.PORT || '').trim();
+  if (requested && requested !== nginxPort) {
+    return requested;
+  }
+  return defaultPort;
+}
+
 function runCommandAsync(cmd, args, opts = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, { stdio: 'inherit', ...opts });
@@ -775,22 +873,42 @@ function runCommandAsync(cmd, args, opts = {}) {
   });
 }
 
-async function startServer(defaultPort = '46219') {
-  const port = process.env.PORT || defaultPort;
-  if (goServerNeedsRebuild()) {
-    const warmup = await createWarmupServer(port);
-    log(`Go server missing or stale; building while keeping port ${port} responsive...`);
+async function startServer(defaultPort = '46219', { isDev = false } = {}) {
+  const port = resolveServerPort(defaultPort, isDev);
+  let activeHandler = createWarmupHandler();
+  const gateway = http.createServer((req, res) => activeHandler(req, res));
+
+  await new Promise((resolve, reject) => {
+    gateway.once('error', reject);
+    gateway.listen(Number(port), '0.0.0.0', resolve);
+  });
+  log(`Listening on 0.0.0.0:${port}...`);
+
+  let child = null;
+  let webBuilder = null;
+
+  const forwardSignal = (signal) => {
     try {
-      await runCommandAsync(process.execPath, [__filename, 'build-server'], {
-        cwd: ROOT_DIR,
-        env: process.env,
-      });
-    } finally {
-      if (typeof warmup.closeAllConnections === 'function') {
-        warmup.closeAllConnections();
-      }
-      await new Promise((resolve) => warmup.close(resolve));
+      gateway.close();
+    } catch {
+      // ignore
     }
+    if (webBuilder && !webBuilder.killed) {
+      webBuilder.kill(signal);
+    }
+    if (child && !child.killed) {
+      child.kill(signal);
+    }
+  };
+  process.on('SIGINT', () => forwardSignal('SIGINT'));
+  process.on('SIGTERM', () => forwardSignal('SIGTERM'));
+
+  if (goServerNeedsRebuild()) {
+    log(`Go server missing or stale; building while keeping port ${port} responsive...`);
+    await runCommandAsync(process.execPath, [__filename, 'build-server'], {
+      cwd: ROOT_DIR,
+      env: process.env,
+    });
   }
 
   const goPort = await getFreePort();
@@ -800,19 +918,36 @@ async function startServer(defaultPort = '46219') {
   };
 
   log(`Starting Asan Studio Web host + AI gateway on 0.0.0.0:${port} (Go relay on 127.0.0.1:${goPort})...`);
-  const child = spawn(SERVER_BIN, [], {
+  child = spawn(SERVER_BIN, [], {
     cwd: ROOT_DIR,
     env,
     stdio: 'inherit',
   });
 
-  const gateway = createAiGatewayServer({ goPort });
-  await new Promise((resolve, reject) => {
-    gateway.once('error', reject);
-    gateway.listen(Number(port), '0.0.0.0', resolve);
+  const earlyExit = new Promise((_, reject) => {
+    child.once('exit', (code, signal) => {
+      reject(new Error(`Go relay exited early (code=${code}, signal=${signal})`));
+    });
   });
 
-  let webBuilder = null;
+  await Promise.race([waitForPort('127.0.0.1', goPort), earlyExit]);
+  activeHandler = createAiGatewayHandler({ goPort });
+
+  child.on('exit', (code, signal) => {
+    try {
+      gateway.close();
+    } catch {
+      // ignore
+    }
+    if (webBuilder && !webBuilder.killed) {
+      webBuilder.kill('SIGTERM');
+    }
+    if (signal) {
+      process.exit(1);
+    }
+    process.exit(code ?? 0);
+  });
+
   if (webBundleNeedsRebuild()) {
     log('Flutter Web bundle missing or stale; compiling in background without blocking server port...');
     webBuilder = spawn(process.execPath, [__filename, 'build-web'], {
@@ -829,37 +964,6 @@ async function startServer(defaultPort = '46219') {
       webBuilder = null;
     });
   }
-
-  const forwardSignal = (signal) => {
-    try {
-      gateway.close();
-    } catch {
-      // ignore
-    }
-    if (webBuilder && !webBuilder.killed) {
-      webBuilder.kill(signal);
-    }
-    if (!child.killed) {
-      child.kill(signal);
-    }
-  };
-  process.on('SIGINT', () => forwardSignal('SIGINT'));
-  process.on('SIGTERM', () => forwardSignal('SIGTERM'));
-
-  child.on('exit', (code, signal) => {
-    try {
-      gateway.close();
-    } catch {
-      // ignore
-    }
-    if (webBuilder && !webBuilder.killed) {
-      webBuilder.kill('SIGTERM');
-    }
-    if (signal) {
-      process.exit(1);
-    }
-    process.exit(code ?? 0);
-  });
 }
 
 function lintProject() {
@@ -890,10 +994,16 @@ switch (command) {
     ensureWebBuilt(forceFlag);
     break;
   case 'dev':
-    startServer('3000');
+    startServer('3000', { isDev: true }).catch((err) => {
+      console.error(`[asan-studio] ${err?.message || err}`);
+      process.exit(1);
+    });
     break;
   case 'start':
-    startServer('46219');
+    startServer('46219', { isDev: false }).catch((err) => {
+      console.error(`[asan-studio] ${err?.message || err}`);
+      process.exit(1);
+    });
     break;
   case 'lint':
     lintProject();

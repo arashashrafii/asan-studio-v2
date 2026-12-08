@@ -30,7 +30,7 @@ final _isFlutterTest = Platform.environment.containsKey('FLUTTER_TEST');
 Future<Map<String, Uint8List>?> buildWithLocalHugo(
   String contentJson,
   Map<String, Uint8List> media, {
-  String themeId = 'atelier',
+  String themeId = 'asan-starter',
 }) async {
   if (_isFlutterTest || _openLibrary() == null) return null;
   return Isolate.run(() => _build(contentJson, media, themeId));
@@ -185,8 +185,8 @@ List<InstalledTheme> _scanRepoHugoThemes() {
   }
 
   discovered.sort((a, b) {
-    if (a.id == 'atelier') return -1;
-    if (b.id == 'atelier') return 1;
+    if (a.id == 'asan-starter') return -1;
+    if (b.id == 'asan-starter') return 1;
     return a.id.compareTo(b.id);
   });
   return discovered;

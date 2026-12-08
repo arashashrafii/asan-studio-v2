@@ -24,6 +24,46 @@ class GitHubPagesStatus {
   });
 }
 
+class GitHubRepoSummary {
+  final String fullName;
+  final String name;
+  final String owner;
+  final bool isPrivate;
+  final String defaultBranch;
+  final String description;
+  final String htmlUrl;
+
+  const GitHubRepoSummary({
+    required this.fullName,
+    required this.name,
+    required this.owner,
+    required this.isPrivate,
+    required this.defaultBranch,
+    this.description = '',
+    this.htmlUrl = '',
+  });
+
+  factory GitHubRepoSummary.fromJson(Map<String, dynamic> json) {
+    final fullName = (json['full_name'] as String? ?? '').trim();
+    final parts = fullName.split('/');
+    final ownerMap = json['owner'];
+    final owner = ownerMap is Map<String, dynamic>
+        ? (ownerMap['login'] as String? ?? (parts.isNotEmpty ? parts.first : ''))
+        : (parts.isNotEmpty ? parts.first : '');
+    final name = (json['name'] as String? ?? (parts.length > 1 ? parts[1] : fullName)).trim();
+    final defaultBranch = (json['default_branch'] as String? ?? 'main').trim();
+    return GitHubRepoSummary(
+      fullName: fullName,
+      name: name,
+      owner: owner,
+      isPrivate: json['private'] == true,
+      defaultBranch: defaultBranch.isEmpty ? 'main' : defaultBranch,
+      description: (json['description'] as String? ?? '').trim(),
+      htmlUrl: (json['html_url'] as String? ?? '').trim(),
+    );
+  }
+}
+
 class GitHubPagesPublisher {
   static const _apiRoot = 'https://api.github.com';
   static const _tokenKey = 'github.pages.token';
@@ -153,17 +193,171 @@ class GitHubPagesPublisher {
     try {
       final reposList = await _requestList(
         'GET',
-        '/user/repos?per_page=100&sort=updated&affiliation=owner',
+        '/user/repos?per_page=100&sort=updated&visibility=all&affiliation=owner,collaborator,organization_member',
         token: token,
       );
       _repositories = reposList
           .whereType<Map<String, dynamic>>()
-          .map((item) => item['name'])
+          .map((item) => (item['full_name'] as String?) ?? (item['name'] as String?))
           .whereType<String>()
           .toList();
     } catch (_) {
       _repositories = const [];
     }
+  }
+
+  /// Parses `owner/repo` or `https://github.com/owner/repo(.git)` into canonical `owner/repo`.
+  static String normalizeRepoReference(String raw, {String? defaultOwner}) {
+    var input = raw.trim();
+    if (input.isEmpty) {
+      throw const ApiException('Please enter a GitHub repository (owner/repo).');
+    }
+    if (input.startsWith('http://') || input.startsWith('https://')) {
+      final uri = Uri.tryParse(input);
+      if (uri == null ||
+          (uri.host.toLowerCase() != 'github.com' &&
+              uri.host.toLowerCase() != 'www.github.com')) {
+        throw const ApiException('Invalid GitHub repository URL.');
+      }
+      final segs = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+      if (segs.length < 2) {
+        throw const ApiException('GitHub URL must include owner and repository name.');
+      }
+      input = '${segs[0]}/${segs[1]}';
+    }
+    if (input.endsWith('.git')) {
+      input = input.substring(0, input.length - 4);
+    }
+    input = input.replaceAll(RegExp(r'^/+|/+$'), '');
+    if (!input.contains('/') && defaultOwner != null && defaultOwner.isNotEmpty) {
+      input = '$defaultOwner/$input';
+    }
+    if (!RegExp(r'^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$').hasMatch(input)) {
+      throw const ApiException('Repository must be in owner/repo format.');
+    }
+    return input;
+  }
+
+  /// Lists repositories accessible to the connected GitHub account, including private repos.
+  Future<List<GitHubRepoSummary>> listUserRepositories() async {
+    final token = _cachedToken ?? await _secrets.readSecret(_tokenKey);
+    if (token == null || token.isEmpty) {
+      throw const ApiException('Connect your GitHub account first to browse private repositories.');
+    }
+    final reposList = await _requestList(
+      'GET',
+      '/user/repos?per_page=100&sort=updated&visibility=all&affiliation=owner,collaborator,organization_member',
+      token: token,
+    );
+    return reposList
+        .whereType<Map<String, dynamic>>()
+        .map(GitHubRepoSummary.fromJson)
+        .where((r) => r.fullName.isNotEmpty)
+        .toList();
+  }
+
+  /// Fetches all theme files from a public or private GitHub repository using the Git Trees & Blobs API.
+  Future<Map<String, Uint8List>> fetchRepoThemeFiles({
+    required String repoFullName,
+    String? branch,
+    String? subdirectory,
+    bool requireAuth = false,
+  }) async {
+    final token = _cachedToken ?? await _secrets.readSecret(_tokenKey);
+    if (requireAuth && (token == null || token.isEmpty)) {
+      throw const ApiException('Connect your GitHub account first.');
+    }
+    final normalizedRepo = normalizeRepoReference(
+      repoFullName,
+      defaultOwner: _username,
+    );
+    final repoMeta = await _requestJson(
+      'GET',
+      '/repos/$normalizedRepo',
+      token: token,
+    );
+    final targetBranch = (branch != null && branch.trim().isNotEmpty)
+        ? branch.trim()
+        : ((repoMeta['default_branch'] as String?)?.trim().isNotEmpty == true
+              ? (repoMeta['default_branch'] as String).trim()
+              : 'main');
+
+    final treeJson = await _requestJson(
+      'GET',
+      '/repos/$normalizedRepo/git/trees/${Uri.encodeComponent(targetBranch)}?recursive=1',
+      token: token,
+    );
+    final entries = (treeJson['tree'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .where((e) => e['type'] == 'blob')
+        .toList();
+
+    final rawSub = (subdirectory ?? '')
+        .trim()
+        .replaceAll('\\', '/')
+        .replaceAll(RegExp(r'^/+|/+$'), '');
+    final subPrefix = rawSub.isNotEmpty ? '$rawSub/' : '';
+
+    final targets = <({String relPath, String sha})>[];
+    var totalSize = 0;
+    const maxSingleBytes = 15 * 1024 * 1024;
+    const maxTotalBytes = 64 * 1024 * 1024;
+
+    for (final entry in entries) {
+      final fullPath = (entry['path'] as String? ?? '').trim();
+      final sha = (entry['sha'] as String? ?? '').trim();
+      final size = (entry['size'] as num?)?.toInt() ?? 0;
+      if (fullPath.isEmpty || sha.isEmpty) continue;
+
+      String relPath = fullPath;
+      if (subPrefix.isNotEmpty) {
+        if (!fullPath.startsWith(subPrefix)) continue;
+        relPath = fullPath.substring(subPrefix.length);
+      }
+      if (relPath.isEmpty ||
+          relPath.startsWith('.git/') ||
+          relPath == '.gitignore' ||
+          relPath == '.gitattributes' ||
+          relPath.startsWith('node_modules/') ||
+          relPath.startsWith('.dart_tool/')) {
+        continue;
+      }
+      if (size > maxSingleBytes) continue;
+      totalSize += size;
+      if (totalSize > maxTotalBytes) {
+        throw const ApiException('Theme repository exceeds the 64 MiB import limit.');
+      }
+      targets.add((relPath: relPath, sha: sha));
+    }
+
+    if (targets.isEmpty) {
+      throw const ApiException('No theme files found in the selected GitHub repository.');
+    }
+
+    final files = <String, Uint8List>{};
+    const batchSize = 6;
+    for (var i = 0; i < targets.length; i += batchSize) {
+      final end = (i + batchSize) > targets.length ? targets.length : (i + batchSize);
+      final batch = targets.sublist(i, end);
+      await Future.wait(
+        batch.map((item) async {
+          final blob = await _requestJson(
+            'GET',
+            '/repos/$normalizedRepo/git/blobs/${item.sha}',
+            token: token,
+          );
+          final encoding = (blob['encoding'] as String? ?? '').toLowerCase();
+          final content = blob['content'] as String? ?? '';
+          if (encoding == 'base64') {
+            final cleanB64 = content.replaceAll(RegExp(r'\s+'), '');
+            files[item.relPath] = Uint8List.fromList(base64Decode(cleanB64));
+          } else {
+            files[item.relPath] = Uint8List.fromList(utf8.encode(content));
+          }
+        }),
+      );
+    }
+    return files;
   }
 
   Future<CloudflarePublishResult> publish({
@@ -471,6 +665,255 @@ class GitHubPagesPublisher {
     );
   }
 
+  /// Incrementally backs up theme source files and CMS data to a repository branch
+  /// (default `main`) while preserving any existing unrelated files in that branch.
+  Future<CloudflarePublishResult> backupSourceAndData({
+    required Map<String, Uint8List> files,
+    required String derivedRepoSlug,
+    String? repoNameOverride,
+    String branch = 'main',
+    String commitMessage = 'Back up theme source & CMS data via Asan Studio',
+    void Function(String message)? onProgress,
+  }) async {
+    final token = _cachedToken ?? await _secrets.readSecret(_tokenKey);
+    if (token == null || token.isEmpty) {
+      throw const ApiException('Connect your GitHub account first.');
+    }
+    if (_username == null || _username!.isEmpty) {
+      await _fetchUserAndRepos(token);
+    }
+    final owner = _username!;
+    final repo = normalizeRepoName(
+      (repoNameOverride?.trim().isNotEmpty ?? false)
+          ? repoNameOverride!
+          : (_repoName?.isNotEmpty == true ? _repoName! : derivedRepoSlug),
+      username: owner,
+    );
+    final targetBranch = branch.trim().isNotEmpty ? branch.trim() : 'main';
+
+    final prefs = await SharedPreferences.getInstance();
+    _repoName = repo;
+    await prefs.setString(_prefRepoKey, repo);
+
+    final preparedFiles = IncrementalPublishHelper.validateBuildFiles(files);
+    if (preparedFiles.isEmpty) {
+      throw const ApiException('No theme or backup files to upload.');
+    }
+
+    onProgress?.call('Checking GitHub repository ($owner/$repo)...');
+    Map<String, dynamic>? repoMeta;
+    try {
+      repoMeta = await _requestJson('GET', '/repos/$owner/$repo', token: token);
+    } on ApiException catch (e) {
+      if (e.statusCode != 404) rethrow;
+      onProgress?.call('Creating GitHub repository "$repo"...');
+      repoMeta = await _requestJson(
+        'POST',
+        '/user/repos',
+        token: token,
+        body: {
+          'name': repo,
+          'private': false,
+          'auto_init': false,
+          'description': 'Asan Studio site, theme source & backups',
+        },
+      );
+    }
+
+    final defaultBranch = (repoMeta['default_branch'] as String?) ?? 'main';
+    String? headCommitSha;
+    var branchExists = true;
+    try {
+      final refJson = await _requestJson(
+        'GET',
+        '/repos/$owner/$repo/git/ref/heads/$targetBranch',
+        token: token,
+      );
+      headCommitSha = (refJson['object'] as Map<String, dynamic>?)?['sha'] as String?;
+    } on ApiException catch (e) {
+      if (e.statusCode == 404 || e.statusCode == 409) {
+        branchExists = false;
+      } else {
+        rethrow;
+      }
+    }
+
+    if (!branchExists || headCommitSha == null) {
+      String? seedSha;
+      try {
+        final defRef = await _requestJson(
+          'GET',
+          '/repos/$owner/$repo/git/ref/heads/$defaultBranch',
+          token: token,
+        );
+        seedSha = (defRef['object'] as Map<String, dynamic>?)?['sha'] as String?;
+      } on ApiException catch (e) {
+        if (e.statusCode != 404 && e.statusCode != 409) rethrow;
+      }
+
+      if (seedSha == null) {
+        onProgress?.call('Initializing GitHub backup branch...');
+        final initResp = await _requestJson(
+          'PUT',
+          '/repos/$owner/$repo/contents/.gitkeep',
+          token: token,
+          body: {
+            'message': 'Initialize Asan Studio backup branch',
+            'content': '',
+            'branch': targetBranch,
+          },
+        );
+        final commitMap = initResp['commit'] as Map<String, dynamic>?;
+        headCommitSha = commitMap?['sha'] as String?;
+        branchExists = headCommitSha != null;
+      } else {
+        headCommitSha = seedSha;
+        branchExists = false;
+      }
+    }
+
+    final remoteBlobs = <String, String>{};
+    if (headCommitSha != null) {
+      final commitJson = await _requestJson(
+        'GET',
+        '/repos/$owner/$repo/git/commits/$headCommitSha',
+        token: token,
+      );
+      final treeSha = (commitJson['tree'] as Map<String, dynamic>?)?['sha'] as String?;
+      if (treeSha != null && treeSha.isNotEmpty) {
+        final treeJson = await _requestJson(
+          'GET',
+          '/repos/$owner/$repo/git/trees/$treeSha?recursive=1',
+          token: token,
+        );
+        final entries = (treeJson['tree'] as List<dynamic>? ?? const []);
+        for (final entry in entries.whereType<Map<String, dynamic>>()) {
+          if (entry['type'] == 'blob' &&
+              entry['path'] is String &&
+              entry['sha'] is String) {
+            remoteBlobs[entry['path'] as String] = entry['sha'] as String;
+          }
+        }
+      }
+    }
+
+    final addedPaths = <String>[];
+    final modifiedPaths = <String>[];
+    final unchangedPaths = <String>[];
+    final sortedNewPaths = preparedFiles.keys.toList()..sort();
+
+    for (final path in sortedNewPaths) {
+      final localSha = IncrementalPublishHelper.computeGitBlobSha1(preparedFiles[path]!);
+      final remoteSha = remoteBlobs[path];
+      if (remoteSha == null) {
+        addedPaths.add(path);
+      } else if (remoteSha == localSha) {
+        unchangedPaths.add(path);
+      } else {
+        modifiedPaths.add(path);
+      }
+    }
+
+    final repoTreeUrl = 'https://github.com/$owner/$repo/tree/$targetBranch';
+    final pathsToUpload = [...addedPaths, ...modifiedPaths];
+    if (pathsToUpload.isEmpty && branchExists) {
+      return CloudflarePublishResult(
+        url: repoTreeUrl,
+        verified: true,
+        providerId: 'github-backup',
+        projectName: '$owner/$repo',
+        environment: targetBranch,
+        totalFiles: preparedFiles.length,
+        uploadedFiles: 0,
+        modifiedFiles: 0,
+        unchangedFiles: unchangedPaths.length,
+        deletedFiles: 0,
+        message: 'GitHub backup is already up to date ($owner/$repo).',
+      );
+    }
+
+    final uploadedBlobShas = <String, String>{};
+    for (var i = 0; i < pathsToUpload.length; i++) {
+      final path = pathsToUpload[i];
+      onProgress?.call('Backing up to GitHub (${i + 1} / ${pathsToUpload.length})...');
+      final blobResp = await _requestJson(
+        'POST',
+        '/repos/$owner/$repo/git/blobs',
+        token: token,
+        body: {
+          'content': base64Encode(preparedFiles[path]!),
+          'encoding': 'base64',
+        },
+      );
+      final sha = blobResp['sha'] as String?;
+      if (sha == null || sha.isEmpty) {
+        throw ApiException('Failed to create blob for "$path" on GitHub.');
+      }
+      uploadedBlobShas[path] = sha;
+    }
+
+    final mergedPaths = <String>{...remoteBlobs.keys, ...sortedNewPaths}.toList()..sort();
+    final treeEntries = <Map<String, String>>[
+      for (final path in mergedPaths)
+        {
+          'path': path,
+          'mode': '100644',
+          'type': 'blob',
+          'sha': uploadedBlobShas[path] ?? remoteBlobs[path]!,
+        },
+    ];
+
+    final newTreeResp = await _requestJson(
+      'POST',
+      '/repos/$owner/$repo/git/trees',
+      token: token,
+      body: {'tree': treeEntries},
+    );
+    final newTreeSha = newTreeResp['sha'] as String;
+
+    final newCommitResp = await _requestJson(
+      'POST',
+      '/repos/$owner/$repo/git/commits',
+      token: token,
+      body: {
+        'message': commitMessage,
+        'tree': newTreeSha,
+        if (headCommitSha != null) 'parents': [headCommitSha],
+      },
+    );
+    final newCommitSha = newCommitResp['sha'] as String;
+
+    if (branchExists) {
+      await _requestJson(
+        'PATCH',
+        '/repos/$owner/$repo/git/refs/heads/$targetBranch',
+        token: token,
+        body: {'sha': newCommitSha, 'force': true},
+      );
+    } else {
+      await _requestJson(
+        'POST',
+        '/repos/$owner/$repo/git/refs',
+        token: token,
+        body: {'ref': 'refs/heads/$targetBranch', 'sha': newCommitSha},
+      );
+    }
+
+    return CloudflarePublishResult(
+      url: repoTreeUrl,
+      verified: true,
+      providerId: 'github-backup',
+      projectName: '$owner/$repo',
+      environment: targetBranch,
+      totalFiles: preparedFiles.length,
+      uploadedFiles: pathsToUpload.length,
+      modifiedFiles: modifiedPaths.length,
+      unchangedFiles: unchangedPaths.length,
+      deletedFiles: 0,
+      message: 'Backed up ${pathsToUpload.length} file(s) to $owner/$repo ($targetBranch).',
+    );
+  }
+
   Future<String> _ensurePagesEnabled({
     required String owner,
     required String repo,
@@ -546,7 +989,7 @@ class GitHubPagesPublisher {
   Future<Map<String, dynamic>> _requestJson(
     String method,
     String path, {
-    required String token,
+    String? token,
     Object? body,
   }) async {
     final response = await _send(method, path, token: token, body: body);
@@ -558,7 +1001,7 @@ class GitHubPagesPublisher {
   Future<List<dynamic>> _requestList(
     String method,
     String path, {
-    required String token,
+    String? token,
   }) async {
     final response = await _send(method, path, token: token);
     final decoded = jsonDecode(utf8.decode(response.bodyBytes));
@@ -569,15 +1012,18 @@ class GitHubPagesPublisher {
   Future<http.Response> _send(
     String method,
     String path, {
-    required String token,
+    String? token,
     Object? body,
   }) async {
+    final headers = <String, String>{
+      'Accept': 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+    };
+    if (token != null && token.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $token';
+    }
     final request = http.Request(method, Uri.parse('$_apiRoot$path'))
-      ..headers.addAll({
-        'Authorization': 'Bearer $token',
-        'Accept': 'application/vnd.github+json',
-        'X-GitHub-Api-Version': '2022-11-28',
-      });
+      ..headers.addAll(headers);
     if (body != null) {
       request.headers['Content-Type'] = 'application/json';
       request.body = jsonEncode(body);

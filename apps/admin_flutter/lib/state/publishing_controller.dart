@@ -630,6 +630,53 @@ class PublishingController {
     }
   }
 
+  Future<CloudflarePublishResult> backupGitHub({
+    required Map<String, Uint8List> files,
+    required String derivedRepoSlug,
+    String? repoNameOverride,
+    String branch = 'main',
+    void Function()? onProgress,
+  }) async {
+    clearError();
+    progressMessage = 'Backing up theme source and data to GitHub...';
+    try {
+      final result = await gitHub.backupSourceAndData(
+        files: files,
+        derivedRepoSlug: derivedRepoSlug,
+        repoNameOverride: repoNameOverride,
+        branch: branch,
+        onProgress: (message) {
+          progressMessage = message;
+          onProgress?.call();
+        },
+      );
+      gitHubStatus = await gitHub.loadStatus();
+      return result;
+    } catch (e) {
+      lastError = e.toString();
+      lastFailedAction = 'backup_github';
+      rethrow;
+    } finally {
+      progressMessage = null;
+    }
+  }
+
+  Future<List<GitHubRepoSummary>> listGitHubRepositories() =>
+      gitHub.listUserRepositories();
+
+  Future<Map<String, Uint8List>> fetchGitHubRepoThemeFiles({
+    required String repoFullName,
+    String? branch,
+    String? subdirectory,
+    bool requireAuth = false,
+  }) =>
+      gitHub.fetchRepoThemeFiles(
+        repoFullName: repoFullName,
+        branch: branch,
+        subdirectory: subdirectory,
+        requireAuth: requireAuth,
+      );
+
   Future<ArvanCloudStatus> connectArvan({
     required String accessKey,
     required String secretKey,

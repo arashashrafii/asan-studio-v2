@@ -8,6 +8,7 @@ import '../widgets/ai_workflow_dialogs.dart';
 import '../widgets/help_dialog.dart';
 import '../widgets/language_selector_button.dart';
 import '../widgets/studio_ui.dart';
+import '../widgets/theme_import_dialog.dart';
 import '../widgets/theme_settings_panel.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -28,7 +29,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _pickAndRestoreBackup(StudioLocalizations l10n) async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
-      allowedExtensions: ['json'],
+      allowedExtensions: ['zip', 'json'],
       withData: true,
     );
     if (result == null || result.files.isEmpty) return;
@@ -302,6 +303,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   size: StudioIconSize.md,
                 ),
                 label: Text(l10n.t('overview.restoreBackup')),
+              ),
+              OutlinedButton.icon(
+                key: const ValueKey('settings_github_backup_btn'),
+                onPressed: controller.busy
+                    ? null
+                    : () => showGitHubBackupDialog(context, controller),
+                icon: const Icon(
+                  Icons.cloud_upload_outlined,
+                  size: StudioIconSize.md,
+                ),
+                label: Text(l10n.t('account.backupNowBtn')),
               ),
             ],
           ),

@@ -38,7 +38,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/branding/
-    - assets/themes/atelier-1.0.0.zip
+    - assets/themes/asan-starter-1.0.0.zip
     - assets/sample/sara_rahanjam.json
     - assets/sample_media/11111111-1111-4111-8111-111111111111.png
     - assets/sample_media/22222222-2222-4222-8222-222222222222.png

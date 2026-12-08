@@ -3,6 +3,7 @@ package localhugo
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -127,14 +128,23 @@ func TestLocalHugoBuildSaraSample(t *testing.T) {
 	if err := Build(work); err != nil {
 		t.Fatalf("build canonical sample with embedded Hugo: %v", err)
 	}
+	var parsed ContentV2
+	if err := json.Unmarshal(raw, &parsed); err != nil {
+		t.Fatalf("parse canonical sample: %v", err)
+	}
+	expectedRoutes := []string{"index.html"}
+	for _, p := range parsed.Pages {
+		if p.Published && p.Slug != "" && p.Slug != "home" {
+			expectedRoutes = append(expectedRoutes, filepath.Join(p.Slug, "index.html"))
+		}
+	}
+	for _, c := range parsed.Collections {
+		if c.Slug != "" {
+			expectedRoutes = append(expectedRoutes, filepath.Join(c.Slug, "index.html"))
+		}
+	}
 	output := filepath.Join(work, "output")
-	for _, rel := range []string{
-		"index.html",
-		filepath.Join("about", "index.html"),
-		filepath.Join("contact", "index.html"),
-		filepath.Join("portfolio", "index.html"),
-		filepath.Join("projects", "index.html"),
-	} {
+	for _, rel := range expectedRoutes {
 		data, err := os.ReadFile(filepath.Join(output, rel))
 		if err != nil {
 			t.Fatalf("expected rendered route %s: %v", rel, err)
@@ -151,10 +161,14 @@ func TestDiscoverThemesAndBuildCorporate(t *testing.T) {
 		t.Fatalf("discover themes: %v", err)
 	}
 	if len(themes) < 2 {
-		t.Fatalf("expected at least 2 themes (atelier + corporate), got %d", len(themes))
+		t.Fatalf("expected at least 2 themes (asan-starter + corporate), got %d", len(themes))
 	}
-	if themes[0].ID != "atelier" {
-		t.Fatalf("expected atelier first, got %q", themes[0].ID)
+	if themes[0].ID != "asan-starter" {
+		t.Fatalf("expected asan-starter first, got %q", themes[0].ID)
+	}
+	legacyMeta, _, err := ResolveTheme("atelier")
+	if err != nil || legacyMeta.ID != "asan-starter" {
+		t.Fatalf("expected legacy atelier to resolve to asan-starter, got %q (%v)", legacyMeta.ID, err)
 	}
 	var corp *ThemeManifest
 	for i := range themes {

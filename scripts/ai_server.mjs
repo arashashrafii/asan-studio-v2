@@ -152,14 +152,45 @@ function formatAiError(err) {
   return msg;
 }
 
+const LOCALE_NAMES = {
+  en: 'English',
+  fa: 'Persian (Farsi)',
+  ar: 'Arabic',
+  es: 'Spanish',
+  fr: 'French',
+  de: 'German',
+  pt: 'Portuguese',
+  it: 'Italian',
+  ru: 'Russian',
+  tr: 'Turkish',
+  zh: 'Chinese (Simplified)',
+  ja: 'Japanese',
+  ko: 'Korean',
+  hi: 'Hindi',
+  ur: 'Urdu',
+  id: 'Indonesian',
+  nl: 'Dutch',
+  pl: 'Polish',
+  uk: 'Ukrainian',
+  vi: 'Vietnamese',
+  th: 'Thai',
+  sv: 'Swedish',
+  bn: 'Bengali',
+  he: 'Hebrew',
+};
+
+function resolveLocaleName(locale) {
+  const code = String(locale || 'en').trim().toLowerCase();
+  return LOCALE_NAMES[code] || 'English';
+}
+
 function localeInstruction(locale) {
-  return locale === 'fa'
-    ? 'Respond to the user in natural, clear Persian (Farsi) unless the user explicitly writes in English or requests another language.'
-    : 'Respond in clear, concise English unless the user explicitly writes in another language.';
+  const name = resolveLocaleName(locale);
+  return `Respond to the user in natural, clear ${name} unless the user explicitly writes or asks for another language.`;
 }
 
 function loadAtelierPartial(relPath) {
-  const full = path.join(ROOT_DIR, 'apps', 'site', 'themes', 'atelier', relPath);
+  const full = path.join(ROOT_DIR, 'apps', 'site', 'themes', 'asan-starter', relPath);
   if (fs.existsSync(full)) {
     return fs.readFileSync(full, 'utf8');
   }
@@ -382,7 +413,7 @@ async function handleAiChat(req, res) {
   const fieldContext = body.fieldContext || null;
   const helpContext = body.helpContext || null;
   const siteContext = body.siteContext || null;
-  const locale = body.locale === 'fa' ? 'fa' : 'en';
+  const locale = String(body.locale || 'en').trim().toLowerCase();
   const userEmail = String(body.userEmail || req.headers['x-studio-user'] || '').trim();
 
   const historyLines = messages
@@ -454,14 +485,14 @@ async function handleAiGenerateImage(req, res) {
   const body = await readJsonBody(req);
   const prompt = String(body.prompt || '').trim();
   const style = String(body.style || 'editorial vector illustration').trim();
-  const locale = body.locale === 'fa' ? 'fa' : 'en';
+  const locale = resolveLocaleName(body.locale);
   if (!prompt) {
     return sendJson(res, 400, { error: 'Image prompt is required.' });
   }
 
   const response = await ai.models.generateContent({
     model: FREE_GEMINI_MODEL,
-    contents: `Create a rich, layered, high-craft SVG artwork (viewBox="0 0 800 600", width="800", height="600") for: "${prompt}". Visual style: ${style}. Use refined harmonious gradients (<defs><linearGradient>...), geometric/organic vector shapes, crisp composition, depth, shadows, and zero external image/font URLs. Also return concise alt text and a short title in ${locale === 'fa' ? 'Persian' : 'English'}.`,
+    contents: `Create a rich, layered, high-craft SVG artwork (viewBox="0 0 800 600", width="800", height="600") for: "${prompt}". Visual style: ${style}. Use refined harmonious gradients (<defs><linearGradient>...), geometric/organic vector shapes, crisp composition, depth, shadows, and zero external image/font URLs. Also return concise alt text and a short title in ${locale}.`,
     config: {
       systemInstruction:
         'You are an editorial illustrator and SVG designer. Return ONLY valid JSON matching the schema. The svg field must be a self-contained <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">...</svg> with rich artwork and NO <script> tags or external URLs.',
@@ -503,14 +534,14 @@ async function handleAiGenerateTheme(req, res) {
   }
   const body = await readJsonBody(req);
   const prompt = String(body.prompt || '').trim();
-  const locale = body.locale === 'fa' ? 'fa' : 'en';
+  const locale = resolveLocaleName(body.locale);
   if (!prompt) {
     return sendJson(res, 400, { error: 'Theme prompt is required.' });
   }
 
   const response = await ai.models.generateContent({
     model: FREE_GEMINI_MODEL,
-    contents: `Design a new Asan Studio Theme Contract v1 website theme based on: "${prompt}". Provide valid 6-digit hex colors with accessible foreground/background contrast, a kebab-case slug id (lowercase a-z, digits, hyphens), display name, short description (${locale === 'fa' ? 'Persian' : 'English'}), fontPair ("serif" | "sans" | "mono"), headerLayout ("classic" | "centered" | "stacked"), optional customCss rules (only standard CSS, no HTML tags), and an optional short heroEyebrow.`,
+    contents: `Design a new Asan Studio Theme Contract v1 website theme based on: "${prompt}". Provide valid 6-digit hex colors with accessible foreground/background contrast, a kebab-case slug id (lowercase a-z, digits, hyphens), display name, short description (${locale}), fontPair ("serif" | "sans" | "mono"), headerLayout ("classic" | "centered" | "stacked"), optional customCss rules (only standard CSS, no HTML tags), and an optional short heroEyebrow.`,
     config: {
       systemInstruction:
         'You are a senior web theme designer creating Asan Studio Theme Contract v1 themes. Always ensure strong WCAG contrast between background and foreground hex colors.',
@@ -563,7 +594,7 @@ async function handleAiGeneratePage(req, res) {
   }
   const body = await readJsonBody(req);
   const prompt = String(body.prompt || '').trim();
-  const locale = body.locale === 'fa' ? 'fa' : 'en';
+  const locale = resolveLocaleName(body.locale);
   const existingCollections = Array.isArray(body.existingCollections)
     ? body.existingCollections
     : [];
@@ -573,7 +604,7 @@ async function handleAiGeneratePage(req, res) {
 
   const response = await ai.models.generateContent({
     model: FREE_GEMINI_MODEL,
-    contents: `Create a complete static web page for: "${prompt}". Available collections: ${JSON.stringify(existingCollections)}. Language for page title, SEO description, and text content: ${locale === 'fa' ? 'Persian' : 'English'}. Slug must be lowercase ASCII kebab-case (e.g. "services", "about-studio").`,
+    contents: `Create a complete static web page for: "${prompt}". Available collections: ${JSON.stringify(existingCollections)}. Language for page title, SEO description, and text content: ${locale}. Slug must be lowercase ASCII kebab-case (e.g. "services", "about-studio").`,
     config: {
       systemInstruction:
         'You are an editorial web architect building ContentV2 pages for Asan Studio. Produce cohesive, realistic page sections (richText paragraphs/headings, optional image prompts, optional collectionView linking to an existing collectionSlug if relevant).',
@@ -627,7 +658,7 @@ async function handleAiGenerateCollections(req, res) {
   const mode = body.mode === 'import' ? 'import' : 'create';
   const prompt = String(body.prompt || '').trim();
   const rawInput = String(body.rawInput || '').trim();
-  const locale = body.locale === 'fa' ? 'fa' : 'en';
+  const locale = resolveLocaleName(body.locale);
 
   if (!prompt && !rawInput) {
     return sendJson(res, 400, {
@@ -638,7 +669,7 @@ async function handleAiGenerateCollections(req, res) {
   const contents =
     mode === 'import'
       ? `Parse and structure the following raw content (JSON, CSV, Markdown, or free text) into one or more Asan Studio ContentV2 collections and items. User note: "${prompt}". Raw input:\n${rawInput.slice(0, 30000)}`
-      : `Create one or more rich Asan Studio ContentV2 collections with sample items for: "${prompt}". Write copy in ${locale === 'fa' ? 'Persian' : 'English'} with ASCII lowercase kebab-case slugs.`;
+      : `Create one or more rich Asan Studio ContentV2 collections with sample items for: "${prompt}". Write copy in ${locale} with ASCII lowercase kebab-case slugs.`;
 
   const response = await ai.models.generateContent({
     model: FREE_GEMINI_MODEL,
@@ -1044,8 +1075,8 @@ function proxyToGo(req, res, goPort) {
   req.pipe(proxyReq, { end: true });
 }
 
-export function createAiGatewayServer({ goPort }) {
-  return http.createServer(async (req, res) => {
+export function createAiGatewayHandler({ goPort }) {
+  return async (req, res) => {
     const pathname = new URL(req.url || '/', 'http://127.0.0.1').pathname;
     const isNodeRoute =
       pathname.startsWith('/api/ai/') || pathname.startsWith('/api/fallback-publish/');
@@ -1098,5 +1129,9 @@ export function createAiGatewayServer({ goPort }) {
       const status = err?.statusCode || 500;
       return sendJson(res, status, { error: formatAiError(err) });
     }
-  });
+  };
+}
+
+export function createAiGatewayServer({ goPort }) {
+  return http.createServer(createAiGatewayHandler({ goPort }));
 }

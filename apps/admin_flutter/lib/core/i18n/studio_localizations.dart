@@ -1,16 +1,13 @@
 import 'package:flutter/material.dart';
 import 'locales/en.dart';
 import 'locales/fa.dart';
+import 'locales/world_locales.dart';
 
 /// Definition of a supported UI language.
-///
-/// To add a new language to Asan Studio:
-/// 1. Create a single translation resource file under `lib/core/i18n/locales/<lang>.dart`.
-/// 2. Register a [StudioLocaleDefinition] entry in [StudioLocaleRegistry.supported].
 class StudioLocaleDefinition {
   final String code;
   final String languageCode;
-  final String countryCode;
+  final String? countryCode;
   final String nativeName;
   final String englishName;
   final TextDirection textDirection;
@@ -19,14 +16,16 @@ class StudioLocaleDefinition {
   const StudioLocaleDefinition({
     required this.code,
     required this.languageCode,
-    required this.countryCode,
+    this.countryCode,
     required this.nativeName,
     required this.englishName,
     required this.textDirection,
     required this.strings,
   });
 
-  Locale get flutterLocale => Locale(languageCode, countryCode);
+  Locale get flutterLocale => (countryCode == null || countryCode!.isEmpty)
+      ? Locale(languageCode)
+      : Locale(languageCode, countryCode);
 }
 
 /// Central registry of all supported languages.
@@ -56,11 +55,49 @@ class StudioLocaleRegistry {
     strings: faStrings,
   );
 
-  /// Add new language definitions here; the language selector and localizer
-  /// discover them automatically from this single list.
-  static const List<StudioLocaleDefinition> supported = [
+  static StudioLocaleDefinition _world(
+    String code,
+    String nativeName,
+    String englishName, {
+    String? countryCode,
+    TextDirection textDirection = TextDirection.ltr,
+  }) =>
+      StudioLocaleDefinition(
+        code: code,
+        languageCode: code,
+        countryCode: countryCode,
+        nativeName: nativeName,
+        englishName: englishName,
+        textDirection: textDirection,
+        strings: worldLocaleStrings[code] ?? const {},
+      );
+
+  /// Major world languages supported across Material + FlutterQuill + Studio UI.
+  static final List<StudioLocaleDefinition> supported = [
     english,
     persian,
+    _world('ar', 'العربية', 'Arabic', textDirection: TextDirection.rtl),
+    _world('es', 'Español', 'Spanish'),
+    _world('fr', 'Français', 'French'),
+    _world('de', 'Deutsch', 'German'),
+    _world('pt', 'Português', 'Portuguese'),
+    _world('it', 'Italiano', 'Italian'),
+    _world('ru', 'Русский', 'Russian'),
+    _world('tr', 'Türkçe', 'Turkish'),
+    _world('zh', '中文', 'Chinese', countryCode: 'CN'),
+    _world('ja', '日本語', 'Japanese'),
+    _world('ko', '한국어', 'Korean'),
+    _world('hi', 'हिन्दी', 'Hindi'),
+    _world('ur', 'اردو', 'Urdu', textDirection: TextDirection.rtl),
+    _world('id', 'Bahasa Indonesia', 'Indonesian'),
+    _world('nl', 'Nederlands', 'Dutch'),
+    _world('pl', 'Polski', 'Polish'),
+    _world('uk', 'Українська', 'Ukrainian'),
+    _world('vi', 'Tiếng Việt', 'Vietnamese'),
+    _world('th', 'ไทย', 'Thai'),
+    _world('sv', 'Svenska', 'Swedish'),
+    _world('bn', 'বাংলা', 'Bengali'),
+    _world('he', 'עברית', 'Hebrew', textDirection: TextDirection.rtl),
   ];
 
   static StudioLocaleDefinition resolve(String? code) {
@@ -100,6 +137,11 @@ class StudioLocalizations {
     final resolved = StudioLocaleRegistry.resolve(code);
     _active = StudioLocalizations(resolved);
     return _active;
+  }
+
+  String weekdayShort(int isoWeekday) {
+    final labels = worldWeekdays[code] ?? worldWeekdays['en']!;
+    return labels[(isoWeekday - 1) % 7];
   }
 
   String t(String key) {

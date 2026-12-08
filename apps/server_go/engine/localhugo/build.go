@@ -21,7 +21,7 @@ import (
 var buildMutex sync.Mutex
 
 // Build renders the content and media staged in workDir into its output directory.
-// Optional workDir/theme.txt selects an installed Hugo theme (defaults to atelier).
+// Optional workDir/theme.txt selects an installed Hugo theme (defaults to asan-starter).
 func Build(workDir string) error {
 	buildMutex.Lock()
 	defer buildMutex.Unlock()

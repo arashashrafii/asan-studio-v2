@@ -128,16 +128,6 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final controller = await createTestController(fresh: true);
       await tester.pumpWidget(StudioAdminApp(controller: controller));
-      await tester.pump();
-      for (final w in find.descendant(of: find.byType(AppBar), matching: find.byType(IconButton)).evaluate()) {
-        debugPrint('AppBar IconButton size=${w.size} tooltip=${(w.widget as IconButton).tooltip}');
-      }
-      for (final w in find.descendant(of: find.byType(AppBar), matching: find.byType(LanguageSelectorButton)).evaluate()) {
-        debugPrint('AppBar Lang size=${w.size}');
-      }
-      for (final w in find.descendant(of: find.byType(AppBar), matching: find.byType(AccountBadgeButton)).evaluate()) {
-        debugPrint('AppBar Account size=${w.size}');
-      }
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
@@ -151,16 +141,16 @@ void main() {
       final previews = find.byType(Image).hitTestable();
       expect(previews, findsAtLeastNWidgets(1));
       expect(tester.getSize(previews.first).width, greaterThan(200));
-      final atelier = find.widgetWithText(ListTile, 'Atelier');
+      final starter = find.widgetWithText(ListTile, 'AsanStarter');
       final corporate = find.widgetWithText(ListTile, 'Corporate');
-      expect(atelier, findsOneWidget);
+      expect(starter, findsOneWidget);
       expect(corporate, findsOneWidget);
-      expect(tester.widget<ListTile>(atelier).selected, isFalse);
+      expect(tester.widget<ListTile>(starter).selected, isFalse);
       expect(tester.widget<ListTile>(corporate).selected, isFalse);
-      await tester.ensureVisible(atelier);
-      await tester.tap(atelier);
+      await tester.ensureVisible(starter);
+      await tester.tap(starter);
       await tester.pumpAndSettle();
-      expect(tester.widget<ListTile>(atelier).selected, isTrue);
+      expect(tester.widget<ListTile>(starter).selected, isTrue);
       final sample = withSample
           ? await tester.runAsync(createPersonalSiteSample)
           : null;
@@ -219,9 +209,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(controller.localeCode, 'fa');
-    expect(controller.localizations.textDirection, TextDirection.rtl);
+    expect(controller.l10n.textDirection, TextDirection.rtl);
     expect(find.text('راه‌اندازی Asan Studio'), findsOneWidget);
-    expect(await OfflineStore().readUiLanguage(), 'fa');
+    expect(await OfflineStore().readLocaleCode(), 'fa');
 
     await controller.initializeSite('new-site', siteName: 'My Studio');
     await tester.pumpAndSettle();
@@ -234,7 +224,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(controller.localeCode, 'en');
-    expect(controller.localizations.textDirection, TextDirection.ltr);
+    expect(controller.l10n.textDirection, TextDirection.ltr);
     expect(find.text('Overview'), findsWidgets);
   });
 
@@ -730,7 +720,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
 
     final controller = await createTestController();
-    expect(controller.selectedTheme.id, 'atelier');
+    expect(controller.selectedTheme.id, 'asan-starter');
 
     await tester.pumpWidget(StudioAdminApp(controller: controller));
     await tester.pumpAndSettle();
@@ -738,7 +728,7 @@ void main() {
     await tester.tap(find.text('Settings').first);
     await tester.pumpAndSettle();
 
-    expect(find.text('Atelier'), findsOneWidget);
+    expect(find.text('AsanStarter'), findsOneWidget);
     expect(find.text('Corporate'), findsOneWidget);
     expect(find.text('Create New Theme with AI'), findsOneWidget);
 

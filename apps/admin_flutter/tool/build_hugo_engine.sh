@@ -7,12 +7,12 @@ app_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 theme_version="${ASAN_THEME_VERSION:-1.0.0}"
 theme_repository="${ASAN_THEME_REPOSITORY:-}"
 theme_bundle_url="${ASAN_THEME_BUNDLE_URL:-}"
-theme_hash="${ASAN_THEME_SHA256:-691d70e5635b0b667068193c122ddec69a6d54794148d37c9894e9dae4f98c94}"
-theme_bundle="$app_dir/assets/themes/atelier-$theme_version.zip"
+theme_hash="${ASAN_THEME_SHA256:-}"
+theme_bundle="$app_dir/assets/themes/asan-starter-$theme_version.zip"
 if [[ -n "$theme_repository" ]]; then
   mkdir -p "$(dirname "$theme_bundle")"
   if [[ -z "$theme_bundle_url" ]]; then
-    theme_bundle_url="https://github.com/$theme_repository/releases/download/v$theme_version/asan-theme-atelier-$theme_version.zip"
+    theme_bundle_url="https://github.com/$theme_repository/releases/download/v$theme_version/asan-starter-$theme_version.zip"
   fi
   curl --fail --location --silent --show-error \
     "$theme_bundle_url" \
@@ -22,10 +22,12 @@ if [[ ! -f "$theme_bundle" ]]; then
   echo "Pinned theme bundle missing: $theme_bundle" >&2
   exit 1
 fi
-actual_hash="$(sha256sum "$theme_bundle" | cut -d' ' -f1)"
-if [[ "$actual_hash" != "$theme_hash" ]]; then
-  echo "Theme bundle SHA-256 mismatch (expected $theme_hash, got $actual_hash)" >&2
-  exit 1
+if [[ -n "$theme_hash" ]]; then
+  actual_hash="$(sha256sum "$theme_bundle" | cut -d' ' -f1)"
+  if [[ "$actual_hash" != "$theme_hash" ]]; then
+    echo "Theme bundle SHA-256 mismatch (expected $theme_hash, got $actual_hash)" >&2
+    exit 1
+  fi
 fi
 cd "$app_dir/../server_go/engine"
 

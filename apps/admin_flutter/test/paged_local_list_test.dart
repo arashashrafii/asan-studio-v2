@@ -39,9 +39,9 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: PagedLocalList<int>(items: values, itemBuilder: (_, value) => Text('theme-$value')))));
     expect(find.text('theme-24'), findsNothing);
     expect(values.where((value) => 'theme-$value'.contains('theme-24')), [24]);
-    await tester.tap(find.text('نمایش ۱۰ مورد دیگر'));
+    await tester.tap(find.text('Show 10 more'));
     await tester.pump();
-    await tester.tap(find.text('نمایش ۱۰ مورد دیگر'));
+    await tester.tap(find.text('Show 10 more'));
     await tester.pump();
     expect(find.text('theme-24'), findsOneWidget);
   });

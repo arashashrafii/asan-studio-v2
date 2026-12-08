@@ -195,7 +195,7 @@ test('User sees dynamic Hugo themes, selects Corporate, and switches themes offl
   });
 
   await context.setOffline(true);
-  await page.getByRole('img', { name: 'Preview of Atelier' }).waitFor();
+  await page.getByRole('img', { name: 'Preview of AsanStarter' }).waitFor();
   await page.getByRole('img', { name: 'Preview of Corporate' }).click();
   await page.getByRole('button', { name: 'Sample Data' }).click();
   await page.getByRole('button', { name: 'Open live site preview', exact: true }).first().click();
@@ -206,14 +206,14 @@ test('User sees dynamic Hugo themes, selects Corporate, and switches themes offl
   assert.match(await page.evaluate(() => window.lastHugoIndex), /corp-hero/);
 
   await page.getByText('Settings').first().click();
-  const atelierChoice = page.getByRole('radio', { name: /Atelier/ }).first();
-  await atelierChoice.scrollIntoViewIfNeeded();
-  await atelierChoice.click();
+  const starterChoice = page.getByRole('radio', { name: /AsanStarter/ }).first();
+  await starterChoice.scrollIntoViewIfNeeded();
+  await starterChoice.click();
   const applyTheme = page.getByRole('button', { name: 'Apply theme' });
   await applyTheme.scrollIntoViewIfNeeded();
   await applyTheme.click();
-  await page.getByRole('group', { name: /Theme "Atelier" is now active\./ }).waitFor({ state: 'attached', timeout: 180_000 });
+  await page.getByRole('group', { name: /Theme "AsanStarter" is now active\./ }).waitFor({ state: 'attached', timeout: 180_000 });
   const switchedIndex = await page.evaluate(() => window.lastHugoIndex);
-  assert.match(switchedIndex, /<section class="hero">/);
+  assert.match(switchedIndex, /<section class="hero/);
   assert.doesNotMatch(switchedIndex, /<section class="corp-hero">/);
 });

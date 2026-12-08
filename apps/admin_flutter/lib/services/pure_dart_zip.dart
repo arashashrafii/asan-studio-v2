@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
+import 'package:archive/archive.dart';
 
 /// Zero-dependency pure-Dart standard PKZIP (STORE method 0) archive encoder.
 ///
@@ -208,5 +209,128 @@ class PureDartZip {
       cursor = nextCursor;
     }
     return paths;
+  }
+
+  /// Extracts files (`relativePath -> bytes`) from a STORE (method 0) PKZIP archive.
+  static Map<String, Uint8List> decodeStoredFiles(Uint8List zipBytes) {
+    if (zipBytes.length < 22) {
+      throw const FormatException('Archive is too small to be a valid ZIP.');
+    }
+    final data = ByteData.sublistView(zipBytes);
+    var eocdOffset = -1;
+    final minOffset = zipBytes.length > 65557 ? zipBytes.length - 65557 : 0;
+    for (var i = zipBytes.length - 22; i >= minOffset; i--) {
+      if (data.getUint32(i, Endian.little) == 0x06054B50) {
+        eocdOffset = i;
+        break;
+      }
+    }
+    if (eocdOffset < 0) {
+      throw const FormatException('Missing ZIP end-of-central-directory.');
+    }
+    final totalEntries = data.getUint16(eocdOffset + 10, Endian.little);
+    final centralOffset = data.getUint32(eocdOffset + 16, Endian.little);
+    if (centralOffset + 46 > zipBytes.length && totalEntries > 0) {
+      throw const FormatException('Invalid ZIP central directory offset.');
+    }
+
+    final files = <String, Uint8List>{};
+    var cursor = centralOffset;
+    for (var i = 0; i < totalEntries; i++) {
+      if (cursor + 46 > eocdOffset ||
+          data.getUint32(cursor, Endian.little) != 0x02014B50) {
+        throw const FormatException('Invalid ZIP central directory header.');
+      }
+      final method = data.getUint16(cursor + 10, Endian.little);
+      final expectedCrc = data.getUint32(cursor + 16, Endian.little);
+      final compressedSize = data.getUint32(cursor + 20, Endian.little);
+      final nameLen = data.getUint16(cursor + 28, Endian.little);
+      final extraLen = data.getUint16(cursor + 30, Endian.little);
+      final commentLen = data.getUint16(cursor + 32, Endian.little);
+      final localHeaderOffset = data.getUint32(cursor + 42, Endian.little);
+
+      final nameStart = cursor + 46;
+      final nextCursor = nameStart + nameLen + extraLen + commentLen;
+      if (nextCursor > eocdOffset) {
+        throw const FormatException('Truncated ZIP entry metadata.');
+      }
+
+      final rawName = utf8.decode(
+        zipBytes.sublist(nameStart, nameStart + nameLen),
+        allowMalformed: false,
+      );
+      final isDir = rawName.endsWith('/');
+      final trimmed = isDir ? rawName.substring(0, rawName.length - 1) : rawName;
+      if (trimmed.isNotEmpty) {
+        final safePath = validateEntryPath(trimmed);
+        if (!isDir) {
+          if (method != 0) {
+            throw const FormatException('Unsupported compressed ZIP entry.');
+          }
+          if (localHeaderOffset + 30 > centralOffset ||
+              data.getUint32(localHeaderOffset, Endian.little) != 0x04034B50) {
+            throw const FormatException('Invalid ZIP local file header.');
+          }
+          final localNameLen = data.getUint16(localHeaderOffset + 26, Endian.little);
+          final localExtraLen = data.getUint16(localHeaderOffset + 28, Endian.little);
+          final dataStart = localHeaderOffset + 30 + localNameLen + localExtraLen;
+          final dataEnd = dataStart + compressedSize;
+          if (dataEnd > centralOffset) {
+            throw const FormatException('Truncated ZIP entry data.');
+          }
+          final bytes = Uint8List.fromList(zipBytes.sublist(dataStart, dataEnd));
+          if (crc32(bytes) != expectedCrc) {
+            throw const FormatException('ZIP entry CRC-32 mismatch.');
+          }
+          files[safePath] = bytes;
+        }
+      }
+      cursor = nextCursor;
+    }
+    return files;
+  }
+
+  /// Extracts files (`relativePath -> bytes`) from a standard PKZIP archive,
+  /// supporting both STORE (method 0) and DEFLATE (method 8) compression with
+  /// Zip-Slip path validation and decompression size guards.
+  static Map<String, Uint8List> decodeZipFiles(Uint8List zipBytes) {
+    if (zipBytes.length < 22) {
+      throw const FormatException('Archive is too small to be a valid ZIP.');
+    }
+    if (zipBytes[0] != 0x50 || zipBytes[1] != 0x4B) {
+      throw const FormatException('Archive does not have a valid ZIP header.');
+    }
+    const maxFileBytes = 64 * 1024 * 1024;
+    const maxTotalBytes = 128 * 1024 * 1024;
+
+    final Archive archive;
+    try {
+      archive = ZipDecoder().decodeBytes(zipBytes);
+    } catch (e) {
+      throw FormatException('Invalid or corrupted ZIP archive: $e');
+    }
+
+    final files = <String, Uint8List>{};
+    var totalBytes = 0;
+    for (final entry in archive.files) {
+      final rawName = entry.name;
+      final isDir = !entry.isFile || rawName.endsWith('/');
+      final trimmed = rawName.endsWith('/')
+          ? rawName.substring(0, rawName.length - 1)
+          : rawName;
+      if (trimmed.isEmpty) continue;
+      final safePath = validateEntryPath(trimmed);
+      if (isDir) continue;
+      final bytes = entry.content;
+      if (bytes.length > maxFileBytes) {
+        throw const FormatException('ZIP entry exceeds 64 MiB limit.');
+      }
+      totalBytes += bytes.length;
+      if (totalBytes > maxTotalBytes) {
+        throw const FormatException('Total extracted ZIP size exceeds 128 MiB limit.');
+      }
+      files[safePath] = bytes;
+    }
+    return files;
   }
 }

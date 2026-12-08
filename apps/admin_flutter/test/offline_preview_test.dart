@@ -11,7 +11,7 @@ import 'package:asan_studio/widgets/hugo_preview_frame.dart';
 void main() {
   test('listLocalHugoThemes discovers installed Hugo themes dynamically', () async {
     final themes = await listLocalHugoThemes();
-    expect(themes.map((t) => t.id), containsAll(['atelier', 'corporate']));
+    expect(themes.map((t) => t.id), containsAll(['asan-starter', 'corporate']));
 
     final corporate = themes.firstWhere((t) => t.id == 'corporate');
     expect(corporate.name, 'Corporate');

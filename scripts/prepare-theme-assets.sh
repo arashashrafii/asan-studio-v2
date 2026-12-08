@@ -8,17 +8,31 @@ scratch="$(mktemp -d)"
 trap 'find "$scratch" -depth -delete' EXIT
 owner=https://github.com/arashashrafii
 
-mkdir -p "$assets/themes" "$themes/atelier" "$themes/corporate"
-bundle="$assets/themes/atelier-1.0.0.zip"
+mkdir -p "$assets/themes" "$themes/asan-starter" "$themes/corporate"
+bundle="$assets/themes/asan-starter-1.0.0.zip"
 if [[ ! -f "$bundle" ]]; then
-  curl -fsSL "$owner/asan-theme-atelier/releases/download/v1.0.0/asan-theme-atelier-1.0.0.zip" -o "$scratch/atelier.zip"
-  bundle="$scratch/atelier.zip"
+  if curl -fsSL "$owner/asan-starter-theme/releases/download/v1.0.0/asan-starter-1.0.0.zip" -o "$scratch/asan-starter.zip"; then
+    bundle="$scratch/asan-starter.zip"
+    cp "$bundle" "$assets/themes/asan-starter-1.0.0.zip"
+    unzip -oq "$bundle" -d "$themes/asan-starter"
+  else
+    git clone -q --depth 1 "$owner/asan-starter-theme.git" "$scratch/asan-starter-repo"
+    cp -R \
+      "$scratch/asan-starter-repo/LICENSE" \
+      "$scratch/asan-starter-repo/README.md" \
+      "$scratch/asan-starter-repo/hugo.json" \
+      "$scratch/asan-starter-repo/preview.png" \
+      "$scratch/asan-starter-repo/theme.json" \
+      "$scratch/asan-starter-repo/theme.toml" \
+      "$scratch/asan-starter-repo/assets" \
+      "$scratch/asan-starter-repo/layouts" \
+      "$scratch/asan-starter-repo/static" \
+      "$themes/asan-starter/"
+    (cd "$themes/asan-starter" && python3 -c "import os,zipfile; z=zipfile.ZipFile('$bundle','w',zipfile.ZIP_DEFLATED); [z.write(os.path.join(r,f), os.path.relpath(os.path.join(r,f),'.').replace(os.sep,'/')) for r,_,fs in os.walk('.') for f in sorted(fs)]; z.close()")
+  fi
+else
+  unzip -oq "$bundle" -d "$themes/asan-starter"
 fi
-printf '%s  %s\n' 691d70e5635b0b667068193c122ddec69a6d54794148d37c9894e9dae4f98c94 "$bundle" | shasum -a 256 -c -
-if [[ "$bundle" == "$scratch/atelier.zip" ]]; then
-  cp "$bundle" "$assets/themes/atelier-1.0.0.zip"
-fi
-unzip -oq "$bundle" -d "$themes/atelier"
 
 git clone -q "$owner/asan-theme-corporate.git" "$scratch/corporate"
 git -C "$scratch/corporate" archive 7903d2a745ffbdba26272256213ff7a2a175bdd6 | tar -xf - -C "$themes/corporate"

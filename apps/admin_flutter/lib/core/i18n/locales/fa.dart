@@ -33,38 +33,58 @@ const Map<String, String> faStrings = {
       'زبان برنامه را در تمام صفحه‌ها تغییر دهید. زبان پیش‌فرض انگلیسی است.',
   'lang.changedTo': 'زبان رابط کاربری به {name} تغییر کرد.',
 
-  // Account / Google Username Session
+  // Account / Google Username Session & Connections
   'account.signIn': 'ورود',
   'account.signedInAs': 'ورود با {email}',
   'account.dialogTitle': 'حساب کاربری گوگل',
   'account.dialogSubtitle':
-      'با ایمیل گوگل خود وارد شوید تا ابزارهای هوش مصنوعی رایگان جمنای و انتشار خودکار کلودفلر / گیتهاب با نام کاربری شما بدون نیاز به API Key کار کنند.',
+      'با ایمیل / نام کاربری گوگل خود وارد شوید تا دستیار هوش مصنوعی جمنای بدون نیاز به API Key با حساب شما کار کند. همچنین می‌توانید برای نگهداری سورس قالب، بکاپ داده‌ها و انتشار سایت به کلودفلر و گیت‌هاب متصل شوید.',
   'account.emailLabel': 'ایمیل / نام کاربری گوگل',
   'account.emailHint': 'name@gmail.com',
   'account.emailInvalid': 'لطفاً یک نشانی ایمیل معتبر گوگل وارد کنید.',
   'account.signOut': 'خروج از حساب',
   'account.saveAccount': 'استفاده از این حساب',
-  'account.signedInBanner': 'استفاده از هوش مصنوعی رایگان جمنای با {email}',
+  'account.signedInBanner': 'دستیار هوش مصنوعی جمنای برای {email} فعال است',
   'account.anonymousBanner':
-      'استفاده از هوش مصنوعی رایگان جمنای (برای انتشار با نام کاربری گوگل وارد شوید)',
+      'دستیار هوش مصنوعی جمنای آماده است (برای شخصی‌سازی و انتشار با گوگل وارد شوید)',
   'account.requiredForPublish':
       'ابتدا با ایمیل گوگل خود وارد شوید تا با نام کاربری شما منتشر شود.',
+  'account.connectServicesTitle': 'اتصال کلودفلر و گیت‌هاب',
+  'account.connectServicesSubtitle':
+      'کلودفلر را برای انتشار و گیت‌هاب را برای نگهداری سورس قالب، بکاپ داده‌ها و انتشار متصل کنید.',
+  'account.connectCloudflareLabel': 'کلودفلر (انتشار سایت)',
+  'account.connectGitHubLabel': 'گیت‌هاب (سورس قالب، بکاپ داده‌ها و انتشار)',
+  'account.connectCloudflareBtn': 'اتصال کلودفلر',
+  'account.connectGitHubBtn': 'اتصال گیت‌هاب',
+  'account.openPublishBtn': 'باز کردن تنظیمات انتشار',
+  'account.backupNowBtn': 'بکاپ قالب و داده‌ها در گیت‌هاب',
+  'account.connectedAs': 'متصل ({name})',
+  'account.notConnectedYet': 'هنوز متصل نشده',
+  'account.afterSignInBanner':
+      'ورود با {email} انجام شد. برای نگهداری سورس قالب، بکاپ داده‌ها و انتشار سایت، کلودفلر و گیت‌هاب را متصل کنید.',
 
   // Setup Screen
   'setup.title': 'راه‌اندازی Asan Studio',
   'setup.heroTitle': 'سایت شخصی خود را کاملاً آفلاین بسازید',
   'setup.heroSubtitle':
       'با دادهٔ نمونهٔ آماده یا یک سایت خالی شروع کنید. تمام تغییرات روی همین دستگاه ذخیره می‌شوند تا زمانی که پیش‌نمایش ببینید، ZIP بگیرید یا منتشر کنید.',
+  'setup.aiOnboardingTitle': 'دستیار هوش مصنوعی Gemini و اتصال‌ها',
+  'setup.aiOnboardingDesc':
+      'برای فعال‌سازی دستیار هوش مصنوعی جمنای با نام کاربری گوگل وارد شوید (بدون نیاز به API Key). با اتصال کلودفلر و گیت‌هاب، سورس قالب و داده‌ها را نگه دارید و سایت را منتشر کنید.',
+  'setup.aiOnboardingSignedIn':
+      'دستیار جمنای برای {email} فعال است. برای بکاپ و انتشار، کلودفلر و گیت‌هاب را متصل کنید.',
+  'setup.signInGoogleBtn': 'ورود با گوگل',
+  'setup.manageConnectionsBtn': 'اتصال‌ها',
   'setup.siteNameLabel': 'نام وب‌سایت',
-  'setup.siteNameHint': 'مثلاً: استودیو آتلیه',
+  'setup.siteNameHint': 'مثلاً: استودیو آسان',
   'setup.themeSectionTitle': 'انتخاب قالب وب‌سایت',
   'setup.themeSectionSubtitle':
-      'یک قالب نصب‌شده انتخاب کنید یا با هوش مصنوعی رایگان جمنای قالب جدید بسازید.',
+      'یک قالب نصب‌شده انتخاب کنید، قالب استاندارد خود را وارد نمایید یا با هوش مصنوعی جمنای بسازید.',
   'setup.createEmpty': 'سایت خالی',
   'setup.createSample': 'داده نمونه',
   'setup.siteInitActivity': 'راه‌اندازی اولیه سایت',
   'setup.siteCreatedMessage': 'سایت به‌صورت آفلاین ساخته شد.',
-  'setup.noThemesHint': 'از قالب پیش‌فرض Atelier استفاده می‌شود.',
+  'setup.noThemesHint': 'از قالب پیش‌فرض AsanStarter استفاده می‌شود.',
 
   // Navigation & Breadcrumbs
   'nav.overview': 'نمای کلی',
@@ -103,9 +123,9 @@ const Map<String, String> faStrings = {
   'overview.recentActivityTitle': 'فعالیت‌های اخیر',
   'overview.noActivity': 'هنوز فعالیتی ثبت نشده است.',
   'overview.backupSectionTitle': 'پشتیبان‌گیری و بازیابی آفلاین',
-  'overview.downloadBackup': 'دانلود نسخهٔ پشتیبان (.json)',
-  'overview.restoreBackup': 'بازیابی نسخهٔ پشتیبان',
-  'overview.backupReady': 'فایل پشتیبان با موفقیت آماده شد.',
+  'overview.downloadBackup': 'دانلود نسخهٔ پشتیبان کامل (.zip)',
+  'overview.restoreBackup': 'بازیابی نسخهٔ پشتیبان (.zip / .json)',
+  'overview.backupReady': 'بستهٔ کامل پشتیبان (.zip) آماده شد.',
   'overview.backupRestored': 'نسخهٔ پشتیبان با موفقیت بازیابی شد.',
   'overview.backupInvalid': 'فرمت فایل پشتیبان معتبر نیست.',
 
@@ -274,8 +294,37 @@ const Map<String, String> faStrings = {
   'themePanel.installButton': 'نصب و اعمال',
   'themePanel.refreshCatalog': 'بروزرسانی فهرست',
   'themePanel.createWithAi': 'ساخت قالب جدید با هوش مصنوعی',
+  'themePanel.importCustom': 'وارد کردن قالب (ZIP / GitHub)',
   'themePanel.switchedLog': 'تغییر قالب سایت به {name}',
   'themePanel.appliedSuccess': 'قالب «{name}» فعال شد.',
+  'themePanel.installFirstError': 'ابتدا قالب را نصب کنید و سپس اعمال نمایید.',
+  'themePanel.installedReady':
+      'قالب «{name}» بررسی و نصب شد. برای فعال‌سازی دکمهٔ «اعمال قالب» را بزنید.',
+  'themePanel.catalogDetected': '{count} قالب شناسایی شد ({names}).',
+  'themePanel.invalidConfigWarning':
+      'فایل پیکربندی قالب JSON معتبر ندارد. برای بازسازی سالم، دکمهٔ اعمال قالب را بزنید؛ محتوای شما حفظ می‌شود.',
+  'themeImport.dialogTitle': 'وارد کردن قالب اختصاصی',
+  'themeImport.dialogSubtitle':
+      'قالب استاندارد قرارداد Asan Studio (نسخه ۱) خود را از مخزن عمومی یا خصوصی گیت‌هاب یا یک فایل .zip محلی وارد کنید.',
+  'themeImport.tabGitHub': 'مخزن گیت‌هاب',
+  'themeImport.tabZip': 'فایل .zip محلی',
+  'themeImport.privateGitHubHint':
+      'برای مخزن عمومی کافی است نام owner/repo را بنویسید، یا توکن گیت‌هاب خود را متصل کنید تا مخازن خصوصی نیز نمایش داده شوند.',
+  'themeImport.refreshRepos': 'بروزرسانی',
+  'themeImport.filterRepos': 'جست‌وجو در مخازن...',
+  'themeImport.privateBadge': 'خصوصی',
+  'themeImport.repoLabel': 'مخزن گیت‌هاب (owner/repo یا لینک)',
+  'themeImport.branchLabel': 'شاخه (اختیاری)',
+  'themeImport.subdirLabel': 'زیرپوشه (اختیاری)',
+  'themeImport.subdirHint': 'مثلاً: themes/my-theme',
+  'themeImport.zipContractHint':
+      'بستهٔ .zip باید شامل theme.json (با studioContractVersion: "1")، تنظیمات Hugo و پوشهٔ layouts/ باشد.',
+  'themeImport.pickZipBtn': 'انتخاب فایل .zip و وارد کردن',
+  'themeImport.applyImmediately': 'فعال‌سازی بلافاصله پس از وارد کردن',
+  'themeImport.importing': 'در حال بررسی قرارداد قالب و آزمایش ساخت با Hugo...',
+  'themeImport.importGitHubBtn': 'وارد کردن از گیت‌هاب',
+  'themeImport.importedLog': 'وارد کردن قالب اختصاصی «{name}»',
+  'themeImport.importedMessage': 'قالب اختصاصی «{name}» با موفقیت وارد و تأیید شد!',
 
   // Preview & Hugo Diagnostics
   'preview.title': 'پیش‌نمایش سایت',
@@ -366,6 +415,18 @@ const Map<String, String> faStrings = {
       'مثلاً: قالب پورتفولیو معماری مینیمال با پس‌زمینه استخوانی، جوهر زغالی، رنگ تاکیدی آجری و تیترهای کلاسیک',
   'ai.themeGenerating': 'در حال طراحی و اعتبارسنجی بسته قالب Hugo...',
   'ai.themeSuccess': 'قالب جدید «{name}» ساخته و فعال شد!',
+  'ai.themeBackupTitle': 'قالب ساخته شد — ذخیره سورس و داده‌ها در گیت‌هاب',
+  'ai.themeBackupDesc':
+      'قالب سفارشی «{name}» آماده است. سورس قالب و داده‌های سایت را در گیت‌هاب پشتیبان‌گیری کنید تا طراحی و محتوای شما همیشه امن بماند.',
+  'ai.themeBackupToGitHub': 'پشتیبان‌گیری قالب و داده‌ها در گیت‌هاب',
+  'ai.themeBackupConnecting': 'در حال ارسال سورس قالب و داده‌ها به گیت‌هاب...',
+  'ai.themeBackupSuccess': 'سورس قالب و داده‌های سایت در گیت‌هاب ({repo}) ذخیره شد.',
+  'ai.themeConnectGitHubPrompt':
+      'برای ذخیره سورس قالب و بک‌آپ داده‌های سایت، توکن گیت‌هاب (با دسترسی repo) را وارد کنید.',
+  'ai.themeConnectAndBackup': 'اتصال گیت‌هاب و پشتیبان‌گیری',
+  'ai.themeDownloadSourceZip': 'دانلود سورس قالب (.zip)',
+  'ai.themeSourceZipReady': 'فایل ZIP سورس قالب دانلود شد.',
+  'ai.themeBackupDone': 'پایان',
   'ai.pageDialogTitle': 'ساخت صفحه با هوش مصنوعی',
   'ai.pageDialogSubtitle':
       'موضوع صفحه و بخش‌های دلخواه را بنویسید تا یک صفحه کامل با بلوک‌های محتوایی ساخته شود.',

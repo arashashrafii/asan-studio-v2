@@ -13,12 +13,29 @@ import 'package:asan_studio/core/interfaces/studio_interfaces.dart';
 import 'package:asan_studio/main.dart';
 import 'package:asan_studio/models/theme_config.dart';
 import 'package:asan_studio/services/api_client.dart';
+import 'package:asan_studio/services/github_pages_publisher.dart';
+import 'package:asan_studio/services/host_secret_store.dart';
 import 'package:asan_studio/services/local_hugo_engine.dart';
 import 'package:asan_studio/services/offline_media_service.dart';
 import 'package:asan_studio/services/offline_store.dart';
 import 'package:asan_studio/services/pure_dart_zip.dart';
+import 'package:asan_studio/state/publishing_controller.dart';
 import 'package:asan_studio/state/studio_controller.dart';
 import 'package:asan_studio/widgets/theme_settings_panel.dart';
+
+class _InMemorySecretStore implements HostSecretStore {
+  final Map<String, String> _values = {};
+
+  @override
+  Future<void> deleteSecret(String key) async => _values.remove(key);
+
+  @override
+  Future<String?> readSecret(String key) async => _values[key];
+
+  @override
+  Future<void> writeSecret(String key, String value) async =>
+      _values[key] = value;
+}
 
 String _validSha(Uint8List bytes) => sha256.convert(bytes).toString();
 
@@ -357,8 +374,8 @@ void main() {
         final api = StudioApiClient(
           httpClient: mockHttp,
           store: store,
-          localThemeLister: () async => const [bundledAtelierTheme],
-          hugoBuilder: (contentJson, media, {String themeId = 'atelier'}) async {
+          localThemeLister: () async => const [bundledAsanStarterTheme],
+          hugoBuilder: (contentJson, media, {String themeId = 'asan-starter'}) async {
             if (hugoShouldFail || themeId == 'broken-hugo') {
               return null;
             }
@@ -397,7 +414,7 @@ void main() {
           throwsA(isA<ApiException>()),
         );
         expect(await store.readInstalledThemeBundle('editorial'), isNull);
-        expect(controller.selectedTheme.id, 'atelier');
+        expect(controller.selectedTheme.id, 'asan-starter');
 
         // 2. Valid SHA-256, but Hugo engine rejects the theme -> bundle unregistered, active theme + content preserved.
         hugoShouldFail = true;
@@ -410,7 +427,7 @@ void main() {
         );
         expect(await store.readInstalledThemeBundle('editorial'), isNull);
         expect(hasRegisteredLocalThemeBundle('editorial'), isFalse);
-        expect(controller.selectedTheme.id, 'atelier');
+        expect(controller.selectedTheme.id, 'asan-starter');
         expect(
           jsonEncode(controller.content!.toJson()),
           originalContentJson,
@@ -472,8 +489,8 @@ void main() {
         final api = StudioApiClient(
           httpClient: mockHttp,
           store: store,
-          localThemeLister: () async => const [bundledAtelierTheme],
-          hugoBuilder: (contentJson, media, {String themeId = 'atelier'}) async => {
+          localThemeLister: () async => const [bundledAsanStarterTheme],
+          hugoBuilder: (contentJson, media, {String themeId = 'asan-starter'}) async => {
             'index.html': Uint8List.fromList(utf8.encode('<html>$themeId</html>')),
           },
         );
@@ -511,7 +528,7 @@ void main() {
     );
 
     test(
-      'first launch Atelier works completely offline with no network',
+      'first launch AsanStarter works completely offline with no network',
       () async {
         SharedPreferences.setMockInitialValues({});
         final store = OfflineStore();
@@ -521,7 +538,7 @@ void main() {
             (_) async => throw const SocketException('No internet'),
           ),
           store: store,
-          localThemeLister: () async => const [bundledAtelierTheme],
+          localThemeLister: () async => const [bundledAsanStarterTheme],
         );
         final controller = StudioController(
           store: store,
@@ -531,11 +548,235 @@ void main() {
 
         await controller.init();
         expect(controller.needsSetup, isTrue);
-        expect(controller.selectedTheme.id, 'atelier');
+        expect(controller.selectedTheme.id, 'asan-starter');
         expect(
           controller.installedThemes.map((t) => t.id),
-          contains('atelier'),
+          contains('asan-starter'),
         );
+      },
+    );
+
+    test(
+      'discovers and installs Contract v1 repo-tree themes without release bundle (e.g. asan-starter-theme)',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final store = OfflineStore();
+        final manifest = jsonEncode({
+          'id': 'community-starter',
+          'name': 'Community Starter',
+          'version': '1.0.0',
+          'description': 'Starter without release zip',
+          'studioContractVersion': '1',
+          'categories': ['starter', 'portfolio'],
+          'preview': 'preview.png',
+        });
+
+        final parsed = parseValidatedGitHubThemeManifest(
+          manifest,
+          fullName: 'arashashrafii/asan-starter-theme',
+          branch: 'main',
+        );
+        expect(parsed, isNotNull);
+        expect(parsed!.bundleUrl, 'github://arashashrafii/asan-starter-theme@main');
+        expect(parsed.bundleSha256, isNull);
+        expect(
+          parsed.previewUrl,
+          'https://raw.githubusercontent.com/arashashrafii/asan-starter-theme/main/preview.png',
+        );
+
+        final api = StudioApiClient(
+          httpClient: MockClient((_) async => http.Response('Not Found', 404)),
+          store: store,
+          localThemeLister: () async => const [bundledAsanStarterTheme],
+          hugoBuilder: (contentJson, media, {String themeId = 'asan-starter'}) async => {
+            'index.html': Uint8List.fromList(utf8.encode('<html>$themeId</html>')),
+          },
+        );
+
+        final installed = await api.installTheme(
+          parsed,
+          repoFetcher: (fullName, {String? branch}) async {
+            expect(fullName, 'arashashrafii/asan-starter-theme');
+            expect(branch, 'main');
+            return {
+              'theme.json': Uint8List.fromList(utf8.encode(manifest)),
+              'hugo.json': Uint8List.fromList(utf8.encode('{"baseURL":"/"}')),
+              'layouts/index.html': Uint8List.fromList(utf8.encode('<html>Home</html>')),
+            };
+          },
+        );
+        expect(installed.status, 'installed');
+        expect(await store.readInstalledThemeBundle('community-starter'), isNotNull);
+      },
+    );
+
+    test(
+      'imports Contract v1 custom theme from local ZIP (unwrapping wrapper directory) and rejects invalid archives',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final store = OfflineStore();
+        final api = StudioApiClient(
+          httpClient: MockClient((_) async => http.Response('[]', 200)),
+          store: store,
+          localThemeLister: () async => const [bundledAsanStarterTheme],
+          hugoBuilder: (contentJson, media, {String themeId = 'asan-starter'}) async => {
+            'index.html': Uint8List.fromList(utf8.encode('<html>$themeId</html>')),
+          },
+        );
+
+        final validZip = PureDartZip.encode({
+          'custom-studio-main/theme.json': Uint8List.fromList(
+            utf8.encode(
+              jsonEncode({
+                'id': 'atelier-custom',
+                'name': 'Atelier Custom',
+                'version': '1.4.0',
+                'studioContractVersion': '1',
+                'categories': ['portfolio', 'minimal'],
+                'preview': 'preview.png',
+                'tokens': {'background': '#ffffff', 'accent': '#111827'},
+              }),
+            ),
+          ),
+          'custom-studio-main/hugo.toml': Uint8List.fromList(utf8.encode("baseURL = '/'\n")),
+          'custom-studio-main/layouts/index.html': Uint8List.fromList(utf8.encode('<html>Custom</html>')),
+          'custom-studio-main/preview.png': Uint8List.fromList([0x89, 0x50, 0x4E, 0x47]),
+        });
+
+        final imported = await api.importCustomThemeZip(validZip);
+        expect(imported.id, 'atelier-custom');
+        expect(imported.name, 'Atelier Custom');
+        expect(imported.status, 'installed');
+        expect(imported.previewBytes, isNotEmpty);
+        expect(await store.readInstalledThemeBundle('atelier-custom'), isNotNull);
+        expect((await store.readCustomThemes()).map((t) => t.id), contains('atelier-custom'));
+
+        // Reject ZIP missing theme.json
+        final missingManifestZip = PureDartZip.encode({
+          'hugo.toml': Uint8List.fromList(utf8.encode("baseURL = '/'\n")),
+          'layouts/index.html': Uint8List.fromList(utf8.encode('<html>Missing</html>')),
+        });
+        await expectLater(
+          api.importCustomThemeZip(missingManifestZip),
+          throwsA(isA<ApiException>()),
+        );
+      },
+    );
+
+    test(
+      'connects GitHub account, lists private repositories, and imports a Contract v1 theme from a private repo',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final store = OfflineStore();
+
+        String b64(String text) => base64Encode(utf8.encode(text));
+        final mockClient = MockClient((req) async {
+          final path = req.url.path;
+          if (path == '/user') {
+            return http.Response(jsonEncode({'login': 'theme-author'}), 200);
+          }
+          if (path == '/user/repos') {
+            return http.Response(
+              jsonEncode([
+                {
+                  'full_name': 'theme-author/secret-studio-theme',
+                  'name': 'secret-studio-theme',
+                  'owner': {'login': 'theme-author'},
+                  'private': true,
+                  'default_branch': 'main',
+                  'description': 'Private Contract v1 Theme',
+                },
+              ]),
+              200,
+            );
+          }
+          if (path == '/repos/theme-author/secret-studio-theme') {
+            expect(req.headers['Authorization'], 'Bearer ghp_private_token');
+            return http.Response(
+              jsonEncode({'full_name': 'theme-author/secret-studio-theme', 'default_branch': 'main'}),
+              200,
+            );
+          }
+          if (path == '/repos/theme-author/secret-studio-theme/git/trees/main') {
+            return http.Response(
+              jsonEncode({
+                'tree': [
+                  {'type': 'blob', 'path': 'theme.json', 'sha': 'sha-manifest', 'size': 200},
+                  {'type': 'blob', 'path': 'hugo.json', 'sha': 'sha-hugo', 'size': 40},
+                  {'type': 'blob', 'path': 'layouts/index.html', 'sha': 'sha-index', 'size': 60},
+                ],
+              }),
+              200,
+            );
+          }
+          if (path == '/repos/theme-author/secret-studio-theme/git/blobs/sha-manifest') {
+            return http.Response(
+              jsonEncode({
+                'encoding': 'base64',
+                'content': b64(
+                  jsonEncode({
+                    'id': 'private-noir',
+                    'name': 'Private Noir',
+                    'version': '2.0.0',
+                    'studioContractVersion': '1',
+                    'categories': ['editorial'],
+                  }),
+                ),
+              }),
+              200,
+            );
+          }
+          if (path == '/repos/theme-author/secret-studio-theme/git/blobs/sha-hugo') {
+            return http.Response(
+              jsonEncode({'encoding': 'base64', 'content': b64('{"baseURL":"/"}')}),
+              200,
+            );
+          }
+          if (path == '/repos/theme-author/secret-studio-theme/git/blobs/sha-index') {
+            return http.Response(
+              jsonEncode({'encoding': 'base64', 'content': b64('<html><body>Private Noir</body></html>')}),
+              200,
+            );
+          }
+          return http.Response('Not Found: $path', 404);
+        });
+
+        final api = StudioApiClient(
+          httpClient: MockClient((_) async => http.Response('[]', 200)),
+          store: store,
+          localThemeLister: () async => const [bundledAsanStarterTheme],
+          hugoBuilder: (contentJson, media, {String themeId = 'asan-starter'}) async => {
+            'index.html': Uint8List.fromList(utf8.encode('<html>$themeId</html>')),
+          },
+        );
+        final controller = StudioController(
+          store: store,
+          mediaService: OfflineMediaService(store),
+          api: api,
+          publishing: PublishingController(
+            api: api,
+            gitHub: GitHubPagesPublisher(
+              httpClient: mockClient,
+              secretStore: _InMemorySecretStore(),
+            ),
+          ),
+        );
+        await controller.init();
+        await controller.initializeSite('new-site', siteName: 'My Studio');
+
+        await controller.connectGitHub(token: 'ghp_private_token');
+        final repos = await controller.listGitHubRepositories();
+        expect(repos, hasLength(1));
+        expect(repos.first.fullName, 'theme-author/secret-studio-theme');
+        expect(repos.first.isPrivate, isTrue);
+
+        final imported = await controller.importThemeFromGitHub(
+          repoFullName: repos.first.fullName,
+        );
+        expect(imported.id, 'private-noir');
+        expect(imported.name, 'Private Noir');
+        expect(controller.selectedTheme.id, 'private-noir');
+        expect(await store.readInstalledThemeBundle('private-noir'), isNotNull);
       },
     );
   });
@@ -661,7 +902,7 @@ void main() {
   });
 
   group('SetupScreen offline boot', () {
-    testWidgets('shows Atelier on first offline boot and creates site', (
+    testWidgets('shows AsanStarter on first offline boot and creates site', (
       tester,
     ) async {
       SharedPreferences.setMockInitialValues({});
@@ -672,7 +913,7 @@ void main() {
           (_) async => throw const SocketException('Offline'),
         ),
         store: store,
-        localThemeLister: () async => const [bundledAtelierTheme],
+        localThemeLister: () async => const [bundledAsanStarterTheme],
       );
       final controller = StudioController(
         store: store,
@@ -684,7 +925,7 @@ void main() {
       await tester.pumpWidget(StudioAdminApp(controller: controller));
       await tester.pumpAndSettle();
 
-      expect(find.text('Atelier'), findsOneWidget);
+      expect(find.text('AsanStarter'), findsOneWidget);
     });
   });
 }

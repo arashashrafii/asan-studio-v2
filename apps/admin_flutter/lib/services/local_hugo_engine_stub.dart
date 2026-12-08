@@ -11,7 +11,7 @@ bool hasRegisteredLocalThemeBundle(String id) => false;
 Future<Map<String, Uint8List>?> buildWithLocalHugo(
   String contentJson,
   Map<String, Uint8List> media, {
-  String themeId = 'atelier',
+  String themeId = 'asan-starter',
 }) async =>
     null;
 

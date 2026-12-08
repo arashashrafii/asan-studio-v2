@@ -89,7 +89,7 @@ class InstalledTheme {
         previewBytes = base64Decode(b64);
       } catch (_) {}
     }
-    final id = (json['id'] as String? ?? 'atelier').trim();
+    final id = (json['id'] as String? ?? 'asan-starter').trim();
     final rawPreviewUrl = json['previewUrl'] as String?;
     final rawPreview = json['preview'] as String?;
     String? previewUrl = rawPreviewUrl?.trim();
@@ -103,8 +103,8 @@ class InstalledTheme {
     }
 
     return InstalledTheme(
-      id: id.isEmpty ? 'atelier' : id,
-      name: (json['name'] as String? ?? 'Atelier').trim(),
+      id: id.isEmpty ? 'asan-starter' : id,
+      name: (json['name'] as String? ?? 'AsanStarter').trim(),
       version: (json['version'] as String? ?? '1.0.0').trim(),
       description: (json['description'] as String? ?? '').trim(),
       categories: parseCategories(json['categories'], json['category']),
@@ -117,7 +117,7 @@ class InstalledTheme {
       bundleSha256: (json['bundleSha256'] as String?)?.trim(),
       sampleUrl: (json['sample'] as String?)?.trim(),
       repository: (json['repository'] as String?)?.trim(),
-      tokens: tokens.isEmpty ? bundledAtelierTheme.tokens : tokens,
+      tokens: tokens.isEmpty ? bundledAsanStarterTheme.tokens : tokens,
       previewBytes: previewBytes,
     );
   }
@@ -217,12 +217,14 @@ class ThemeStateInfo {
   );
 }
 
-const bundledAtelierTheme = InstalledTheme(
-  id: 'atelier',
-  name: 'Atelier',
+const bundledAsanStarterTheme = InstalledTheme(
+  id: 'asan-starter',
+  name: 'AsanStarter',
   version: '1.0.0',
-  categories: ['portfolio'],
-  description: 'Editorial gallery & portfolio theme with classic typography and warm paper tones',
+  categories: ['starter', 'portfolio'],
+  description:
+      'Official bilingual (English/Persian) Starter & default Hugo theme for Asan Studio with light/dark modes and offline assets',
+  repository: 'https://github.com/arashashrafii/asan-starter-theme',
   tokens: {
     'background': '#f5f2eb',
     'foreground': '#272b27',

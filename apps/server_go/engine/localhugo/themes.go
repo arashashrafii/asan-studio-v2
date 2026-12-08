@@ -180,7 +180,7 @@ func extractThemeZip(raw []byte, destination string) error {
 	return err
 }
 
-const DefaultThemeID = "atelier"
+const DefaultThemeID = "asan-starter"
 
 // ThemeManifest describes a Hugo theme packaged under apps/site/themes/<id>.
 type ThemeManifest struct {
@@ -359,10 +359,11 @@ func DiscoverThemes() ([]ThemeManifest, error) {
 	return themes, nil
 }
 
-// ResolveTheme looks up a discovered Hugo theme by id (defaulting to atelier).
+// ResolveTheme looks up a discovered Hugo theme by id (defaulting to asan-starter).
+// Legacy "atelier" theme IDs map cleanly to DefaultThemeID so older sites continue building.
 func ResolveTheme(themeID string) (ThemeManifest, fs.FS, error) {
 	id := strings.TrimSpace(themeID)
-	if id == "" {
+	if id == "" || id == "atelier" {
 		id = DefaultThemeID
 	}
 	if !slugRegExp.MatchString(id) {

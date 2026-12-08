@@ -28,4 +28,4 @@ Future<ByteData> loadBundledSampleAsset(String asset) async {
   return rootBundle.load(asset);
 }
 
-Future<Uint8List> loadBundledTheme(String version) async => Uint8List.sublistView(await loadBundledSampleAsset('assets/themes/atelier-$version.zip'));
+Future<Uint8List> loadBundledTheme(String version) async => Uint8List.sublistView(await loadBundledSampleAsset('assets/themes/asan-starter-$version.zip'));

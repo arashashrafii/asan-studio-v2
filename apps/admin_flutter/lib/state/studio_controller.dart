@@ -12,6 +12,7 @@ import '../models/theme_config.dart';
 import '../services/ai_assistant_service.dart';
 import '../services/api_client.dart';
 import '../services/arvan_cloud_publisher.dart';
+import '../services/bundled_sample_assets.dart';
 import '../services/content_mutations.dart';
 import '../services/file_export_helper.dart';
 import '../services/ftp_publisher.dart';
@@ -59,7 +60,7 @@ class StudioController extends ChangeNotifier {
   String? _buildThemeId;
   Map<String, Uint8List>? _buildFiles;
   List<InstalledTheme> _installedThemes = const [];
-  InstalledTheme _selectedTheme = bundledAtelierTheme;
+  InstalledTheme _selectedTheme = bundledAsanStarterTheme;
   bool _themesLoaded = false;
   bool _usingPureDartFallback = false;
 
@@ -362,6 +363,77 @@ class StudioController extends ChangeNotifier {
       warnings: result.warnings,
       configAvailable: result.configAvailable,
     );
+  }
+
+  Future<List<GitHubRepoSummary>> listGitHubRepositories() =>
+      publishing.listGitHubRepositories();
+
+  Future<InstalledTheme> importThemeFromZipBytes(
+    Uint8List bytes, {
+    bool applyImmediately = true,
+  }) async {
+    if (api is! StudioApiClient) {
+      throw const ApiException('Custom theme import is unavailable.');
+    }
+    final client = api as StudioApiClient;
+    final imported = await client.importCustomThemeZip(bytes);
+    return _finalizeImportedTheme(imported, applyImmediately: applyImmediately);
+  }
+
+  Future<InstalledTheme> importThemeFromGitHub({
+    required String repoFullName,
+    String? branch,
+    String? subdirectory,
+    bool applyImmediately = true,
+  }) async {
+    if (api is! StudioApiClient) {
+      throw const ApiException('Custom theme import is unavailable.');
+    }
+    final files = await publishing.fetchGitHubRepoThemeFiles(
+      repoFullName: repoFullName,
+      branch: branch,
+      subdirectory: subdirectory,
+    );
+    final normalizedRepo = GitHubPagesPublisher.normalizeRepoReference(
+      repoFullName,
+      defaultOwner: gitHubStatus?.username,
+    );
+    final client = api as StudioApiClient;
+    final imported = await client.importCustomThemeFiles(
+      files,
+      repository: normalizedRepo,
+    );
+    return _finalizeImportedTheme(imported, applyImmediately: applyImmediately);
+  }
+
+  Future<InstalledTheme> _finalizeImportedTheme(
+    InstalledTheme imported, {
+    required bool applyImmediately,
+  }) async {
+    _installedThemes = [
+      imported,
+      ..._installedThemes.where((t) => t.id != imported.id),
+    ];
+    if (applyImmediately) {
+      try {
+        await selectTheme(imported.id);
+      } catch (_) {
+        _selectedTheme = imported;
+        _buildContent = null;
+        _buildThemeId = null;
+        _buildFiles = null;
+        _previewAvailable = false;
+        _previewRevision++;
+        await store.writeOfflineTheme(imported);
+      }
+    }
+    await _record(
+      'theme',
+      _l10n.tf('themeImport.importedLog', {'name': imported.name}),
+    );
+    showMessage(_l10n.tf('themeImport.importedMessage', {'name': imported.name}));
+    notifyListeners();
+    return imported;
   }
 
   Future<void> refreshMediaStats() async {
@@ -799,16 +871,62 @@ class StudioController extends ChangeNotifier {
     await flushDraft();
     await _runBusy(() async {
       final dateStr = DateTime.now().toIso8601String().substring(0, 10);
-      final bundle = {
+      final nowIso = DateTime.now().toIso8601String();
+      final archiveFiles = <String, Uint8List>{};
+
+      final backedUpThemeIds = <String>{};
+      final themesToBackup = <InstalledTheme>[_selectedTheme];
+      if (store is OfflineStore) {
+        final customThemes = await (store as OfflineStore).readCustomThemes();
+        for (final custom in customThemes) {
+          if (custom.id != _selectedTheme.id) {
+            themesToBackup.add(custom);
+          }
+        }
+      }
+
+      for (final theme in themesToBackup) {
+        if (!backedUpThemeIds.add(theme.id)) continue;
+        final themeFiles = await readInstalledThemeFiles(theme.id);
+        if (themeFiles.isEmpty) {
+          archiveFiles['themes/${theme.id}/theme.json'] = Uint8List.fromList(
+            utf8.encode('${const JsonEncoder.withIndent('  ').convert(theme.toJson())}\n'),
+          );
+        } else {
+          themeFiles.forEach((relPath, data) {
+            archiveFiles['themes/${theme.id}/$relPath'] = data;
+          });
+        }
+      }
+
+      final contentBundle = {
         'version': 2,
-        'exportedAt': DateTime.now().toIso8601String(),
+        'exportedAt': nowIso,
+        'selectedTheme': _selectedTheme.toJson(),
         'content': _content!.toJson(),
         'offlineMedia': mediaService.exportMediaMap(),
       };
-      await FileExportHelper.saveOrShareString(
-        content: const JsonEncoder.withIndent('  ').convert(bundle),
-        fileName: 'studio-offline-backup-$dateStr.json',
-        mimeType: 'application/json',
+      archiveFiles['backup/studio-content.json'] = Uint8List.fromList(
+        utf8.encode('${const JsonEncoder.withIndent('  ').convert(contentBundle)}\n'),
+      );
+
+      final manifest = {
+        'version': 3,
+        'format': 'asan-studio-full-backup',
+        'exportedAt': nowIso,
+        'selectedThemeId': _selectedTheme.id,
+        'selectedTheme': _selectedTheme.toJson(),
+        'themes': themesToBackup.map((t) => t.toJson()).toList(),
+      };
+      archiveFiles['asan-studio-backup.json'] = Uint8List.fromList(
+        utf8.encode('${const JsonEncoder.withIndent('  ').convert(manifest)}\n'),
+      );
+
+      final zipBytes = PureDartZip.encode(archiveFiles);
+      await FileExportHelper.saveOrShareBytes(
+        bytes: zipBytes,
+        fileName: 'asan-studio-backup-$dateStr.zip',
+        mimeType: 'application/zip',
       );
       await _record('backup', _l10n.t('msg.backupDownloadLog'));
       showMessage(_l10n.t('overview.backupReady'));
@@ -818,21 +936,162 @@ class StudioController extends ChangeNotifier {
   Future<void> restoreBackup(Uint8List bytes, String filename) async {
     await _runBusy(() async {
       _cancelPendingDraftWrite();
-      final decoded = jsonDecode(utf8.decode(bytes));
-      if (decoded is! Map<String, dynamic>) {
-        throw Exception(_l10n.t('overview.backupInvalid'));
+
+      Map<String, dynamic>? contentBundle;
+      Map<String, dynamic>? backupManifest;
+      final restoredThemeFiles = <String, Map<String, Uint8List>>{};
+
+      final isZip =
+          (bytes.length >= 4 && bytes[0] == 0x50 && bytes[1] == 0x4b) ||
+          filename.toLowerCase().endsWith('.zip');
+
+      if (isZip) {
+        final archiveFiles = PureDartZip.decodeZipFiles(bytes);
+        final contentBytes =
+            archiveFiles['backup/studio-content.json'] ??
+            archiveFiles['studio-content.json'];
+        final manifestBytes = archiveFiles['asan-studio-backup.json'];
+
+        if (manifestBytes != null) {
+          final parsed = jsonDecode(utf8.decode(manifestBytes));
+          if (parsed is Map<String, dynamic>) {
+            backupManifest = parsed;
+          }
+        }
+        if (contentBytes != null) {
+          final parsed = jsonDecode(utf8.decode(contentBytes));
+          if (parsed is Map<String, dynamic>) {
+            contentBundle = parsed;
+          }
+        } else if (backupManifest != null &&
+            backupManifest['content'] is Map<String, dynamic>) {
+          contentBundle = backupManifest;
+        }
+
+        if (contentBundle == null) {
+          throw Exception(_l10n.t('overview.backupInvalid'));
+        }
+
+        archiveFiles.forEach((path, fileBytes) {
+          if (!path.startsWith('themes/')) return;
+          final remainder = path.substring('themes/'.length);
+          final slash = remainder.indexOf('/');
+          if (slash <= 0 || slash >= remainder.length - 1) return;
+          final themeId = remainder.substring(0, slash).trim();
+          final relPath = remainder.substring(slash + 1);
+          if (themeId.isEmpty || relPath.isEmpty) return;
+          restoredThemeFiles
+              .putIfAbsent(themeId, () => <String, Uint8List>{})[relPath] = fileBytes;
+        });
+      } else {
+        final decoded = jsonDecode(utf8.decode(bytes));
+        if (decoded is! Map<String, dynamic>) {
+          throw Exception(_l10n.t('overview.backupInvalid'));
+        }
+        contentBundle = decoded;
       }
-      final rawContent = decoded['content'] is Map<String, dynamic>
-          ? decoded['content'] as Map<String, dynamic>
-          : decoded;
+
+      final rawContent = contentBundle['content'] is Map<String, dynamic>
+          ? contentBundle['content'] as Map<String, dynamic>
+          : contentBundle;
       final restored = ContentV2.fromJson(rawContent);
-      if (decoded['offlineMedia'] is Map<String, dynamic>) {
+      if (contentBundle['offlineMedia'] is Map<String, dynamic>) {
         await mediaService.importMediaMap(
-          decoded['offlineMedia'] as Map<String, dynamic>,
+          contentBundle['offlineMedia'] as Map<String, dynamic>,
         );
       }
+
+      InstalledTheme? restoredSelectedTheme;
+      final rawSelectedTheme =
+          contentBundle['selectedTheme'] ?? backupManifest?['selectedTheme'];
+      if (rawSelectedTheme is Map<String, dynamic>) {
+        restoredSelectedTheme = InstalledTheme.fromJson(rawSelectedTheme);
+      }
+
+      final manifestThemeMeta = <String, InstalledTheme>{};
+      final rawThemesList = backupManifest?['themes'];
+      if (rawThemesList is List) {
+        for (final entry in rawThemesList.whereType<Map<String, dynamic>>()) {
+          final parsed = InstalledTheme.fromJson(entry);
+          if (parsed.id.isNotEmpty) {
+            manifestThemeMeta[parsed.id] = parsed.copyWith(status: 'installed');
+          }
+        }
+      }
+
+      final restoredThemes = <InstalledTheme>[];
+      for (final entry in restoredThemeFiles.entries) {
+        final themeId = entry.key;
+        final themeFiles = entry.value;
+        if (themeFiles.isEmpty) continue;
+
+        InstalledTheme? themeMeta = manifestThemeMeta[themeId] ??
+            (restoredSelectedTheme?.id == themeId ? restoredSelectedTheme : null);
+
+        final themeJsonBytes = themeFiles['theme.json'];
+        if (themeMeta == null && themeJsonBytes != null) {
+          try {
+            final parsedJson = jsonDecode(utf8.decode(themeJsonBytes));
+            if (parsedJson is Map<String, dynamic>) {
+              themeMeta = InstalledTheme.fromJson(parsedJson);
+            }
+          } catch (_) {}
+        }
+
+        if (isValidHugoThemeStructure(themeFiles.keys.toList())) {
+          final themeZip = PureDartZip.encode(themeFiles);
+          registerLocalThemeBundle(themeId, themeZip);
+          if (store is OfflineStore) {
+            await (store as OfflineStore).writeInstalledThemeBundle(
+              themeId,
+              base64Encode(themeZip),
+            );
+          }
+          if (themeMeta != null) {
+            restoredThemes.add(themeMeta.copyWith(status: 'installed'));
+          }
+        }
+      }
+
+      if (restoredThemes.isNotEmpty && store is OfflineStore) {
+        final offlineStore = store as OfflineStore;
+        final existingCustom = await offlineStore.readCustomThemes();
+        final byId = <String, InstalledTheme>{
+          for (final t in existingCustom) t.id: t,
+        };
+        for (final t in restoredThemes) {
+          if (t.id != 'asan-starter') {
+            byId[t.id] = t.copyWith(status: 'installed');
+          }
+        }
+        await offlineStore.writeCustomThemes(byId.values.toList());
+      }
+
+      if (restoredSelectedTheme != null) {
+        final matchingRestored = restoredThemes
+            .where((t) => t.id == restoredSelectedTheme!.id)
+            .firstOrNull;
+        _selectedTheme =
+            matchingRestored ?? restoredSelectedTheme.copyWith(status: 'installed');
+        await store.writeOfflineTheme(_selectedTheme);
+        for (final t in restoredThemes) {
+          if (!_installedThemes.any((item) => item.id == t.id)) {
+            _installedThemes = [..._installedThemes, t];
+          } else {
+            _installedThemes = _installedThemes
+                .map((item) => item.id == t.id ? t : item)
+                .toList();
+          }
+        }
+      }
+
       _content = restored;
       _dirty = false;
+      _buildContent = null;
+      _buildThemeId = null;
+      _buildFiles = null;
+      _previewAvailable = false;
+      publishing.setCloudflareBuildFiles({});
       _previewRevision++;
       await store.writePendingSync(false);
       await store.writeOfflineContent(restored);
@@ -1316,6 +1575,110 @@ class StudioController extends ChangeNotifier {
     showMessage(_l10n.tf('ai.themeSuccess', {'name': installed.name}));
     notifyListeners();
     return installed;
+  }
+
+  Future<Map<String, Uint8List>> readInstalledThemeFiles(String themeId) async {
+    if (store is OfflineStore) {
+      final b64 = await (store as OfflineStore).readInstalledThemeBundle(themeId);
+      if (b64 != null && b64.isNotEmpty) {
+        try {
+          final files = PureDartZip.decodeZipFiles(base64Decode(b64));
+          if (files.isNotEmpty) return files;
+        } catch (_) {}
+      }
+    }
+    if (themeId == 'asan-starter' || themeId == bundledAsanStarterTheme.id) {
+      try {
+        final bundled = await loadBundledTheme(defaultThemeVersion);
+        final files = PureDartZip.decodeZipFiles(bundled);
+        if (files.isNotEmpty) return files;
+      } catch (_) {}
+    }
+    final matched =
+        _installedThemes.where((t) => t.id == themeId).firstOrNull ??
+        (_selectedTheme.id == themeId ? _selectedTheme : null);
+    if (matched == null) return const {};
+    return {
+      'theme.json': Uint8List.fromList(
+        utf8.encode('${const JsonEncoder.withIndent('  ').convert(matched.toJson())}\n'),
+      ),
+    };
+  }
+
+  Future<void> downloadThemeSourceZip(InstalledTheme theme) async {
+    final files = await readInstalledThemeFiles(theme.id);
+    final payload = files.isNotEmpty
+        ? files
+        : {
+            'theme.json': Uint8List.fromList(
+              utf8.encode('${const JsonEncoder.withIndent('  ').convert(theme.toJson())}\n'),
+            ),
+          };
+    final zipBytes = PureDartZip.encode(payload);
+    await FileExportHelper.saveOrShareBytes(
+      bytes: zipBytes,
+      fileName: '${theme.id}-theme-source.zip',
+      mimeType: 'application/zip',
+    );
+    showMessage(_l10n.t('ai.themeSourceZipReady'));
+  }
+
+  Future<CloudflarePublishResult> backupThemeAndDataToGitHub({
+    InstalledTheme? theme,
+    String? repoName,
+  }) async {
+    if (_content != null) {
+      await flushDraft();
+    }
+    final targetTheme = theme ?? _selectedTheme;
+    final backupFiles = <String, Uint8List>{};
+
+    final themeFiles = await readInstalledThemeFiles(targetTheme.id);
+    if (themeFiles.isEmpty) {
+      backupFiles['themes/${targetTheme.id}/theme.json'] = Uint8List.fromList(
+        utf8.encode('${const JsonEncoder.withIndent('  ').convert(targetTheme.toJson())}\n'),
+      );
+    } else {
+      themeFiles.forEach((relPath, bytes) {
+        backupFiles['themes/${targetTheme.id}/$relPath'] = bytes;
+      });
+    }
+
+    if (_content != null) {
+      final bundle = {
+        'version': 2,
+        'exportedAt': DateTime.now().toIso8601String(),
+        'selectedTheme': targetTheme.toJson(),
+        'content': _content!.toJson(),
+        'offlineMedia': mediaService.exportMediaMap(),
+      };
+      backupFiles['backup/studio-content.json'] = Uint8List.fromList(
+        utf8.encode('${const JsonEncoder.withIndent('  ').convert(bundle)}\n'),
+      );
+    }
+
+    _busy = true;
+    notifyListeners();
+    try {
+      final siteTitle = _content?.site.name ?? 'asan-studio-site';
+      final result = await publishing.backupGitHub(
+        files: backupFiles,
+        derivedRepoSlug: _cloudflareProjectName(siteTitle),
+        repoNameOverride: repoName,
+        branch: 'main',
+        onProgress: notifyListeners,
+      );
+      await _record('backup', 'GitHub (${result.projectName ?? 'repo'})');
+      showMessage(
+        _l10n.tf('ai.themeBackupSuccess', {
+          'repo': result.projectName ?? 'GitHub',
+        }),
+      );
+      return result;
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
   }
 
   Future<PageV2> createPageWithAi({

@@ -22,7 +22,8 @@ class LanguageSelectorButton extends StatelessWidget {
       message: l10n.t('lang.tooltip'),
       child: PopupMenuButton<String>(
         key: const ValueKey('language_selector_button'),
-        initialValue: active.code,
+        position: PopupMenuPosition.under,
+        constraints: const BoxConstraints(maxHeight: 440, minWidth: 220),
         onSelected: (code) async {
           await controller.setLocale(code);
         },
@@ -41,23 +42,19 @@ class LanguageSelectorButton extends StatelessWidget {
                         : null,
                   ),
                   const SizedBox(width: 6),
-                  Text(
-                    lang.nativeName,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          fontWeight: lang.code == active.code
-                              ? FontWeight.w700
-                              : FontWeight.w500,
-                        ),
-                  ),
-                  if (lang.englishName != lang.nativeName) ...[
-                    const SizedBox(width: 6),
-                    Text(
-                      '(${lang.englishName})',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
+                  Flexible(
+                    child: Text(
+                      lang.englishName == lang.nativeName
+                          ? lang.nativeName
+                          : '${lang.nativeName} (${lang.englishName})',
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            fontWeight: lang.code == active.code
+                                ? FontWeight.w700
+                                : FontWeight.w500,
                           ),
                     ),
-                  ],
+                  ),
                 ],
               ),
             ),
@@ -96,7 +93,7 @@ class LanguageSelectorButton extends StatelessWidget {
 }
 
 /// Full-width card used inside SettingsScreen to choose UI language.
-class LanguageSettingsCard extends StatelessWidget {
+class LanguageSettingsCard extends StatefulWidget {
   final StudioController controller;
 
   const LanguageSettingsCard({
@@ -105,10 +102,24 @@ class LanguageSettingsCard extends StatelessWidget {
   });
 
   @override
+  State<LanguageSettingsCard> createState() => _LanguageSettingsCardState();
+}
+
+class _LanguageSettingsCardState extends State<LanguageSettingsCard> {
+  String _query = '';
+
+  @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final activeCode = controller.localeCode;
+    final activeCode = widget.controller.localeCode;
     final scheme = Theme.of(context).colorScheme;
+    final q = _query.trim().toLowerCase();
+    final filtered = StudioLocaleRegistry.supported.where((lang) {
+      if (q.isEmpty) return true;
+      return lang.code.toLowerCase().contains(q) ||
+          lang.englishName.toLowerCase().contains(q) ||
+          lang.nativeName.toLowerCase().contains(q);
+    }).toList(growable: false);
 
     return Card(
       child: Padding(
@@ -135,23 +146,38 @@ class LanguageSettingsCard extends StatelessWidget {
                     color: scheme.onSurfaceVariant,
                   ),
             ),
-            const SizedBox(height: StudioSpacing.lg),
-            Wrap(
-              spacing: StudioSpacing.sm,
-              runSpacing: StudioSpacing.sm,
-              children: [
-                for (final lang in StudioLocaleRegistry.supported)
-                  ChoiceChip(
-                    key: ValueKey('settings_lang_${lang.code}'),
-                    selected: lang.code == activeCode,
-                    label: Text(
-                      lang.englishName == lang.nativeName
-                          ? lang.nativeName
-                          : '${lang.nativeName} (${lang.englishName})',
-                    ),
-                    onSelected: (_) => controller.setLocale(lang.code),
-                  ),
-              ],
+            const SizedBox(height: StudioSpacing.md),
+            TextField(
+              key: const ValueKey('settings_lang_search'),
+              decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                hintText: l10n.t('lang.selectLabel'),
+                isDense: true,
+              ),
+              onChanged: (value) => setState(() => _query = value),
+            ),
+            const SizedBox(height: StudioSpacing.md),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 220),
+              child: SingleChildScrollView(
+                child: Wrap(
+                  spacing: StudioSpacing.sm,
+                  runSpacing: StudioSpacing.sm,
+                  children: [
+                    for (final lang in filtered)
+                      ChoiceChip(
+                        key: ValueKey('settings_lang_${lang.code}'),
+                        selected: lang.code == activeCode,
+                        label: Text(
+                          lang.englishName == lang.nativeName
+                              ? lang.nativeName
+                              : '${lang.nativeName} (${lang.englishName})',
+                        ),
+                        onSelected: (_) => widget.controller.setLocale(lang.code),
+                      ),
+                  ],
+                ),
+              ),
             ),
           ],
         ),

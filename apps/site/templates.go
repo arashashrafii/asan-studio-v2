@@ -9,11 +9,11 @@ import (
 //go:embed all:themes
 var Themes embed.FS
 
-// Templates exposes the default Atelier theme root for backwards compatibility.
+// Templates exposes the default AsanStarter theme root for backwards compatibility.
 var Templates fs.FS
 
 func init() {
-	sub, err := fs.Sub(Themes, "themes/atelier")
+	sub, err := fs.Sub(Themes, "themes/asan-starter")
 	if err == nil {
 		Templates = sub
 	}

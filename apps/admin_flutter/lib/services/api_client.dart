@@ -13,6 +13,7 @@ import 'cloudflare_oauth.dart';
 import 'local_hugo_engine.dart';
 import 'offline_store.dart';
 import 'bundled_sample_assets.dart';
+import 'github_pages_publisher.dart';
 
 class ApiException implements Exception {
   final String message;
@@ -112,13 +113,11 @@ InstalledTheme? parseValidatedGitHubThemeManifest(
   final rawName = decoded['name'];
   final rawVersion = decoded['version'];
   final rawContract = decoded['studioContractVersion'];
-  final rawSha256 = decoded['bundleSha256'];
 
   if (rawId is! String ||
       rawName is! String ||
       rawVersion is! String ||
-      rawContract is! String ||
-      rawSha256 is! String) {
+      rawContract is! String) {
     return null;
   }
 
@@ -126,30 +125,48 @@ InstalledTheme? parseValidatedGitHubThemeManifest(
   final name = rawName.trim();
   final version = rawVersion.trim();
   final contract = rawContract.trim();
-  final sha256Hex = rawSha256.trim().toLowerCase();
 
   if (!_themeIdSlugPattern.hasMatch(id) ||
       name.isEmpty ||
       version.isEmpty ||
-      contract != '1' ||
-      !_sha256HexPattern.hasMatch(sha256Hex)) {
+      contract != '1') {
     return null;
   }
 
+  final hasExplicitBundle = decoded.containsKey('bundle') && decoded['bundle'] != null;
+  final rawSha256 = decoded['bundleSha256'];
+  final hasSha256 = rawSha256 is String && rawSha256.trim().isNotEmpty;
+
+  String? sha256Hex;
   final String bundleUrl;
-  if (decoded.containsKey('bundle') && decoded['bundle'] != null) {
+
+  if (hasExplicitBundle) {
     final rawBundle = decoded['bundle'];
     if (rawBundle is! String || rawBundle.trim().isEmpty) return null;
+    if (rawSha256 is! String || !_sha256HexPattern.hasMatch(rawSha256.trim().toLowerCase())) {
+      return null;
+    }
     final uri = Uri.tryParse(rawBundle.trim());
     if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
       return null;
     }
     bundleUrl = uri.toString();
-  } else {
+    sha256Hex = rawSha256.trim().toLowerCase();
+  } else if (hasSha256) {
+    sha256Hex = rawSha256.trim().toLowerCase();
+    if (!_sha256HexPattern.hasMatch(sha256Hex)) {
+      return null;
+    }
     bundleUrl = Uri.https(
       'github.com',
       '/$fullName/releases/download/v${Uri.encodeComponent(version)}/theme.zip',
     ).toString();
+  } else if (rawSha256 != null) {
+    return null;
+  } else {
+    // Supports contract-v1 GitHub repositories without release archives (e.g. asan-starter-theme).
+    bundleUrl = 'github://$fullName@${branch.trim().isEmpty ? 'main' : branch.trim()}';
+    sha256Hex = null;
   }
 
   final previewUrl = _resolveManifestPreviewUrl(
@@ -187,7 +204,7 @@ InstalledTheme? parseValidatedGitHubThemeManifest(
     bundleSha256: sha256Hex,
     sampleUrl: (decoded['sample'] as String?)?.trim(),
     repository: fullName,
-    tokens: tokens.isEmpty ? bundledAtelierTheme.tokens : tokens,
+    tokens: tokens.isEmpty ? bundledAsanStarterTheme.tokens : tokens,
   );
 }
 
@@ -257,6 +274,55 @@ bool isValidHugoThemeStructure(List<String> entryPaths) {
     }
   }
   return hasConfig && hasLayoutHtml;
+}
+
+Map<String, Uint8List> _cleanAndUnwrapThemeFiles(Map<String, Uint8List> rawFiles) {
+  final filtered = <String, Uint8List>{};
+  rawFiles.forEach((rawPath, bytes) {
+    var clean = rawPath.replaceAll('\\', '/').trim();
+    while (clean.startsWith('./')) {
+      clean = clean.substring(2);
+    }
+    clean = clean.replaceFirst(RegExp(r'^/+'), '');
+    if (clean.isEmpty ||
+        clean.startsWith('__MACOSX/') ||
+        clean == '__MACOSX' ||
+        clean.startsWith('.git/') ||
+        clean.endsWith('/.DS_Store') ||
+        clean == '.DS_Store') {
+      return;
+    }
+    PureDartZip.validateEntryPath(clean);
+    filtered[clean] = bytes;
+  });
+
+  if (filtered.isEmpty) return filtered;
+
+  final topLevels = <String>{};
+  var hasRootMarker = false;
+  for (final path in filtered.keys) {
+    final slash = path.indexOf('/');
+    if (slash < 0) {
+      hasRootMarker = true;
+      break;
+    }
+    topLevels.add(path.substring(0, slash));
+  }
+
+  if (!hasRootMarker &&
+      topLevels.length == 1 &&
+      !_hugoStandardDirs.contains(topLevels.first)) {
+    final prefix = '${topLevels.first}/';
+    final unwrapped = <String, Uint8List>{};
+    filtered.forEach((path, bytes) {
+      if (path.startsWith(prefix)) {
+        final next = path.substring(prefix.length);
+        if (next.isNotEmpty) unwrapped[next] = bytes;
+      }
+    });
+    if (unwrapped.isNotEmpty) return unwrapped;
+  }
+  return filtered;
 }
 
 List<InstalledTheme> _dedupeThemes(Iterable<InstalledTheme> themes) {
@@ -897,10 +963,10 @@ class StudioApiClient implements StudioApiGateway {
     final discovered = await _localThemeLister();
     final embedded = discovered.isNotEmpty
         ? discovered
-        : const [bundledAtelierTheme];
+        : const [bundledAsanStarterTheme];
     try {
       final bundled = await loadBundledTheme(defaultThemeVersion);
-      registerLocalThemeBundle('atelier', bundled);
+      registerLocalThemeBundle('asan-starter', bundled);
     } catch (_) {
       // The embedded catalog remains available if the Flutter asset is absent.
     }
@@ -932,7 +998,7 @@ class StudioApiClient implements StudioApiGateway {
     final discovered = await _localThemeLister();
     final embedded = discovered.isNotEmpty
         ? discovered
-        : const [bundledAtelierTheme];
+        : const [bundledAsanStarterTheme];
     final cachedCatalog = await _readCachedCatalog(_store);
     final merged = await _mergeInstalledAndCatalogThemes(
       embedded,
@@ -952,50 +1018,85 @@ class StudioApiClient implements StudioApiGateway {
   }
 
   @override
-  Future<InstalledTheme> installTheme(InstalledTheme theme) async {
-    final bundleUri = Uri.tryParse(theme.bundleUrl);
-    if (!theme.compatible ||
-        bundleUri == null ||
-        bundleUri.scheme != 'https' ||
-        bundleUri.host.isEmpty) {
+  Future<InstalledTheme> installTheme(
+    InstalledTheme theme, {
+    Future<Map<String, Uint8List>> Function(String fullName, {String? branch})?
+        repoFetcher,
+  }) async {
+    if (!theme.compatible) {
       throw const ApiException('این قالب مانیفست یا بستهٔ سازگار ندارد.');
     }
-    final expectedSha = theme.bundleSha256?.trim().toLowerCase() ?? '';
-    if (!_sha256HexPattern.hasMatch(expectedSha)) {
-      throw const ApiException('هش SHA-256 در مانیفست قالب معتبر نیست.');
+
+    late final Map<String, Uint8List> unpackedFiles;
+
+    if (theme.bundleUrl.startsWith('github://')) {
+      final spec = theme.bundleUrl.substring('github://'.length);
+      final atIdx = spec.indexOf('@');
+      final fullName = (atIdx > 0 ? spec.substring(0, atIdx) : spec).trim();
+      final branch = atIdx > 0 ? spec.substring(atIdx + 1).trim() : 'main';
+      if (!_repoFullNamePattern.hasMatch(fullName)) {
+        throw const ApiException('نشانی مخزن GitHub قالب معتبر نیست.');
+      }
+      final fetched = repoFetcher != null
+          ? await repoFetcher(fullName, branch: branch.isEmpty ? 'main' : branch)
+          : await GitHubPagesPublisher(httpClient: _http).fetchRepoThemeFiles(
+              repoFullName: fullName,
+              branch: branch.isEmpty ? 'main' : branch,
+            );
+      try {
+        unpackedFiles = _cleanAndUnwrapThemeFiles(fetched);
+      } catch (_) {
+        throw const ApiException('مسیر فایل‌های مخزن قالب ناامن یا نامعتبر است.');
+      }
+    } else {
+      final bundleUri = Uri.tryParse(theme.bundleUrl);
+      if (bundleUri == null ||
+          bundleUri.scheme != 'https' ||
+          bundleUri.host.isEmpty) {
+        throw const ApiException('این قالب مانیفست یا بستهٔ سازگار ندارد.');
+      }
+      final expectedSha = theme.bundleSha256?.trim().toLowerCase() ?? '';
+      if (!_sha256HexPattern.hasMatch(expectedSha)) {
+        throw const ApiException('هش SHA-256 در مانیفست قالب معتبر نیست.');
+      }
+
+      final response = await _http
+          .get(bundleUri)
+          .timeout(const Duration(seconds: 30));
+      if (response.statusCode != 200) {
+        throw ApiException(
+          'دریافت بستهٔ قالب ناموفق بود (${response.statusCode}).',
+        );
+      }
+      final bytes = response.bodyBytes;
+      if (bytes.length < 4 || bytes[0] != 0x50 || bytes[1] != 0x4b) {
+        throw const ApiException('بستهٔ دریافتی ZIP معتبر نیست.');
+      }
+      final actualSha = sha256.convert(bytes).toString().toLowerCase();
+      if (actualSha != expectedSha) {
+        throw const ApiException('هش بسته با مانیفست تطبیق ندارد.');
+      }
+
+      try {
+        unpackedFiles = _cleanAndUnwrapThemeFiles(
+          PureDartZip.decodeZipFiles(bytes),
+        );
+      } catch (_) {
+        throw const ApiException(
+          'بستهٔ دریافتی ZIP معتبر نیست یا مسیر ناامن دارد.',
+        );
+      }
     }
 
-    final response = await _http
-        .get(bundleUri)
-        .timeout(const Duration(seconds: 30));
-    if (response.statusCode != 200) {
-      throw ApiException(
-        'دریافت بستهٔ قالب ناموفق بود (${response.statusCode}).',
-      );
-    }
-    final bytes = response.bodyBytes;
-    if (bytes.length < 4 || bytes[0] != 0x50 || bytes[1] != 0x4b) {
-      throw const ApiException('بستهٔ دریافتی ZIP معتبر نیست.');
-    }
-    final actualSha = sha256.convert(bytes).toString().toLowerCase();
-    if (actualSha != expectedSha) {
-      throw const ApiException('هش بسته با مانیفست تطبیق ندارد.');
-    }
-
-    late final List<String> archiveEntries;
-    try {
-      archiveEntries = PureDartZip.listEntryPaths(bytes);
-    } catch (_) {
-      throw const ApiException('بستهٔ دریافتی ZIP معتبر نیست یا مسیر ناامن دارد.');
-    }
-    if (!isValidHugoThemeStructure(archiveEntries)) {
+    if (!isValidHugoThemeStructure(unpackedFiles.keys.toList())) {
       throw const ApiException(
         'ساختار پوشه‌ها و فایل‌های قالب با استاندارد Hugo مطابقت ندارد.',
       );
     }
 
+    final canonicalZip = PureDartZip.encode(unpackedFiles);
     final old = await _store.readInstalledThemeBundle(theme.id);
-    registerLocalThemeBundle(theme.id, bytes);
+    registerLocalThemeBundle(theme.id, canonicalZip);
     void restorePreviousBundle() {
       if (old != null && old.isNotEmpty) {
         try {
@@ -1027,12 +1128,210 @@ class StudioApiClient implements StudioApiGateway {
     }
 
     try {
-      await _store.writeInstalledThemeBundle(theme.id, base64Encode(bytes));
+      await _store.writeInstalledThemeBundle(
+        theme.id,
+        base64Encode(canonicalZip),
+      );
     } catch (e) {
       restorePreviousBundle();
       throw ApiException('ذخیرهٔ آفلاین بستهٔ قالب ناموفق بود: $e');
     }
     return theme.copyWith(status: 'installed');
+  }
+
+  /// Validates and installs a user-supplied custom Hugo theme from a `.zip` archive.
+  Future<InstalledTheme> importCustomThemeZip(
+    Uint8List zipBytes, {
+    String? repository,
+    bool requireHugoEngine = false,
+  }) async {
+    if (zipBytes.length < 22 || zipBytes[0] != 0x50 || zipBytes[1] != 0x4b) {
+      throw const ApiException('The selected file is not a valid ZIP archive.');
+    }
+    final Map<String, Uint8List> unpacked;
+    try {
+      unpacked = PureDartZip.decodeZipFiles(zipBytes);
+    } catch (e) {
+      throw ApiException('Could not extract ZIP archive: $e');
+    }
+    return importCustomThemeFiles(
+      unpacked,
+      repository: repository,
+      requireHugoEngine: requireHugoEngine,
+    );
+  }
+
+  /// Validates an unpacked custom theme directory against Asan Studio Contract v1
+  /// and Hugo directory structure, tests compilation, and persists it offline.
+  Future<InstalledTheme> importCustomThemeFiles(
+    Map<String, Uint8List> rawFiles, {
+    String? repository,
+    bool requireHugoEngine = false,
+  }) async {
+    final Map<String, Uint8List> files;
+    try {
+      files = _cleanAndUnwrapThemeFiles(rawFiles);
+    } catch (e) {
+      throw ApiException('Invalid file path in theme package: $e');
+    }
+    if (files.isEmpty) {
+      throw const ApiException('The theme package is empty.');
+    }
+
+    final manifestBytes = files['theme.json'];
+    if (manifestBytes == null || manifestBytes.isEmpty) {
+      throw const ApiException(
+        'Missing theme.json in theme root (Asan Studio Theme Contract v1 required).',
+      );
+    }
+
+    final dynamic decodedManifest;
+    try {
+      decodedManifest = jsonDecode(utf8.decode(manifestBytes));
+    } catch (_) {
+      throw const ApiException('theme.json contains invalid JSON.');
+    }
+    if (decodedManifest is! Map<String, dynamic>) {
+      throw const ApiException('theme.json must contain a JSON object.');
+    }
+
+    final rawId = (decodedManifest['id'] as String?)?.trim().toLowerCase() ?? '';
+    final rawName = (decodedManifest['name'] as String?)?.trim() ?? '';
+    final rawVersion =
+        (decodedManifest['version'] as String?)?.trim().isNotEmpty == true
+            ? (decodedManifest['version'] as String).trim()
+            : '1.0.0';
+    final rawContract =
+        (decodedManifest['studioContractVersion'] as String?)?.trim() ?? '';
+
+    if (rawContract != '1') {
+      throw const ApiException(
+        'Unsupported or missing studioContractVersion in theme.json (expected "1").',
+      );
+    }
+    if (!_themeIdSlugPattern.hasMatch(rawId)) {
+      throw const ApiException(
+        'Invalid theme "id" in theme.json (use lowercase letters, numbers, and hyphens).',
+      );
+    }
+    if (rawName.isEmpty) {
+      throw const ApiException('Missing theme "name" in theme.json.');
+    }
+
+    if (!isValidHugoThemeStructure(files.keys.toList())) {
+      throw const ApiException(
+        'Theme structure is not valid Hugo format (requires hugo.toml/json/yaml and layouts/*.html).',
+      );
+    }
+
+    final categories = InstalledTheme.parseCategories(
+      decodedManifest['categories'],
+      decodedManifest['category'],
+    );
+    final tokens = <String, String>{};
+    final rawTokens = decodedManifest['tokens'];
+    if (rawTokens is Map) {
+      rawTokens.forEach((key, value) {
+        if (key is String && value is String && value.trim().isNotEmpty) {
+          tokens[key] = value.trim();
+        }
+      });
+    }
+
+    String? previewUrl;
+    Uint8List? previewBytes;
+    final rawPreviewUrl = (decodedManifest['previewUrl'] as String?)?.trim();
+    final rawPreview = (decodedManifest['preview'] as String?)?.trim();
+    if (rawPreviewUrl != null && rawPreviewUrl.startsWith('https://')) {
+      previewUrl = rawPreviewUrl;
+    } else if (rawPreview != null && rawPreview.startsWith('https://')) {
+      previewUrl = rawPreview;
+    } else {
+      final candidatePath = (rawPreview ?? 'preview.png')
+          .replaceAll('\\', '/')
+          .replaceFirst(RegExp(r'^/+'), '');
+      final imgBytes =
+          files[candidatePath] ??
+          files['preview.png'] ??
+          files['preview.jpg'] ??
+          files['preview.webp'];
+      if (imgBytes != null && imgBytes.isNotEmpty && imgBytes.length <= 1024 * 1024) {
+        previewBytes = imgBytes;
+      }
+    }
+
+    final theme = InstalledTheme(
+      id: rawId,
+      name: rawName,
+      version: rawVersion,
+      description: (decodedManifest['description'] as String? ?? '').trim(),
+      categories: categories,
+      contractVersion: '1',
+      bundleUrl: repository != null && repository.trim().isNotEmpty
+          ? 'github://${repository.trim()}'
+          : 'custom://$rawId',
+      compatible: true,
+      status: 'installed',
+      previewUrl: previewUrl,
+      previewBytes: previewBytes,
+      repository: repository?.trim(),
+      tokens: tokens.isEmpty ? bundledAsanStarterTheme.tokens : tokens,
+    );
+
+    final canonicalZip = PureDartZip.encode(files);
+    final oldBundle = await _store.readInstalledThemeBundle(theme.id);
+    registerLocalThemeBundle(theme.id, canonicalZip);
+    void rollback() {
+      if (oldBundle != null && oldBundle.isNotEmpty) {
+        try {
+          registerLocalThemeBundle(theme.id, base64Decode(oldBundle));
+          return;
+        } catch (_) {}
+      }
+      unregisterLocalThemeBundle(theme.id);
+    }
+
+    try {
+      final validation = await _hugoBuilder(
+        jsonEncode(ContentV2.empty().toJson()),
+        const {},
+        themeId: theme.id,
+      );
+      if (requireHugoEngine && validation == null) {
+        rollback();
+        throw const ApiException(
+          'Hugo engine did not return built output for this custom theme.',
+        );
+      }
+      if (validation != null && !validation.containsKey('index.html')) {
+        rollback();
+        throw const ApiException(
+          'Hugo build succeeded without producing index.html. Check layouts/.',
+        );
+      }
+    } catch (e) {
+      rollback();
+      if (e is ApiException) rethrow;
+      throw ApiException('Custom theme failed Hugo validation: $e');
+    }
+
+    try {
+      await _store.writeInstalledThemeBundle(
+        theme.id,
+        base64Encode(canonicalZip),
+      );
+      final existingCustom = await _store.readCustomThemes();
+      final updatedCustom = [
+        theme,
+        ...existingCustom.where((t) => t.id != theme.id),
+      ];
+      await _store.writeCustomThemes(updatedCustom);
+    } catch (e) {
+      rollback();
+      throw ApiException('Failed to store custom theme offline: $e');
+    }
+
+    return theme;
   }
 
   @override

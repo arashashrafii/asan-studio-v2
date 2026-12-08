@@ -1,0 +1,475 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:asan_studio/core/i18n/studio_localizations.dart';
+import 'package:asan_studio/main.dart';
+import 'package:asan_studio/services/ai_assistant_service.dart';
+import 'package:asan_studio/services/api_client.dart';
+import 'package:asan_studio/services/github_pages_publisher.dart';
+import 'package:asan_studio/services/host_secret_store.dart';
+import 'package:asan_studio/services/local_hugo_engine.dart';
+import 'package:asan_studio/services/offline_media_service.dart';
+import 'package:asan_studio/services/offline_store.dart';
+import 'package:asan_studio/services/pure_dart_zip.dart';
+import 'package:asan_studio/state/publishing_controller.dart';
+import 'package:asan_studio/state/studio_controller.dart';
+import 'package:asan_studio/widgets/account_signin_dialog.dart';
+import 'package:asan_studio/widgets/ai_workflow_dialogs.dart';
+
+class _MemorySecretStore implements HostSecretStore {
+  final Map<String, String> _data = {};
+
+  @override
+  Future<void> deleteSecret(String key) async => _data.remove(key);
+
+  @override
+  Future<String?> readSecret(String key) async => _data[key];
+
+  @override
+  Future<void> writeSecret(String key, String value) async => _data[key] = value;
+}
+
+void main() {
+  group('PureDartZip.decodeStoredFiles', () {
+    test('round-trips multiple UTF-8 and binary entries', () {
+      final original = <String, Uint8List>{
+        'hugo.json': Uint8List.fromList(utf8.encode('{"baseURL":"/"}')),
+        'theme.json': Uint8List.fromList(utf8.encode('{"id":"noir","name":"Noir"}')),
+        'layouts/_default/baseof.html': Uint8List.fromList(
+          utf8.encode('<!doctype html><html>{{ block "main" . }}{{ end }}</html>'),
+        ),
+        'layouts/index.html': Uint8List.fromList(
+          utf8.encode('{{ define "main" }}<h1>سلام دنیا</h1>{{ end }}'),
+        ),
+      };
+
+      final zipBytes = PureDartZip.encode(original);
+      final decoded = PureDartZip.decodeStoredFiles(zipBytes);
+
+      expect(decoded.keys.toSet(), original.keys.toSet());
+      for (final entry in original.entries) {
+        expect(decoded[entry.key], entry.value);
+      }
+    });
+
+    test('rejects invalid or truncated ZIP payloads', () {
+      expect(
+        () => PureDartZip.decodeStoredFiles(Uint8List.fromList([1, 2, 3, 4])),
+        throwsFormatException,
+      );
+      expect(
+        () => PureDartZip.decodeStoredFiles(Uint8List(64)),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('StudioLocaleRegistry world languages', () {
+    test('registers 24 world languages with English default and RTL support', () {
+      expect(StudioLocaleRegistry.defaultLocaleCode, 'en');
+      expect(StudioLocaleRegistry.supported.length, 24);
+
+      const expectedCodes = [
+        'en', 'fa', 'ar', 'es', 'fr', 'de', 'pt', 'it', 'ru', 'tr', 'zh', 'ja',
+        'ko', 'hi', 'ur', 'id', 'nl', 'pl', 'uk', 'vi', 'th', 'sv', 'bn', 'he',
+      ];
+      expect(
+        StudioLocaleRegistry.supported.map((d) => d.code).toList(),
+        containsAll(expectedCodes),
+      );
+
+      for (final rtlCode in ['fa', 'ar', 'ur', 'he']) {
+        expect(
+          StudioLocaleRegistry.resolve(rtlCode).textDirection,
+          TextDirection.rtl,
+          reason: '$rtlCode should be RTL',
+        );
+      }
+      for (final ltrCode in ['en', 'es', 'fr', 'zh', 'ja', 'ru']) {
+        expect(
+          StudioLocaleRegistry.resolve(ltrCode).textDirection,
+          TextDirection.ltr,
+          reason: '$ltrCode should be LTR',
+        );
+      }
+    });
+
+    test('resolves translated strings and localized weekday abbreviations cleanly', () {
+      final es = StudioLocalizations(StudioLocaleRegistry.resolve('es'));
+      final fa = StudioLocalizations(StudioLocaleRegistry.resolve('fa'));
+      final ja = StudioLocalizations(StudioLocaleRegistry.resolve('ja'));
+
+      expect(es.t('nav.overview'), 'Resumen');
+      expect(es.weekdayShort(DateTime.monday), isNotEmpty);
+      expect(es.weekdayShort(DateTime.monday), isNot('Mon'));
+      expect(fa.t('nav.overview'), 'نمای کلی');
+      expect(ja.t('nav.overview'), '概要');
+      expect(ja.weekdayShort(DateTime.monday), '月');
+    });
+  });
+
+  group('GitHubPagesPublisher.backupSourceAndData', () {
+    test('uploads theme source and CMS backup on main while preserving existing tree entries', () async {
+      SharedPreferences.setMockInitialValues({});
+      Map<String, dynamic>? postedTreeBody;
+      Map<String, dynamic>? patchedRefBody;
+
+      final mockClient = MockClient((req) async {
+        final path = req.url.path;
+        if (req.method == 'GET' && path == '/user') {
+          return http.Response(jsonEncode({'login': 'artist-user'}), 200);
+        }
+        if (req.method == 'GET' && path == '/user/repos') {
+          return http.Response(jsonEncode([]), 200);
+        }
+        if (req.method == 'GET' && path == '/repos/artist-user/my-studio-backup') {
+          return http.Response(
+            jsonEncode({'name': 'my-studio-backup', 'default_branch': 'main'}),
+            200,
+          );
+        }
+        if (req.method == 'GET' && path == '/repos/artist-user/my-studio-backup/git/ref/heads/main') {
+          return http.Response(
+            jsonEncode({'object': {'sha': 'commit-1'}}),
+            200,
+          );
+        }
+        if (req.method == 'GET' && path == '/repos/artist-user/my-studio-backup/git/commits/commit-1') {
+          return http.Response(
+            jsonEncode({'tree': {'sha': 'tree-1'}}),
+            200,
+          );
+        }
+        if (req.method == 'GET' && path == '/repos/artist-user/my-studio-backup/git/trees/tree-1') {
+          return http.Response(
+            jsonEncode({
+              'tree': [
+                {'type': 'blob', 'path': 'README.md', 'sha': 'existing-readme-sha'},
+              ],
+            }),
+            200,
+          );
+        }
+        if (req.method == 'POST' && path == '/repos/artist-user/my-studio-backup/git/blobs') {
+          return http.Response(jsonEncode({'sha': 'new-blob-sha'}), 201);
+        }
+        if (req.method == 'POST' && path == '/repos/artist-user/my-studio-backup/git/trees') {
+          postedTreeBody = jsonDecode(req.body) as Map<String, dynamic>;
+          return http.Response(jsonEncode({'sha': 'tree-2'}), 201);
+        }
+        if (req.method == 'POST' && path == '/repos/artist-user/my-studio-backup/git/commits') {
+          return http.Response(jsonEncode({'sha': 'commit-2'}), 201);
+        }
+        if (req.method == 'PATCH' && path == '/repos/artist-user/my-studio-backup/git/refs/heads/main') {
+          patchedRefBody = jsonDecode(req.body) as Map<String, dynamic>;
+          return http.Response(jsonEncode({'object': {'sha': 'commit-2'}}), 200);
+        }
+        return http.Response(jsonEncode({'message': 'Unexpected: ${req.method} $path'}), 500);
+      });
+
+      final publisher = GitHubPagesPublisher(
+        httpClient: mockClient,
+        secretStore: _MemorySecretStore(),
+      );
+      await publisher.connect(token: 'ghp_test_token_1234567890');
+
+      final res = await publisher.backupSourceAndData(
+        derivedRepoSlug: 'my-studio-backup',
+        files: {
+          'themes/noir/theme.json': Uint8List.fromList(utf8.encode('{"id":"noir"}')),
+          'backup/studio-content.json': Uint8List.fromList(utf8.encode('{"site":{}}')),
+        },
+      );
+
+      expect(res.verified, isTrue);
+      expect(res.projectName, 'artist-user/my-studio-backup');
+      expect(res.uploadedFiles, 2);
+      expect(patchedRefBody?['sha'], 'commit-2');
+
+      final entries = (postedTreeBody?['tree'] as List<dynamic>).cast<Map<String, dynamic>>();
+      final paths = entries.map((e) => e['path']).toSet();
+      expect(paths, containsAll(['README.md', 'themes/noir/theme.json', 'backup/studio-content.json']));
+      expect(
+        entries.firstWhere((e) => e['path'] == 'README.md')['sha'],
+        'existing-readme-sha',
+      );
+    });
+  });
+
+  group('Onboarding, Connections, and Post-Theme GitHub Backup UI', () {
+    Future<StudioController> buildController({
+      bool initializeSite = false,
+      MockClient? aiHttpClient,
+    }) async {
+      SharedPreferences.setMockInitialValues({});
+      final store = OfflineStore();
+      final api = StudioApiClient(
+        httpClient: MockClient((_) async => http.Response('[]', 200)),
+      );
+      final publishing = PublishingController(
+        api: api,
+        gitHub: GitHubPagesPublisher(
+          httpClient: MockClient((_) async => http.Response('{}', 404)),
+          secretStore: _MemorySecretStore(),
+        ),
+      );
+      final controller = StudioController(
+        store: store,
+        mediaService: OfflineMediaService(store),
+        api: api,
+        publishing: publishing,
+        aiService: AiAssistantService(
+          httpClient: aiHttpClient ??
+              MockClient((req) async {
+                if (req.url.path == '/api/ai/status') {
+                  return http.Response(
+                    jsonEncode({'available': true, 'model': 'gemini-4-hydrogen'}),
+                    200,
+                  );
+                }
+                return http.Response('{}', 404);
+              }),
+          baseUri: Uri.parse('http://localhost:3000'),
+        ),
+      );
+      await controller.init();
+      if (initializeSite) {
+        await controller.initializeSite('new-site', siteName: 'Test Studio');
+      }
+      return controller;
+    }
+
+    testWidgets('SetupScreen renders first-run Google/Gemini onboarding card without API key input', (tester) async {
+      final controller = await buildController();
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(StudioAdminApp(controller: controller));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('setup_ai_onboarding_card')), findsOneWidget);
+      expect(find.byKey(const ValueKey('setup_google_signin_btn')), findsOneWidget);
+      expect(find.textContaining('Gemini'), findsWidgets);
+      expect(find.byType(TextField), findsOneWidget); // Only the Site Name field
+    });
+
+    testWidgets('Google sign-in dialog displays Cloudflare & GitHub connections and saves email', (tester) async {
+      final controller = await buildController();
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () => showGoogleAccountSignInDialog(context, controller),
+                child: const Text('Open Sign-In'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open Sign-In'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('google_account_email_input')), findsOneWidget);
+      expect(find.byKey(const ValueKey('account_connections_panel')), findsOneWidget);
+      expect(find.byKey(const ValueKey('account_connect_cf_btn')), findsOneWidget);
+      expect(find.byKey(const ValueKey('account_connect_gh_btn')), findsOneWidget);
+      expect(find.textContaining('Cloudflare'), findsWidgets);
+      expect(find.textContaining('GitHub'), findsWidgets);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('google_account_email_input')),
+        'creator@gmail.com',
+      );
+      await tester.tap(find.byKey(const ValueKey('google_account_save_button')));
+      await tester.pumpAndSettle();
+
+      expect(controller.accountEmail, 'creator@gmail.com');
+    });
+
+    testWidgets('AI Theme Generator transitions to GitHub source & data backup guide after creation', (tester) async {
+      final aiClient = MockClient((req) async {
+        if (req.url.path == '/api/ai/status') {
+          return http.Response(jsonEncode({'available': true, 'model': 'gemini-4-hydrogen'}), 200);
+        }
+        if (req.url.path == '/api/ai/generate-theme') {
+          return http.Response(
+            jsonEncode({
+              'theme': {
+                'id': 'noir-editorial',
+                'name': 'Noir Editorial',
+                'version': '1.0.0',
+                'category': 'portfolio',
+                'description': 'High contrast editorial theme.',
+                'tokens': {
+                  'background': '#f7f5f0',
+                  'foreground': '#18181b',
+                  'accent': '#9f1239',
+                },
+              },
+              'files': {
+                'hugo.json': '{"baseURL":"/","disableKinds":["taxonomy","term","RSS","sitemap","404"]}',
+                'theme.json': '{"id":"noir-editorial","name":"Noir Editorial","version":"1.0.0","studioContractVersion":"1"}',
+                'layouts/_default/baseof.html': '<!doctype html><html><body>{{ block "main" . }}{{ end }}</body></html>',
+                'layouts/index.html': '{{ define "main" }}<h1>Home</h1>{{ end }}',
+                'layouts/page/single.html': '{{ define "main" }}<article></article>{{ end }}',
+                'layouts/collection/single.html': '{{ define "main" }}<section></section>{{ end }}',
+                'layouts/item/single.html': '{{ define "main" }}<article></article>{{ end }}',
+                'layouts/partials/studio-data.html': '{{ return (dict) }}',
+              },
+            }),
+            200,
+          );
+        }
+        return http.Response('{}', 404);
+      });
+
+      final controller = await buildController(initializeSite: true, aiHttpClient: aiClient);
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () => showAiThemeGeneratorDialog(
+                  context,
+                  controller,
+                  applyImmediately: false,
+                ),
+                child: const Text('Open Theme AI'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open Theme AI'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey('ai_theme_prompt_input')),
+        'Warm editorial gallery theme',
+      );
+      await tester.tap(find.byKey(const ValueKey('ai_theme_submit_btn')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('ai_theme_backup_guide_dialog')), findsOneWidget);
+      expect(find.byKey(const ValueKey('ai_theme_download_zip_btn')), findsOneWidget);
+      expect(find.byKey(const ValueKey('ai_theme_connect_github_btn')), findsOneWidget);
+      expect(find.byKey(const ValueKey('ai_theme_done_btn')), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('ai_theme_done_btn')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('ai_theme_backup_guide_dialog')), findsNothing);
+    });
+
+    test('Full ZIP backup and restore round-trips both custom theme bundle and site content + media', () async {
+      SharedPreferences.setMockInitialValues({});
+      final store1 = OfflineStore();
+      final api1 = StudioApiClient(
+        httpClient: MockClient((_) async => http.Response('[]', 200)),
+        store: store1,
+        hugoBuilder: (contentJson, media, {String themeId = 'asan-starter'}) async => {
+          'index.html': Uint8List.fromList(utf8.encode('<html>$themeId</html>')),
+        },
+      );
+      final ctrl1 = StudioController(
+        store: store1,
+        mediaService: OfflineMediaService(store1),
+        api: api1,
+      );
+      await ctrl1.init();
+      await ctrl1.initializeSite('new-site', siteName: 'Studio Archive Test');
+      ctrl1.createPage(title: 'Portfolio Page', slug: 'portfolio-page');
+      final uploaded = await ctrl1.uploadImage(
+        base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+        ),
+        alt: 'Test Art',
+      );
+      expect(await ctrl1.saveContent(), isTrue);
+
+      final customZip = PureDartZip.encode({
+        'theme.json': Uint8List.fromList(
+          utf8.encode(
+            jsonEncode({
+              'id': 'archive-theme',
+              'name': 'Archive Theme',
+              'version': '1.0.0',
+              'studioContractVersion': '1',
+              'categories': ['portfolio'],
+            }),
+          ),
+        ),
+        'hugo.toml': Uint8List.fromList(utf8.encode("baseURL = '/'\n")),
+        'layouts/index.html': Uint8List.fromList(utf8.encode('<html>Archive Theme</html>')),
+      });
+      final imported = await ctrl1.importThemeFromZipBytes(customZip);
+      expect(ctrl1.selectedTheme.id, 'archive-theme');
+
+      // Build the same backup payload and verify restore on a wiped clean store.
+      final activeThemeFiles = await ctrl1.readInstalledThemeFiles(imported.id);
+      final archiveFiles = <String, Uint8List>{
+        for (final entry in activeThemeFiles.entries)
+          'themes/${imported.id}/${entry.key}': entry.value,
+        'backup/studio-content.json': Uint8List.fromList(
+          utf8.encode(
+            jsonEncode({
+              'version': 2,
+              'selectedTheme': ctrl1.selectedTheme.toJson(),
+              'content': ctrl1.content!.toJson(),
+              'offlineMedia': ctrl1.mediaService.exportMediaMap(),
+            }),
+          ),
+        ),
+        'asan-studio-backup.json': Uint8List.fromList(
+          utf8.encode(
+            jsonEncode({
+              'version': 3,
+              'selectedThemeId': ctrl1.selectedTheme.id,
+              'selectedTheme': ctrl1.selectedTheme.toJson(),
+              'themes': [ctrl1.selectedTheme.toJson()],
+            }),
+          ),
+        ),
+      };
+      final backupZipBytes = PureDartZip.encode(archiveFiles);
+
+      // Wipe storage completely to simulate restoring onto a new device.
+      SharedPreferences.setMockInitialValues({});
+      unregisterLocalThemeBundle('archive-theme');
+      final store2 = OfflineStore();
+      final media2 = OfflineMediaService(store2);
+      final api2 = StudioApiClient(
+        httpClient: MockClient((_) async => http.Response('[]', 200)),
+        store: store2,
+      );
+      final ctrl2 = StudioController(
+        store: store2,
+        mediaService: media2,
+        api: api2,
+      );
+      await ctrl2.init();
+      await ctrl2.initializeSite('new-site', siteName: 'Blank Before Restore');
+      expect(ctrl2.selectedTheme.id, 'asan-starter');
+
+      await ctrl2.restoreBackup(backupZipBytes, 'asan-studio-backup.zip');
+
+      expect(ctrl2.content?.site.name, 'Studio Archive Test');
+      expect(ctrl2.content?.pages.map((p) => p.slug), contains('portfolio-page'));
+      expect(ctrl2.mediaService.bytesForSrc(uploaded.src), isNotNull);
+      expect(ctrl2.selectedTheme.id, 'archive-theme');
+      expect(await store2.readInstalledThemeBundle('archive-theme'), isNotNull);
+      expect((await store2.readCustomThemes()).map((t) => t.id), contains('archive-theme'));
+    });
+  });
+}

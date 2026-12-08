@@ -6,6 +6,7 @@ import '../models/theme_config.dart';
 import '../state/studio_controller.dart';
 import 'ai_workflow_dialogs.dart';
 import 'studio_ui.dart';
+import 'theme_import_dialog.dart';
 
 class ThemeSettingsPanel extends StatefulWidget {
   final ThemeGateway themeGateway;
@@ -106,7 +107,10 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
         _lastLoadedMaxExtent = -1;
         if (announceCatalog) {
           final names = themes.map((t) => t.name).join(', ');
-          _catalogMessage = '${themes.length} theme(s) detected ($names).';
+          _catalogMessage = context.l10n.tf('themePanel.catalogDetected', {
+            'count': '${themes.length}',
+            'names': names,
+          });
         }
       });
     } catch (_) {
@@ -130,7 +134,7 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
 
   String _presentDiagnostic(String msg) {
     if (msg.contains('not valid JSON')) {
-      return 'Theme configuration file is invalid JSON. Click Apply theme to regenerate it cleanly; your content is preserved.';
+      return context.l10n.t('themePanel.invalidConfigWarning');
     }
     return msg;
   }
@@ -142,7 +146,7 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
         info?.installedThemes.where((t) => t.id == _choice).firstOrNull;
     if (selectedCandidate != null && selectedCandidate.status != 'installed') {
       setState(() {
-        _error = 'Install the theme before activating it.';
+        _error = context.l10n.t('themePanel.installFirstError');
       });
       return;
     }
@@ -196,8 +200,9 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
           configAvailable: current.configAvailable,
         );
         _choice = updated.id;
-        _message =
-            'Theme "${updated.name}" verified & installed. Click Apply theme to activate it.';
+        _message = context.l10n.tf('themePanel.installedReady', {
+          'name': updated.name,
+        });
       });
     } catch (e) {
       if (!mounted) return;
@@ -223,6 +228,26 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
       setState(() {
         _choice = created.id;
         _message = context.l10n.tf('ai.themeSuccess', {'name': created.name});
+      });
+    }
+  }
+
+  Future<void> _handleImportCustomTheme() async {
+    final ctrl = widget.controller;
+    if (ctrl == null) return;
+    final imported = await showCustomThemeImportDialog(
+      context,
+      ctrl,
+      applyImmediately: true,
+    );
+    if (imported != null && mounted) {
+      await _load();
+      if (!mounted) return;
+      setState(() {
+        _choice = imported.id;
+        _message = context.l10n.tf('themeImport.importedMessage', {
+          'name': imported.name,
+        });
       });
     }
   }
@@ -342,7 +367,7 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
                   .map(
                     (c) => DropdownMenuItem(
                       value: c,
-                      child: Text(c == _allCategoryKey ? 'All' : c),
+                      child: Text(c == _allCategoryKey ? l10n.t('app.all') : c),
                     ),
                   )
                   .toList(),
@@ -569,6 +594,16 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
                       size: StudioIconSize.md,
                     ),
                     label: Text(l10n.t('themePanel.createWithAi')),
+                  ),
+                if (widget.controller != null)
+                  OutlinedButton.icon(
+                    key: const ValueKey('theme_panel_import_btn'),
+                    onPressed: _applying ? null : _handleImportCustomTheme,
+                    icon: const Icon(
+                      Icons.folder_zip_outlined,
+                      size: StudioIconSize.md,
+                    ),
+                    label: Text(l10n.t('themePanel.importCustom')),
                   ),
               ],
             ),

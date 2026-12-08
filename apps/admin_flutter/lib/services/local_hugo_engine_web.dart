@@ -30,7 +30,7 @@ external JSPromise<JSString> _listThemes();
 Future<Map<String, Uint8List>?> buildWithLocalHugo(
   String contentJson,
   Map<String, Uint8List> media, {
-  String themeId = 'atelier',
+  String themeId = 'asan-starter',
 }) async {
   try {
     final inputs = [

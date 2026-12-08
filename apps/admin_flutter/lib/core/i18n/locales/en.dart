@@ -33,37 +33,57 @@ const Map<String, String> enStrings = {
       'Switch the admin interface language across all screens. Default is English.',
   'lang.changedTo': 'Interface language switched to {name}.',
 
-  // Account / Google Username Session
+  // Account / Google Username Session & Connections
   'account.signIn': 'Sign in',
   'account.signedInAs': 'Signed in as {email}',
   'account.dialogTitle': 'Google Account Session',
   'account.dialogSubtitle':
-      'Sign in with your Google email so AI tools and zero-config Cloudflare / GitHub fallback publishing work under your username without needing an API key.',
+      'Sign in with your Google username / email to use the built-in Gemini AI assistant automatically — no API key needed. You can also connect Cloudflare and GitHub below to save theme source, back up data, and publish your site.',
   'account.emailLabel': 'Google Email / Username',
   'account.emailHint': 'name@gmail.com',
   'account.emailInvalid': 'Please enter a valid Google email address.',
   'account.signOut': 'Sign out',
   'account.saveAccount': 'Use This Account',
-  'account.signedInBanner': 'Using free Gemini AI as {email}',
-  'account.anonymousBanner': 'Using free Gemini AI (sign in with Google for publishing)',
+  'account.signedInBanner': 'Gemini AI assistant active for {email}',
+  'account.anonymousBanner': 'Gemini AI assistant ready (sign in with Google to personalize & publish)',
   'account.requiredForPublish':
       'Sign in with your Google email first to publish via managed hosting.',
+  'account.connectServicesTitle': 'Cloudflare & GitHub Connections',
+  'account.connectServicesSubtitle':
+      'Connect Cloudflare Pages for hosting and GitHub to store your theme source, back up site data, and publish.',
+  'account.connectCloudflareLabel': 'Cloudflare Pages (Publishing)',
+  'account.connectGitHubLabel': 'GitHub (Theme Source, Data Backup & Hosting)',
+  'account.connectCloudflareBtn': 'Connect Cloudflare',
+  'account.connectGitHubBtn': 'Connect GitHub',
+  'account.openPublishBtn': 'Open Publish Setup',
+  'account.backupNowBtn': 'Back up Theme & Data to GitHub',
+  'account.connectedAs': 'Connected ({name})',
+  'account.notConnectedYet': 'Not connected yet',
+  'account.afterSignInBanner':
+      'Signed in as {email} for Gemini AI. Connect Cloudflare & GitHub in Publish to back up themes & data and deploy.',
 
   // Setup Screen
   'setup.title': 'Set Up Asan Studio',
   'setup.heroTitle': 'Build your personal site completely offline',
   'setup.heroSubtitle':
       'Start from the ready-made sample website or an empty workspace. Every change stays saved on this device until you preview, export ZIP, or publish.',
+  'setup.aiOnboardingTitle': 'Gemini AI Assistant & Connections',
+  'setup.aiOnboardingDesc':
+      'Sign in with your Google username to activate the built-in Gemini AI assistant (no API key needed). Connect Cloudflare & GitHub to keep your theme source, back up site data, and publish.',
+  'setup.aiOnboardingSignedIn':
+      'Gemini AI assistant is active for {email}. Connect Cloudflare & GitHub anytime for backups and publishing.',
+  'setup.signInGoogleBtn': 'Sign in with Google',
+  'setup.manageConnectionsBtn': 'Connections',
   'setup.siteNameLabel': 'Website Name',
-  'setup.siteNameHint': 'e.g. Studio Atelier',
+  'setup.siteNameHint': 'e.g. Studio Asan',
   'setup.themeSectionTitle': 'Choose Website Theme',
   'setup.themeSectionSubtitle':
-      'Pick an installed theme or create a brand-new Hugo theme with free Gemini AI.',
+      'Pick an installed theme, import your own Hugo theme, or create one with Gemini AI.',
   'setup.createEmpty': 'Empty Site',
   'setup.createSample': 'Sample Data',
   'setup.siteInitActivity': 'Initial site setup',
   'setup.siteCreatedMessage': 'Website initialized locally on this device.',
-  'setup.noThemesHint': 'Default Atelier theme will be used.',
+  'setup.noThemesHint': 'Default AsanStarter theme will be used.',
 
   // Navigation & Breadcrumbs
   'nav.overview': 'Overview',
@@ -102,9 +122,9 @@ const Map<String, String> enStrings = {
   'overview.recentActivityTitle': 'Recent Activity',
   'overview.noActivity': 'No recent activity recorded yet.',
   'overview.backupSectionTitle': 'Offline Backup & Restore',
-  'overview.downloadBackup': 'Download Backup (.json)',
-  'overview.restoreBackup': 'Restore Backup',
-  'overview.backupReady': 'Backup file prepared.',
+  'overview.downloadBackup': 'Download Full Backup (.zip)',
+  'overview.restoreBackup': 'Restore Backup (.zip / .json)',
+  'overview.backupReady': 'Full backup archive (.zip) prepared.',
   'overview.backupRestored': 'Backup restored successfully.',
   'overview.backupInvalid': 'Backup file format is not valid.',
 
@@ -275,8 +295,37 @@ const Map<String, String> enStrings = {
   'themePanel.installButton': 'Install & Apply',
   'themePanel.refreshCatalog': 'Refresh Catalog',
   'themePanel.createWithAi': 'Create New Theme with AI',
+  'themePanel.importCustom': 'Import Theme (ZIP / GitHub)',
   'themePanel.switchedLog': 'Switched site theme to {name}',
   'themePanel.appliedSuccess': 'Theme "{name}" is now active.',
+  'themePanel.installFirstError': 'Install the theme before activating it.',
+  'themePanel.installedReady':
+      'Theme "{name}" verified & installed. Click Apply theme to activate it.',
+  'themePanel.catalogDetected': '{count} theme(s) detected ({names}).',
+  'themePanel.invalidConfigWarning':
+      'Theme configuration file is invalid JSON. Click Apply theme to regenerate it cleanly; your content is preserved.',
+  'themeImport.dialogTitle': 'Import Custom Theme',
+  'themeImport.dialogSubtitle':
+      'Import any Hugo theme built to the Asan Studio Contract v1 standard from GitHub (public or private) or a local .zip archive.',
+  'themeImport.tabGitHub': 'GitHub Repository',
+  'themeImport.tabZip': 'Local .zip File',
+  'themeImport.privateGitHubHint':
+      'Enter a public owner/repo below, or connect your GitHub Personal Access Token to browse and import private theme repositories.',
+  'themeImport.refreshRepos': 'Refresh',
+  'themeImport.filterRepos': 'Filter repositories...',
+  'themeImport.privateBadge': 'Private',
+  'themeImport.repoLabel': 'GitHub Repository (owner/repo or URL)',
+  'themeImport.branchLabel': 'Branch (optional)',
+  'themeImport.subdirLabel': 'Subdirectory (optional)',
+  'themeImport.subdirHint': 'e.g. themes/my-theme',
+  'themeImport.zipContractHint':
+      'Choose a .zip archive containing theme.json (studioContractVersion: "1"), Hugo config, and layouts/.',
+  'themeImport.pickZipBtn': 'Choose .zip Archive & Import',
+  'themeImport.applyImmediately': 'Activate imported theme immediately',
+  'themeImport.importing': 'Validating theme contract and compiling with Hugo...',
+  'themeImport.importGitHubBtn': 'Import from GitHub',
+  'themeImport.importedLog': 'Imported custom theme "{name}"',
+  'themeImport.importedMessage': 'Custom theme "{name}" imported and verified!',
 
   // Preview & Hugo Diagnostics
   'preview.title': 'Site Preview',
@@ -368,6 +417,18 @@ const Map<String, String> enStrings = {
       'e.g. Minimalist architectural portfolio in warm bone white, charcoal ink, terracotta accent, serif headings',
   'ai.themeGenerating': 'Designing and validating Hugo theme bundle...',
   'ai.themeSuccess': 'New AI theme "{name}" created and applied!',
+  'ai.themeBackupTitle': 'Theme Created — Save Source & Data to GitHub',
+  'ai.themeBackupDesc':
+      'Your custom theme "{name}" is ready. Back up its theme source files and your site data to GitHub so your design and content are safely preserved.',
+  'ai.themeBackupToGitHub': 'Back up Theme & Data to GitHub',
+  'ai.themeBackupConnecting': 'Backing up theme source and site data to GitHub...',
+  'ai.themeBackupSuccess': 'Backed up theme source and site data to GitHub ({repo}).',
+  'ai.themeConnectGitHubPrompt':
+      'Connect GitHub with a Personal Access Token (repo scope) to save your custom theme source and site data.',
+  'ai.themeConnectAndBackup': 'Connect GitHub & Back Up',
+  'ai.themeDownloadSourceZip': 'Download Theme Source (.zip)',
+  'ai.themeSourceZipReady': 'Theme source ZIP downloaded.',
+  'ai.themeBackupDone': 'Done',
   'ai.pageDialogTitle': 'Create Page with AI',
   'ai.pageDialogSubtitle':
       'Describe the page topic and sections. Gemini will build a complete ContentV2 page with blocks.',

@@ -9,6 +9,7 @@ import '../widgets/asan_studio_logo.dart';
 import '../widgets/help_dialog.dart';
 import '../widgets/language_selector_button.dart';
 import '../widgets/studio_ui.dart';
+import '../widgets/theme_import_dialog.dart';
 
 class SetupScreen extends StatefulWidget {
   final StudioController controller;
@@ -58,6 +59,8 @@ class _SetupScreenState extends State<SetupScreen> {
     final canStart = !busy && _selectedTheme != null;
     final isDark = theme.brightness == Brightness.dark;
 
+    final compactViewport = MediaQuery.sizeOf(context).width < 520;
+
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Colors.transparent,
@@ -83,35 +86,49 @@ class _SetupScreenState extends State<SetupScreen> {
       body: Center(
         child: SingleChildScrollView(
           controller: _mainScroll,
-          padding: const EdgeInsets.all(StudioSpacing.xxl),
+          padding: EdgeInsets.symmetric(
+            horizontal: compactViewport ? StudioSpacing.sm + 4 : StudioSpacing.xxl,
+            vertical: compactViewport ? StudioSpacing.xs : StudioSpacing.xxl,
+          ),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 740),
             child: Card(
+              margin: compactViewport ? EdgeInsets.zero : null,
               child: Padding(
-                padding: const EdgeInsets.all(StudioSpacing.xxxl - 4),
+                padding: EdgeInsets.symmetric(
+                  horizontal: compactViewport ? StudioSpacing.md : StudioSpacing.xxxl - 4,
+                  vertical: compactViewport ? StudioSpacing.sm + 2 : StudioSpacing.xxxl - 4,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Center(
-                      child: AsanStudioLogo(height: 52, iconOnly: true),
+                    Center(
+                      child: AsanStudioLogo(
+                        height: compactViewport ? 24 : 52,
+                        iconOnly: true,
+                      ),
                     ),
-                    const SizedBox(height: StudioSpacing.xl),
+                    SizedBox(
+                      height: compactViewport ? StudioSpacing.xs : StudioSpacing.md,
+                    ),
                     Text(
                       l10n.t('setup.title'),
                       style: theme.textTheme.headlineSmall,
                       textAlign: TextAlign.center,
                     ),
-                    const SizedBox(height: StudioSpacing.sm),
+                    const SizedBox(height: StudioSpacing.xs),
                     Text(
                       l10n.t('setup.heroSubtitle'),
+                      maxLines: compactViewport ? 1 : null,
+                      overflow: compactViewport ? TextOverflow.ellipsis : null,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
                       textAlign: TextAlign.center,
                     ),
                     if (controller.message != null) ...[
-                      const SizedBox(height: StudioSpacing.lg),
+                      const SizedBox(height: StudioSpacing.sm),
                       StudioAlertBanner(
                         tone: controller.messageIsError
                             ? StudioTone.danger
@@ -120,48 +137,225 @@ class _SetupScreenState extends State<SetupScreen> {
                         onDismiss: controller.clearMessage,
                       ),
                     ],
-                    const SizedBox(height: StudioSpacing.xxl),
+                    SizedBox(
+                      height: compactViewport ? StudioSpacing.xs + 2 : StudioSpacing.md,
+                    ),
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final compact = constraints.maxWidth < 460;
+                        final signedIn =
+                            controller.accountEmail != null &&
+                            controller.accountEmail!.isNotEmpty;
+                        final descText = signedIn
+                            ? l10n.tf('setup.aiOnboardingSignedIn', {
+                                'email': controller.accountEmail!,
+                              })
+                            : l10n.t('setup.aiOnboardingDesc');
+                        final actionButton = FilledButton.tonalIcon(
+                          key: const ValueKey('setup_google_signin_btn'),
+                          style: compact
+                              ? FilledButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: StudioSpacing.sm + 2,
+                                    vertical: StudioSpacing.xs,
+                                  ),
+                                )
+                              : null,
+                          onPressed: busy
+                              ? null
+                              : () => showGoogleAccountSignInDialog(
+                                  context,
+                                  controller,
+                                ),
+                          icon: Icon(
+                            signedIn
+                                ? Icons.verified_user_rounded
+                                : Icons.login_rounded,
+                            size: StudioIconSize.sm,
+                          ),
+                          label: Text(
+                            signedIn
+                                ? l10n.t('setup.manageConnectionsBtn')
+                                : l10n.t('setup.signInGoogleBtn'),
+                          ),
+                        );
+                        return Container(
+                          key: const ValueKey('setup_ai_onboarding_card'),
+                          padding: EdgeInsets.symmetric(
+                            horizontal: compact
+                                ? StudioSpacing.sm
+                                : StudioSpacing.sm + 2,
+                            vertical: compact
+                                ? StudioSpacing.xs + 2
+                                : StudioSpacing.sm + 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.surfaceContainerLow,
+                            borderRadius: StudioRadius.medium,
+                            border: Border.all(
+                              color: theme.colorScheme.outlineVariant,
+                            ),
+                          ),
+                          child: compact
+                              ? Row(
+                                  children: [
+                                    Icon(
+                                      Icons.auto_awesome_rounded,
+                                      size: StudioIconSize.sm,
+                                      color: theme.colorScheme.primary,
+                                    ),
+                                    const SizedBox(width: StudioSpacing.xs),
+                                    Expanded(
+                                      child: Text(
+                                        l10n.t('setup.aiOnboardingTitle'),
+                                        style: theme.textTheme.titleSmall,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    const SizedBox(width: StudioSpacing.xs),
+                                    actionButton,
+                                  ],
+                                )
+                              : Row(
+                                  children: [
+                                    Icon(
+                                      Icons.auto_awesome_rounded,
+                                      size: StudioIconSize.sm + 2,
+                                      color: theme.colorScheme.primary,
+                                    ),
+                                    const SizedBox(width: StudioSpacing.sm),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            l10n.t('setup.aiOnboardingTitle'),
+                                            style: theme.textTheme.titleSmall,
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            descText,
+                                            maxLines: 3,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(
+                                                  color: theme.colorScheme
+                                                      .onSurfaceVariant,
+                                                ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: StudioSpacing.sm),
+                                    actionButton,
+                                  ],
+                                ),
+                        );
+                      },
+                    ),
+                    SizedBox(
+                      height: compactViewport ? StudioSpacing.xs + 2 : StudioSpacing.lg,
+                    ),
                     Wrap(
                       alignment: WrapAlignment.spaceBetween,
                       crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: StudioSpacing.sm,
-                      runSpacing: StudioSpacing.sm,
+                      spacing: StudioSpacing.xs,
+                      runSpacing: StudioSpacing.xs,
                       children: [
                         Text(
                           l10n.t('setup.themeSectionTitle'),
                           style: theme.textTheme.titleSmall,
                         ),
-                        FilledButton.tonalIcon(
-                          key: const ValueKey('setup_ai_theme_btn'),
-                          onPressed: busy
-                              ? null
-                              : () async {
-                                  final created =
-                                      await showAiThemeGeneratorDialog(
-                                    context,
-                                    controller,
-                                    applyImmediately: false,
-                                  );
-                                  if (created != null && mounted) {
-                                    setState(() => _selectedTheme = created);
-                                  }
-                                },
-                          icon: const Icon(
-                            Icons.auto_awesome_rounded,
-                            size: StudioIconSize.sm,
-                          ),
-                          label: Text(l10n.t('themePanel.createWithAi')),
+                        Wrap(
+                          spacing: StudioSpacing.xs,
+                          runSpacing: StudioSpacing.xs,
+                          children: [
+                            OutlinedButton.icon(
+                              key: const ValueKey('setup_import_theme_btn'),
+                              style: compactViewport
+                                  ? OutlinedButton.styleFrom(
+                                      visualDensity: VisualDensity.compact,
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: StudioSpacing.sm,
+                                        vertical: StudioSpacing.xs,
+                                      ),
+                                    )
+                                  : null,
+                              onPressed: busy
+                                  ? null
+                                  : () async {
+                                      final imported =
+                                          await showCustomThemeImportDialog(
+                                        context,
+                                        controller,
+                                        applyImmediately: false,
+                                      );
+                                      if (imported != null && mounted) {
+                                        setState(() => _selectedTheme = imported);
+                                      }
+                                    },
+                              icon: const Icon(
+                                Icons.folder_zip_outlined,
+                                size: StudioIconSize.sm,
+                              ),
+                              label: Text(l10n.t('themePanel.importCustom')),
+                            ),
+                            FilledButton.tonalIcon(
+                              key: const ValueKey('setup_ai_theme_btn'),
+                              style: compactViewport
+                                  ? FilledButton.styleFrom(
+                                      visualDensity: VisualDensity.compact,
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: StudioSpacing.sm,
+                                        vertical: StudioSpacing.xs,
+                                      ),
+                                    )
+                                  : null,
+                              onPressed: busy
+                                  ? null
+                                  : () async {
+                                      final created =
+                                          await showAiThemeGeneratorDialog(
+                                        context,
+                                        controller,
+                                        applyImmediately: false,
+                                      );
+                                      if (created != null && mounted) {
+                                        setState(() => _selectedTheme = created);
+                                      }
+                                    },
+                              icon: const Icon(
+                                Icons.auto_awesome_rounded,
+                                size: StudioIconSize.sm,
+                              ),
+                              label: Text(l10n.t('themePanel.createWithAi')),
+                            ),
+                          ],
                         ),
                       ],
                     ),
-                    const SizedBox(height: StudioSpacing.xs),
+                    SizedBox(
+                      height: compactViewport ? 2 : StudioSpacing.xs,
+                    ),
                     Text(
                       l10n.t('setup.themeSectionSubtitle'),
+                      maxLines: compactViewport ? 1 : null,
+                      overflow: compactViewport ? TextOverflow.ellipsis : null,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
-                    const SizedBox(height: StudioSpacing.sm),
+                    SizedBox(
+                      height: compactViewport ? StudioSpacing.xs + 2 : StudioSpacing.sm,
+                    ),
                     if (themes.isEmpty && !controller.themesLoaded)
                       Padding(
                         padding: const EdgeInsets.symmetric(
