@@ -33,6 +33,13 @@ class MediaGalleryEditor extends StatefulWidget {
 class _MediaGalleryEditorState extends State<MediaGalleryEditor> {
   final _picker = ImagePicker();
   bool _uploading = false;
+  final Map<String, int> _aiFieldRev = {};
+
+  void _bumpRev(String key) {
+    setState(() {
+      _aiFieldRev[key] = (_aiFieldRev[key] ?? 0) + 1;
+    });
+  }
 
   Future<void> _pickAndUpload() async {
     if (widget.readOnly || _uploading) return;
@@ -184,32 +191,79 @@ class _MediaGalleryEditorState extends State<MediaGalleryEditor> {
               final fieldsColumn = Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  TextFormField(
-                    key: ValueKey('alt_${img.src}_$index'),
-                    initialValue: img.alt,
-                    enabled: !widget.readOnly,
-                    decoration: InputDecoration(
-                      labelText: l10n.t('mediaGallery.altLabel'),
-                      isDense: true,
-                    ),
-                    onChanged: (v) => _updateItem(
-                      index,
-                      img.copyWith(alt: v),
-                    ),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: TextFormField(
+                          key: ValueKey(
+                            'alt_${img.src}_${index}_${_aiFieldRev['${index}_alt'] ?? 0}',
+                          ),
+                          initialValue: img.alt,
+                          enabled: !widget.readOnly,
+                          decoration: InputDecoration(
+                            labelText: l10n.t('mediaGallery.altLabel'),
+                            isDense: true,
+                          ),
+                          onChanged: (v) => _updateItem(
+                            index,
+                            img.copyWith(alt: v),
+                          ),
+                        ),
+                      ),
+                      if (!widget.readOnly) ...[
+                        const SizedBox(width: StudioSpacing.xs),
+                        AiFieldButton(
+                          controller: widget.controller,
+                          fieldLabel: l10n.t('mediaGallery.altLabel'),
+                          fieldKind: 'text',
+                          initialValue: img.alt,
+                          onApplyText: (txt) {
+                            _updateItem(index, img.copyWith(alt: txt));
+                            _bumpRev('${index}_alt');
+                          },
+                        ),
+                      ],
+                    ],
                   ),
                   const SizedBox(height: StudioSpacing.sm),
-                  TextFormField(
-                    key: ValueKey('title_${img.src}_$index'),
-                    initialValue: img.title ?? '',
-                    enabled: !widget.readOnly,
-                    decoration: InputDecoration(
-                      labelText: l10n.t('itemEditor.itemTitleLabel'),
-                      isDense: true,
-                    ),
-                    onChanged: (v) => _updateItem(
-                      index,
-                      img.copyWith(title: v, clearTitle: v.isEmpty),
-                    ),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: TextFormField(
+                          key: ValueKey(
+                            'title_${img.src}_${index}_${_aiFieldRev['${index}_title'] ?? 0}',
+                          ),
+                          initialValue: img.title ?? '',
+                          enabled: !widget.readOnly,
+                          decoration: InputDecoration(
+                            labelText: l10n.t('itemEditor.itemTitleLabel'),
+                            isDense: true,
+                          ),
+                          onChanged: (v) => _updateItem(
+                            index,
+                            img.copyWith(title: v, clearTitle: v.isEmpty),
+                          ),
+                        ),
+                      ),
+                      if (!widget.readOnly) ...[
+                        const SizedBox(width: StudioSpacing.xs),
+                        AiFieldButton(
+                          controller: widget.controller,
+                          fieldLabel: l10n.t('itemEditor.itemTitleLabel'),
+                          fieldKind: 'text',
+                          initialValue: img.title ?? '',
+                          onApplyText: (txt) {
+                            _updateItem(
+                              index,
+                              img.copyWith(title: txt, clearTitle: txt.isEmpty),
+                            );
+                            _bumpRev('${index}_title');
+                          },
+                        ),
+                      ],
+                    ],
                   ),
                 ],
               );

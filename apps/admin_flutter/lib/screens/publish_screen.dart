@@ -38,13 +38,12 @@ class _PublishScreenState extends State<PublishScreen>
   StreamSubscription<String>? _cfCallbackSub;
 
   // GitHub Pages fields
-  final TextEditingController _ghTokenController = TextEditingController();
+  final TextEditingController _ghUserController = TextEditingController();
   final TextEditingController _ghRepoController = TextEditingController();
   final TextEditingController _ghBranchController = TextEditingController(
     text: 'gh-pages',
   );
   bool _ghShowOptions = false;
-  bool _ghObscureToken = true;
   bool _ghHydrated = false;
 
   // ArvanCloud fields
@@ -130,6 +129,9 @@ class _PublishScreenState extends State<PublishScreen>
     if (!_ghHydrated) {
       final gh = c.gitHubStatus;
       if (gh != null) {
+        if ((gh.username ?? '').isNotEmpty && _ghUserController.text.isEmpty) {
+          _ghUserController.text = gh.username!;
+        }
         if ((gh.repoName ?? '').isNotEmpty) {
           _ghRepoController.text = gh.repoName!;
         } else if (defaultSlug.isNotEmpty) {
@@ -196,7 +198,7 @@ class _PublishScreenState extends State<PublishScreen>
     _callbackController.dispose();
     _cfTokenController.dispose();
     _cfProjectController.dispose();
-    _ghTokenController.dispose();
+    _ghUserController.dispose();
     _ghRepoController.dispose();
     _ghBranchController.dispose();
     _arvanAccessController.dispose();
@@ -253,21 +255,20 @@ class _PublishScreenState extends State<PublishScreen>
   }
 
   Future<void> _submitGitHubConnect(StudioLocalizations l10n) async {
-    final token = _ghTokenController.text.trim();
-    if (token.isEmpty) {
+    final username = _ghUserController.text.trim();
+    if (username.isEmpty) {
       widget.controller.showMessage(
-        l10n.t('publish.ghTokenRequired'),
+        l10n.t('publish.ghUsernameRequired'),
         isError: true,
       );
       return;
     }
-    await widget.controller.connectGitHub(
-      token: token,
+    await widget.controller.connectGitHubByUsername(
+      username: username,
       repoName: _ghRepoController.text.trim(),
       branch: _ghBranchController.text.trim(),
     );
     if (mounted && widget.controller.isGitHubConnected) {
-      _ghTokenController.clear();
       final status = widget.controller.gitHubStatus;
       if (status?.repoName != null && status!.repoName!.isNotEmpty) {
         _ghRepoController.text = status.repoName!;
@@ -494,8 +495,7 @@ class _PublishScreenState extends State<PublishScreen>
             ),
             const SizedBox(height: StudioSpacing.md),
           ],
-          if (!connected &&
-              (_cfShowOptions || !controller.cloudflareOAuthConfigured)) ...[
+          if (!connected && _cfShowOptions) ...[
             Wrap(
               spacing: StudioSpacing.sm,
               runSpacing: StudioSpacing.xs,
@@ -635,7 +635,7 @@ class _PublishScreenState extends State<PublishScreen>
             runSpacing: StudioSpacing.sm,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              if (!connected && !_cfUseTokenAuth)
+              if (!connected && _cfShowOptions && !_cfUseTokenAuth)
                 FilledButton.icon(
                   onPressed: controller.busy
                       ? null
@@ -643,7 +643,7 @@ class _PublishScreenState extends State<PublishScreen>
                   icon: const Icon(Icons.cloud_outlined),
                   label: Text(l10n.t('publish.connectOAuth')),
                 ),
-              if (!connected && _cfUseTokenAuth)
+              if (!connected && _cfShowOptions && _cfUseTokenAuth)
                 FilledButton.icon(
                   onPressed: controller.busy
                       ? null
@@ -829,41 +829,16 @@ class _PublishScreenState extends State<PublishScreen>
             ),
             const SizedBox(height: StudioSpacing.md),
             TextField(
-              controller: _ghTokenController,
+              key: const ValueKey('gh_username_input'),
+              controller: _ghUserController,
               enabled: !controller.busy,
-              obscureText: _ghObscureToken,
+              textDirection: TextDirection.ltr,
               decoration: InputDecoration(
-                labelText: l10n.t('publish.ghTokenLabel'),
-                hintText: 'ghp_... / github_pat_...',
-                suffixIcon: IconButton(
-                  tooltip: _ghObscureToken
-                      ? l10n.t('app.show')
-                      : l10n.t('app.hide'),
-                  icon: Icon(
-                    _ghObscureToken
-                        ? Icons.visibility_outlined
-                        : Icons.visibility_off_outlined,
-                  ),
-                  onPressed: () =>
-                      setState(() => _ghObscureToken = !_ghObscureToken),
-                ),
+                labelText: l10n.t('publish.ghUsernameLabel'),
+                hintText: l10n.t('publish.ghUsernameHint'),
+                prefixIcon: const Icon(Icons.alternate_email_rounded),
               ),
               onSubmitted: (_) => _submitGitHubConnect(l10n),
-            ),
-            const SizedBox(height: StudioSpacing.sm),
-            _TokenGuideBox(
-              title: l10n.t('publish.ghTokenGuideTitle'),
-              steps: [
-                l10n.t('publish.ghTokenStep1'),
-                l10n.t('publish.ghTokenStep2'),
-                l10n.t('publish.ghTokenStep3'),
-              ],
-              actionLabel: l10n.t('publish.ghCreateTokenLink'),
-              onOpenGuide: () => launchUrl(
-                Uri.parse(
-                  'https://github.com/settings/tokens/new?description=Asan%20Studio&scopes=repo',
-                ),
-              ),
             ),
             const SizedBox(height: StudioSpacing.md),
           ],

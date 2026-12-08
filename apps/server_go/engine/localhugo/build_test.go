@@ -155,13 +155,13 @@ func TestLocalHugoBuildSaraSample(t *testing.T) {
 	}
 }
 
-func TestDiscoverThemesAndBuildCorporate(t *testing.T) {
+func TestDiscoverThemesAndBuildStarter(t *testing.T) {
 	themes, err := DiscoverThemes()
 	if err != nil {
 		t.Fatalf("discover themes: %v", err)
 	}
-	if len(themes) < 2 {
-		t.Fatalf("expected at least 2 themes (asan-starter + corporate), got %d", len(themes))
+	if len(themes) < 1 {
+		t.Fatalf("expected at least 1 theme (asan-starter), got %d", len(themes))
 	}
 	if themes[0].ID != "asan-starter" {
 		t.Fatalf("expected asan-starter first, got %q", themes[0].ID)
@@ -170,18 +170,14 @@ func TestDiscoverThemesAndBuildCorporate(t *testing.T) {
 	if err != nil || legacyMeta.ID != "asan-starter" {
 		t.Fatalf("expected legacy atelier to resolve to asan-starter, got %q (%v)", legacyMeta.ID, err)
 	}
-	var corp *ThemeManifest
-	for i := range themes {
-		if themes[i].ID == "corporate" {
-			corp = &themes[i]
-			break
+	for _, th := range themes {
+		if th.ID == "corporate" {
+			t.Fatalf("deleted corporate theme should not be embedded or discovered")
 		}
 	}
-	if corp == nil {
-		t.Fatalf("corporate theme not discovered")
-	}
-	if corp.PreviewBase64 == "" || corp.PreviewMime != "image/png" {
-		t.Fatalf("expected corporate preview png, got mime=%q len=%d", corp.PreviewMime, len(corp.PreviewBase64))
+	starter := themes[0]
+	if starter.PreviewBase64 == "" || starter.PreviewMime != "image/png" {
+		t.Fatalf("expected asan-starter preview png, got mime=%q len=%d", starter.PreviewMime, len(starter.PreviewBase64))
 	}
 
 	samplePath := filepath.Join("..", "..", "..", "admin_flutter", "assets", "sample", "sara_rahanjam.json")
@@ -193,22 +189,21 @@ func TestDiscoverThemesAndBuildCorporate(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(work, "content.json"), raw, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(work, "theme.txt"), []byte("corporate"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(work, "theme.txt"), []byte("asan-starter"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.MkdirAll(filepath.Join(work, "public"), 0755); err != nil {
 		t.Fatal(err)
 	}
 	if err := Build(work); err != nil {
-		t.Fatalf("build with corporate theme: %v", err)
+		t.Fatalf("build with asan-starter theme: %v", err)
 	}
 	indexHTML, err := os.ReadFile(filepath.Join(work, "output", "index.html"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	rendered := string(indexHTML)
-	if !strings.Contains(rendered, "corp-hero") || !strings.Contains(rendered, "#1e40af") {
-		t.Fatalf("expected corporate template markup and accent token in rendered index.html")
+	if len(indexHTML) == 0 {
+		t.Fatalf("expected non-empty rendered index.html")
 	}
 
 	badWork := t.TempDir()

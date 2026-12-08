@@ -4,12 +4,14 @@ import '../core/theme/design_tokens.dart';
 import '../models/content_v2.dart';
 import '../state/studio_controller.dart';
 import '../services/ai_assistant_service.dart';
+import 'account_signin_dialog.dart';
 
 /// Compact AI button placed right next to editable CMS fields.
 class AiFieldButton extends StatelessWidget {
   final StudioController controller;
   final String fieldLabel;
   final String fieldKind; // 'text' | 'richText' | 'image' | 'gallery'
+  final String? fieldSkill;
   final String? initialValue;
   final ValueChanged<String>? onApplyText;
   final ValueChanged<MediaRef>? onInsertImage;
@@ -19,6 +21,7 @@ class AiFieldButton extends StatelessWidget {
     required this.controller,
     required this.fieldLabel,
     this.fieldKind = 'text',
+    this.fieldSkill,
     this.initialValue,
     this.onApplyText,
     this.onInsertImage,
@@ -37,6 +40,7 @@ class AiFieldButton extends StatelessWidget {
           controller: controller,
           fieldLabel: fieldLabel,
           fieldKind: fieldKind,
+          fieldSkill: fieldSkill,
           initialValue: initialValue,
           onApplyText: onApplyText,
           onInsertImage: onInsertImage,
@@ -57,16 +61,20 @@ Future<void> showAiFieldChatDialog({
   required StudioController controller,
   required String fieldLabel,
   String fieldKind = 'text',
+  String? fieldSkill,
   String? initialValue,
   ValueChanged<String>? onApplyText,
   ValueChanged<MediaRef>? onInsertImage,
 }) async {
+  final signedIn = await ensureAiGoogleSignIn(context, controller);
+  if (!signedIn || !context.mounted) return;
   await showDialog<void>(
     context: context,
     builder: (dialogContext) => _AiFieldChatDialog(
       controller: controller,
       fieldLabel: fieldLabel,
       fieldKind: fieldKind,
+      fieldSkill: fieldSkill,
       initialValue: initialValue,
       onApplyText: onApplyText,
       onInsertImage: onInsertImage,
@@ -92,6 +100,7 @@ class _AiFieldChatDialog extends StatefulWidget {
   final StudioController controller;
   final String fieldLabel;
   final String fieldKind;
+  final String? fieldSkill;
   final String? initialValue;
   final ValueChanged<String>? onApplyText;
   final ValueChanged<MediaRef>? onInsertImage;
@@ -100,6 +109,7 @@ class _AiFieldChatDialog extends StatefulWidget {
     required this.controller,
     required this.fieldLabel,
     required this.fieldKind,
+    this.fieldSkill,
     this.initialValue,
     this.onApplyText,
     this.onInsertImage,
@@ -157,6 +167,8 @@ class _AiFieldChatDialogState extends State<_AiFieldChatDialog> {
         fieldContext: {
           'fieldLabel': widget.fieldLabel,
           'fieldKind': widget.fieldKind,
+          if (widget.fieldSkill != null && widget.fieldSkill!.isNotEmpty)
+            'fieldSkill': widget.fieldSkill!,
           if (widget.initialValue != null && widget.initialValue!.isNotEmpty)
             'currentValue': widget.initialValue,
         },
@@ -242,7 +254,6 @@ class _AiFieldChatDialogState extends State<_AiFieldChatDialog> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final scheme = Theme.of(context).colorScheme;
-    final email = widget.controller.accountEmail;
 
     return Dialog(
       child: ConstrainedBox(
@@ -286,16 +297,6 @@ class _AiFieldChatDialogState extends State<_AiFieldChatDialog> {
                     icon: const Icon(Icons.close_rounded),
                   ),
                 ],
-              ),
-              const SizedBox(height: StudioSpacing.sm),
-              Text(
-                email != null && email.isNotEmpty
-                    ? l10n.tf('account.signedInBanner', {'email': email})
-                    : l10n.t('account.anonymousBanner'),
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: scheme.primary,
-                      fontWeight: FontWeight.w600,
-                    ),
               ),
               const SizedBox(height: StudioSpacing.md),
               if (widget.onInsertImage != null && widget.onApplyText != null)

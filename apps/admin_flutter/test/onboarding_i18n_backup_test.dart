@@ -245,45 +245,43 @@ void main() {
       return controller;
     }
 
-    testWidgets('SetupScreen renders first-run Google/Gemini onboarding card without API key input', (tester) async {
+    testWidgets('SetupScreen stays simple without AI sign-in card or API key input', (tester) async {
       final controller = await buildController();
       addTearDown(controller.dispose);
 
       await tester.pumpWidget(StudioAdminApp(controller: controller));
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('setup_ai_onboarding_card')), findsOneWidget);
-      expect(find.byKey(const ValueKey('setup_google_signin_btn')), findsOneWidget);
-      expect(find.textContaining('Gemini'), findsWidgets);
+      expect(find.byKey(const ValueKey('setup_ai_onboarding_card')), findsNothing);
+      expect(find.byKey(const ValueKey('setup_google_signin_btn')), findsNothing);
       expect(find.byType(TextField), findsOneWidget); // Only the Site Name field
     });
 
-    testWidgets('Google sign-in dialog displays Cloudflare & GitHub connections and saves email', (tester) async {
+    testWidgets('ensureAiGoogleSignIn prompts inline Google sign-in when signed out and unlocks AI once signed in', (tester) async {
       final controller = await buildController();
       addTearDown(controller.dispose);
+      bool? lastGateResult;
 
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: Builder(
               builder: (context) => ElevatedButton(
-                onPressed: () => showGoogleAccountSignInDialog(context, controller),
-                child: const Text('Open Sign-In'),
+                onPressed: () async {
+                  lastGateResult = await ensureAiGoogleSignIn(context, controller);
+                },
+                child: const Text('Trigger AI'),
               ),
             ),
           ),
         ),
       );
 
-      await tester.tap(find.text('Open Sign-In'));
+      await tester.tap(find.text('Trigger AI'));
       await tester.pumpAndSettle();
 
       expect(find.byKey(const ValueKey('google_account_email_input')), findsOneWidget);
-      expect(find.byKey(const ValueKey('account_connections_panel')), findsOneWidget);
-      expect(find.byKey(const ValueKey('account_connect_cf_btn')), findsOneWidget);
-      expect(find.byKey(const ValueKey('account_connect_gh_btn')), findsOneWidget);
-      expect(find.textContaining('Cloudflare'), findsWidgets);
-      expect(find.textContaining('GitHub'), findsWidgets);
+      expect(find.byKey(const ValueKey('account_connections_panel')), findsNothing);
 
       await tester.enterText(
         find.byKey(const ValueKey('google_account_email_input')),
@@ -292,10 +290,18 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('google_account_save_button')));
       await tester.pumpAndSettle();
 
+      expect(lastGateResult, isTrue);
       expect(controller.accountEmail, 'creator@gmail.com');
+
+      // Subsequent AI calls proceed immediately without prompting again.
+      lastGateResult = null;
+      await tester.tap(find.text('Trigger AI'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('google_account_email_input')), findsNothing);
+      expect(lastGateResult, isTrue);
     });
 
-    testWidgets('AI Theme Generator transitions to GitHub source & data backup guide after creation', (tester) async {
+    testWidgets('AI Theme Generator gates on Google sign-in and uses GitHub username (no PAT token) for backup', (tester) async {
       final aiClient = MockClient((req) async {
         if (req.url.path == '/api/ai/status') {
           return http.Response(jsonEncode({'available': true, 'model': 'gemini-4-hydrogen'}), 200);
@@ -352,7 +358,15 @@ void main() {
         ),
       );
 
+      // Tapping Theme AI while signed out prompts Google sign-in first.
       await tester.tap(find.text('Open Theme AI'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('google_account_email_input')), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('google_account_email_input')),
+        'creator@gmail.com',
+      );
+      await tester.tap(find.byKey(const ValueKey('google_account_save_button')));
       await tester.pumpAndSettle();
 
       await tester.enterText(
@@ -366,6 +380,10 @@ void main() {
       expect(find.byKey(const ValueKey('ai_theme_download_zip_btn')), findsOneWidget);
       expect(find.byKey(const ValueKey('ai_theme_connect_github_btn')), findsOneWidget);
       expect(find.byKey(const ValueKey('ai_theme_done_btn')), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('ai_theme_connect_github_btn')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('ai_theme_gh_username_input')), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('ai_theme_done_btn')));
       await tester.pumpAndSettle();

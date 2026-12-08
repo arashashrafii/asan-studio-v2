@@ -350,115 +350,46 @@ function buildGoServer() {
   });
 }
 
-function copyDirRecursiveSync(src, dest) {
-  ensureDir(dest);
-  for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
-    const srcPath = path.join(src, entry.name);
-    const destPath = path.join(dest, entry.name);
-    if (entry.isDirectory()) {
-      copyDirRecursiveSync(srcPath, destPath);
-    } else {
-      fs.copyFileSync(srcPath, destPath);
-    }
-  }
-}
-
-function ensureFallbackCorporateTheme(starterDir, corporateDir) {
-  ensureDir(corporateDir);
-  if (fs.existsSync(path.join(starterDir, 'hugo.json'))) {
-    fs.copyFileSync(path.join(starterDir, 'hugo.json'), path.join(corporateDir, 'hugo.json'));
-  } else {
-    fs.writeFileSync(
-      path.join(corporateDir, 'hugo.json'),
-      JSON.stringify(
-        {
-          baseURL: '/',
-          disableKinds: ['taxonomy', 'term', 'RSS', 'sitemap', '404'],
-          enableRobotsTXT: false,
-        },
-        null,
-        2,
-      ) + '\n',
-    );
-  }
-  const starterLayouts = path.join(starterDir, 'layouts');
-  const corpLayouts = path.join(corporateDir, 'layouts');
-  if (fs.existsSync(starterLayouts)) {
-    copyDirRecursiveSync(starterLayouts, corpLayouts);
-  }
-  const corpIndexPath = path.join(corpLayouts, 'index.html');
-  if (fs.existsSync(corpIndexPath)) {
-    const raw = fs.readFileSync(corpIndexPath, 'utf8');
-    fs.writeFileSync(corpIndexPath, raw.replace(/<section class="hero[^"]*">/g, '<section class="hero corp-hero">'));
-  }
-  const previewPath = path.join(corporateDir, 'preview.png');
-  if (!fs.existsSync(previewPath)) {
-    fs.writeFileSync(previewPath, makeSolidPng(320, 240, [30, 64, 175], [248, 250, 252]));
-  }
-  fs.writeFileSync(
-    path.join(corporateDir, 'theme.json'),
-    JSON.stringify(
-      {
-        id: 'corporate',
-        name: 'Corporate',
-        version: '1.0.0',
-        studioContractVersion: '1',
-        category: 'business',
-        description: 'Structured business and studio theme with crisp navy accents.',
-        preview: 'preview.png',
-        tokens: {
-          background: '#f8fafc',
-          foreground: '#0f172a',
-          accent: '#1e40af',
-        },
-        license: 'MIT',
-        repository: 'https://github.com/arashashrafii/asan-theme-corporate',
-      },
-      null,
-      2,
-    ) + '\n',
-  );
-  fs.writeFileSync(
-    path.join(corporateDir, 'README.md'),
-    '# Corporate\n\nStructured business and studio theme for Asan Studio.\n',
-  );
-}
-
 function ensurePublicThemes(env) {
   const themeZip = path.join(FLUTTER_DIR_APP, 'assets', 'themes', 'asan-starter-1.0.0.zip');
   const starterDir = path.join(ROOT_DIR, 'apps', 'site', 'themes', 'asan-starter');
-  const corporateDir = path.join(ROOT_DIR, 'apps', 'site', 'themes', 'corporate');
+  const staleCorporateDir = path.join(ROOT_DIR, 'apps', 'site', 'themes', 'corporate');
+  if (fs.existsSync(staleCorporateDir)) {
+    fs.rmSync(staleCorporateDir, { recursive: true, force: true });
+  }
   const starterOk =
     fs.existsSync(themeZip) &&
     fs.existsSync(path.join(starterDir, 'hugo.json')) &&
     fs.existsSync(path.join(starterDir, 'layouts', '_default', 'baseof.html'));
-  const corporateOk =
-    fs.existsSync(path.join(corporateDir, 'hugo.json')) &&
-    fs.existsSync(path.join(corporateDir, 'layouts', '_default', 'baseof.html'));
-  if (starterOk && corporateOk) return;
+  if (starterOk) return;
 
-  log('Preparing public Hugo theme assets (asan-starter & corporate)...');
-  run('bash', [path.join(ROOT_DIR, 'scripts', 'prepare-theme-assets.sh')], { env });
-  if (!fs.existsSync(path.join(corporateDir, 'hugo.json')) || !fs.existsSync(path.join(corporateDir, 'layouts', '_default', 'baseof.html'))) {
-    const tmpCorp = path.join(TOOLCHAIN_DIR, `.corporate-stage-${process.pid}`);
-    fs.rmSync(tmpCorp, { recursive: true, force: true });
-    const gitEnv = { ...env, GIT_TERMINAL_PROMPT: '0' };
-    try {
-      run('git', ['clone', '-q', 'https://github.com/arashashrafii/asan-theme-corporate.git', tmpCorp], { env: gitEnv });
+  log('Preparing public Hugo theme assets (asan-starter)...');
+  const gitEnv = { ...env, GIT_TERMINAL_PROMPT: '0' };
+  try {
+    run('bash', [path.join(ROOT_DIR, 'scripts', 'prepare-theme-assets.sh')], { env: gitEnv });
+  } catch (err) {
+    log(`Theme asset script partially failed (${err.message}); verifying local theme bundles...`);
+  }
+  if (
+    !fs.existsSync(themeZip) ||
+    !fs.existsSync(path.join(starterDir, 'hugo.json')) ||
+    !fs.existsSync(path.join(starterDir, 'layouts', '_default', 'baseof.html'))
+  ) {
+    ensureDir(path.dirname(themeZip));
+    ensureDir(starterDir);
+    if (!fs.existsSync(themeZip)) {
       run(
-        'bash',
+        'curl',
         [
-          '-c',
-          `git -C "${tmpCorp}" archive 7903d2a745ffbdba26272256213ff7a2a175bdd6 | tar -xf - -C "${corporateDir}"`,
+          '-fsSL',
+          'https://github.com/arashashrafii/asan-starter-theme/releases/download/v1.0.0/asan-starter-1.0.0.zip',
+          '-o',
+          themeZip,
         ],
         { env: gitEnv },
       );
-    } catch (err) {
-      log(`Remote corporate theme unavailable (${err.message}); scaffolding local corporate theme...`);
-      ensureFallbackCorporateTheme(starterDir, corporateDir);
-    } finally {
-      fs.rmSync(tmpCorp, { recursive: true, force: true });
     }
+    run('unzip', ['-oq', themeZip, '-d', starterDir], { env: gitEnv });
   }
 }
 
@@ -799,7 +730,7 @@ const WARMUP_HTML = `<!doctype html><html lang="en" dir="ltr"><head><meta charse
 function createWarmupHandler() {
   return (req, res) => {
     if ((req.url || '').startsWith('/api/')) {
-      res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.writeHead(425, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end('{"error":"Server is starting up"}');
       return;
     }

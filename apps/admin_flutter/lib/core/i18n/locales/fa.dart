@@ -38,48 +38,34 @@ const Map<String, String> faStrings = {
   'account.signedInAs': 'ورود با {email}',
   'account.dialogTitle': 'حساب کاربری گوگل',
   'account.dialogSubtitle':
-      'با ایمیل / نام کاربری گوگل خود وارد شوید تا دستیار هوش مصنوعی جمنای بدون نیاز به API Key با حساب شما کار کند. همچنین می‌توانید برای نگهداری سورس قالب، بکاپ داده‌ها و انتشار سایت به کلودفلر و گیت‌هاب متصل شوید.',
+      'ایمیل گوگل خود را وارد کنید تا امکانات هوش مصنوعی و انتشار سریع فعال شود.',
+  'account.aiLoginTitle': 'ورود با گوگل برای استفاده از هوش مصنوعی',
+  'account.aiLoginPrompt':
+      'برای استفاده از امکانات هوش مصنوعی، لطفاً با ایمیل گوگل خود وارد شوید (بدون نیاز به کلید API).',
   'account.emailLabel': 'ایمیل / نام کاربری گوگل',
   'account.emailHint': 'name@gmail.com',
   'account.emailInvalid': 'لطفاً یک نشانی ایمیل معتبر گوگل وارد کنید.',
   'account.signOut': 'خروج از حساب',
-  'account.saveAccount': 'استفاده از این حساب',
-  'account.signedInBanner': 'دستیار هوش مصنوعی جمنای برای {email} فعال است',
-  'account.anonymousBanner':
-      'دستیار هوش مصنوعی جمنای آماده است (برای شخصی‌سازی و انتشار با گوگل وارد شوید)',
+  'account.saveAccount': 'ادامه با گوگل',
+  'account.signedInBanner': 'دستیار هوش مصنوعی برای {email} فعال است',
+  'account.anonymousBanner': 'برای استفاده از هوش مصنوعی با گوگل وارد شوید',
   'account.requiredForPublish':
-      'ابتدا با ایمیل گوگل خود وارد شوید تا با نام کاربری شما منتشر شود.',
-  'account.connectServicesTitle': 'اتصال کلودفلر و گیت‌هاب',
-  'account.connectServicesSubtitle':
-      'کلودفلر را برای انتشار و گیت‌هاب را برای نگهداری سورس قالب، بکاپ داده‌ها و انتشار متصل کنید.',
-  'account.connectCloudflareLabel': 'کلودفلر (انتشار سایت)',
-  'account.connectGitHubLabel': 'گیت‌هاب (سورس قالب، بکاپ داده‌ها و انتشار)',
-  'account.connectCloudflareBtn': 'اتصال کلودفلر',
-  'account.connectGitHubBtn': 'اتصال گیت‌هاب',
-  'account.openPublishBtn': 'باز کردن تنظیمات انتشار',
-  'account.backupNowBtn': 'بکاپ قالب و داده‌ها در گیت‌هاب',
+      'ابتدا با ایمیل گوگل خود وارد شوید تا منتشر شود.',
+  'account.backupNowBtn': 'پشتیبان‌گیری قالب و داده‌ها در گیت‌هاب',
   'account.connectedAs': 'متصل ({name})',
   'account.notConnectedYet': 'هنوز متصل نشده',
-  'account.afterSignInBanner':
-      'ورود با {email} انجام شد. برای نگهداری سورس قالب، بکاپ داده‌ها و انتشار سایت، کلودفلر و گیت‌هاب را متصل کنید.',
 
   // Setup Screen
   'setup.title': 'راه‌اندازی Asan Studio',
-  'setup.heroTitle': 'سایت شخصی خود را کاملاً آفلاین بسازید',
+  'setup.heroTitle': 'سایت خود را کاملاً آفلاین بسازید',
   'setup.heroSubtitle':
-      'با دادهٔ نمونهٔ آماده یا یک سایت خالی شروع کنید. تمام تغییرات روی همین دستگاه ذخیره می‌شوند تا زمانی که پیش‌نمایش ببینید، ZIP بگیرید یا منتشر کنید.',
-  'setup.aiOnboardingTitle': 'دستیار هوش مصنوعی Gemini و اتصال‌ها',
-  'setup.aiOnboardingDesc':
-      'برای فعال‌سازی دستیار هوش مصنوعی جمنای با نام کاربری گوگل وارد شوید (بدون نیاز به API Key). با اتصال کلودفلر و گیت‌هاب، سورس قالب و داده‌ها را نگه دارید و سایت را منتشر کنید.',
-  'setup.aiOnboardingSignedIn':
-      'دستیار جمنای برای {email} فعال است. برای بکاپ و انتشار، کلودفلر و گیت‌هاب را متصل کنید.',
+      'یک قالب انتخاب کنید، نام سایت را بنویسید و کاملاً آفلاین شروع کنید.',
   'setup.signInGoogleBtn': 'ورود با گوگل',
-  'setup.manageConnectionsBtn': 'اتصال‌ها',
   'setup.siteNameLabel': 'نام وب‌سایت',
   'setup.siteNameHint': 'مثلاً: استودیو آسان',
   'setup.themeSectionTitle': 'انتخاب قالب وب‌سایت',
   'setup.themeSectionSubtitle':
-      'یک قالب نصب‌شده انتخاب کنید، قالب استاندارد خود را وارد نمایید یا با هوش مصنوعی جمنای بسازید.',
+      'یک قالب انتخاب کنید، از گیت‌هاب یا فایل .zip وارد کنید یا با هوش مصنوعی بسازید.',
   'setup.createEmpty': 'سایت خالی',
   'setup.createSample': 'داده نمونه',
   'setup.siteInitActivity': 'راه‌اندازی اولیه سایت',
@@ -107,7 +93,7 @@ const Map<String, String> faStrings = {
   // Overview Screen
   'overview.title': 'نمای کلی',
   'overview.subtitle':
-      'صفحه‌ها، مجموعه‌های آثار و مقالات، پیش‌نمایش زنده Hugo و انتشار چندمیزبانه را در یک محیط سریع و آفلاین مدیریت کنید.',
+      'صفحه‌ها و مجموعه‌ها را ویرایش کنید، پیش‌نمایش آفلاین ببینید و سایت را منتشر کنید.',
   'overview.kpiPages': 'صفحه‌ها',
   'overview.kpiCollections': 'مجموعه‌ها',
   'overview.kpiItems': 'موارد',
@@ -272,7 +258,7 @@ const Map<String, String> faStrings = {
 
   // Settings & Theme Panel
   'settings.title': 'تنظیمات',
-  'settings.subtitle': 'اطلاعات وب‌سایت، قالب، نسخه پشتیبان و زبان برنامه را تنظیم کنید.',
+  'settings.subtitle': 'نام سایت، قالب، زبان و نسخه پشتیبان را مدیریت کنید.',
   'settings.siteInfoTitle': 'مشخصات وب‌سایت',
   'settings.siteName': 'نام سایت',
   'settings.siteTagline': 'شعار / زیرعنوان سایت',
@@ -284,16 +270,37 @@ const Map<String, String> faStrings = {
   'settings.dirRtl': 'راست‌به‌چپ (RTL)',
   'settings.themeSectionTitle': 'قالب و طراحی سایت',
   'settings.backupSectionTitle': 'پشتیبان‌گیری و انتقال داده',
-  'themePanel.title': 'قالب‌های نصب‌شده و در دسترس',
+  'settings.deleteDataTitle': 'حذف و بازنشانی داده‌های سایت',
+  'settings.deleteDataSubtitle': 'پاک کردن تمام محتوا، مقالات و تنظیمات برای بازنشانی سایت',
+  'settings.deleteDataBtn': 'حذف کامل داده‌های سایت',
+  'settings.deleteDataConfirmTitle': 'تایید حذف داده‌ها',
+  'settings.deleteDataConfirmDesc': 'این عمل غیرقابل برگشت است. تمام محتوای سایت پاک خواهد شد. برای تایید عبارت "delete data" را در کادر زیر بنویسید:',
+  'settings.deleteDataConfirmAction': 'حذف قطعی داده‌ها',
+  'settings.deleteDataSuccess': 'داده‌های سایت با موفقیت پاک و بازنشانی شدند.',
+  'settings.importThemeSampleTitle': 'درج داده‌های نمونه از قالب',
+  'settings.importThemeSampleSubtitle': 'بارگذاری صفحات، نوشته‌ها و محتوای نمونهٔ همراه قالب فعال فعلی',
+  'settings.importThemeSampleBtn': 'درج داده‌های نمونهٔ قالب',
+  'settings.importThemeSampleConfirmTitle': 'درج محتوای نمونه قالب؟',
+  'settings.importThemeSampleConfirmDesc': 'با این کار محتوای نمونهٔ قالب فعال ({theme}) بارگذاری می‌شود و داده‌های سایت با داده‌های نمونهٔ نمایشی این قالب جایگزین می‌گردند. آیا مایل به ادامه هستید؟',
+  'settings.importThemeSampleSuccess': 'داده‌های نمونهٔ قالب با موفقیت بارگذاری شدند.',
+  'settings.importThemeSampleFailed': 'دادهٔ نمونه‌ای برای این قالب یافت نشد.',
+  'settings.importFromRepoLabel': 'مخزن گیت‌هاب',
+  'settings.importFromRepoHint': 'مانند arashashrafii/asan-starter-theme',
+  'settings.importSourceActiveTheme': 'مخزن قالب فعال',
+  'settings.importSourceCustomRepo': 'مخزن دلخواه یا ایمپورت‌شده در گیت‌هاب',
+  'settings.importLangLabel': 'زبان محتوای نمونه',
+  'settings.importLangEn': 'انگلیسی (English)',
+  'settings.importLangFa': 'فارسی (Persian)',
+  'themePanel.title': 'قالب‌ها',
   'themePanel.subtitle':
-      'بین قالب‌های استاندارد Asan Studio جابه‌جا شوید یا با هوش مصنوعی رایگان جمنای قالب تازه بسازید.',
+      'قالب سایت را تغییر دهید یا با هوش مصنوعی قالب تازه بسازید.',
   'themePanel.activeBadge': 'فعال',
   'themePanel.installedBadge': 'نصب‌شده',
   'themePanel.availableBadge': 'قابل نصب',
   'themePanel.applyButton': 'اعمال قالب',
   'themePanel.installButton': 'نصب و اعمال',
   'themePanel.refreshCatalog': 'بروزرسانی فهرست',
-  'themePanel.createWithAi': 'ساخت قالب جدید با هوش مصنوعی',
+  'themePanel.createWithAi': 'ساخت قالب با هوش مصنوعی',
   'themePanel.importCustom': 'وارد کردن قالب (ZIP / GitHub)',
   'themePanel.switchedLog': 'تغییر قالب سایت به {name}',
   'themePanel.appliedSuccess': 'قالب «{name}» فعال شد.',
@@ -302,14 +309,14 @@ const Map<String, String> faStrings = {
       'قالب «{name}» بررسی و نصب شد. برای فعال‌سازی دکمهٔ «اعمال قالب» را بزنید.',
   'themePanel.catalogDetected': '{count} قالب شناسایی شد ({names}).',
   'themePanel.invalidConfigWarning':
-      'فایل پیکربندی قالب JSON معتبر ندارد. برای بازسازی سالم، دکمهٔ اعمال قالب را بزنید؛ محتوای شما حفظ می‌شود.',
-  'themeImport.dialogTitle': 'وارد کردن قالب اختصاصی',
+      'تنظیمات قالب نیاز به بروزرسانی دارد. برای اصلاح دکمهٔ اعمال قالب را بزنید؛ محتوای شما حفظ می‌شود.',
+  'themeImport.dialogTitle': 'وارد کردن قالب',
   'themeImport.dialogSubtitle':
-      'قالب استاندارد قرارداد Asan Studio (نسخه ۱) خود را از مخزن عمومی یا خصوصی گیت‌هاب یا یک فایل .zip محلی وارد کنید.',
+      'قالب استاندارد Asan Studio را از گیت‌هاب یا یک فایل .zip محلی وارد کنید.',
   'themeImport.tabGitHub': 'مخزن گیت‌هاب',
   'themeImport.tabZip': 'فایل .zip محلی',
   'themeImport.privateGitHubHint':
-      'برای مخزن عمومی کافی است نام owner/repo را بنویسید، یا توکن گیت‌هاب خود را متصل کنید تا مخازن خصوصی نیز نمایش داده شوند.',
+      'نام کاربری گیت‌هاب خود را برای انتخاب از فهرست مخازن وارد کنید یا آدرس مخزن (owner/repo) را پایین بنویسید.',
   'themeImport.refreshRepos': 'بروزرسانی',
   'themeImport.filterRepos': 'جست‌وجو در مخازن...',
   'themeImport.privateBadge': 'خصوصی',
@@ -342,7 +349,7 @@ const Map<String, String> faStrings = {
   // Publish Screen & Fallback Hosting
   'publish.title': 'ساخت و انتشار',
   'publish.subtitle':
-      'خروجی ZIP مستقل بگیرید یا به‌صورت افزایشی در Cloudflare Pages، GitHub Pages، ابر آروان یا FTP منتشر کنید.',
+      'سایت را منتشر کنید یا به‌صورت فایل ZIP دریافت نمایید.',
   'publish.staticExportTitle': 'ساخت آفلاین و خروجی ZIP',
   'publish.buildNow': 'ساخت خروجی استاتیک',
   'publish.downloadZip': 'دانلود بستهٔ ZIP سایت',
@@ -378,15 +385,15 @@ const Map<String, String> faStrings = {
   'publish.connectFtp': 'ذخیره و آزمایش FTP',
   'publish.publishFtp': 'بارگذاری با FTP',
   'publish.openLiveUrl': 'مشاهده سایت منتشرشده',
-  'publish.fallbackCardTitle': 'انتشار سریع با نام کاربری گوگل',
+  'publish.fallbackCardTitle': 'انتشار سریع',
   'publish.fallbackCardSubtitle':
-      'تنظیمات توکن را انجام نداده‌اید؟ می‌توانید با ایمیل گوگل خود روی سرویس مدیریت‌شده منتشر کنید.',
+      'وب‌سایت خود را بدون تنظیمات پیچیده و فقط با حساب گوگل منتشر کنید.',
   'publish.fallbackCloudflareBtn': 'انتشار در Cloudflare با حساب گوگل',
   'publish.fallbackGitHubBtn': 'انتشار در GitHub با حساب گوگل',
-  'publish.fallbackSignedInAs': 'هویت انتشار: {email}',
-  'publish.fallbackSignInFirst': 'برای انتشار با ایمیل گوگل وارد شوید',
+  'publish.fallbackSignedInAs': 'حساب فعال: {email}',
+  'publish.fallbackSignInFirst': 'ورود با گوگل برای انتشار',
   'publish.fallbackNotConfigured':
-      'میزبانی جایگزین روی سرور هنوز پیکربندی نشده است. می‌توانید توکن خودتان را بالا وارد کنید یا بستهٔ ZIP را دانلود کنید.',
+      'انتشار خودکار روی این سرور هنوز فعال نیست؛ هر زمان می‌توانید بستهٔ ZIP سایت را دانلود کنید.',
 
   // AI Features (1-6)
   'ai.badge': 'هوش مصنوعی جمنای',
@@ -422,7 +429,7 @@ const Map<String, String> faStrings = {
   'ai.themeBackupConnecting': 'در حال ارسال سورس قالب و داده‌ها به گیت‌هاب...',
   'ai.themeBackupSuccess': 'سورس قالب و داده‌های سایت در گیت‌هاب ({repo}) ذخیره شد.',
   'ai.themeConnectGitHubPrompt':
-      'برای ذخیره سورس قالب و بک‌آپ داده‌های سایت، توکن گیت‌هاب (با دسترسی repo) را وارد کنید.',
+      'نام کاربری گیت‌هاب خود را وارد کنید تا سورس قالب و داده‌های سایت به‌صورت خودکار ذخیره شوند.',
   'ai.themeConnectAndBackup': 'اتصال گیت‌هاب و پشتیبان‌گیری',
   'ai.themeDownloadSourceZip': 'دانلود سورس قالب (.zip)',
   'ai.themeSourceZipReady': 'فایل ZIP سورس قالب دانلود شد.',
@@ -445,12 +452,13 @@ const Map<String, String> faStrings = {
   'ai.collectionGenerateImages': 'ساخت تصویر کاور هوشمند برای موارد',
   'ai.collectionGenerating': 'در حال ساختاردهی مجموعه‌ها و موارد...',
   'ai.collectionSuccess': '{collections} مجموعه و {items} مورد اضافه شد.',
-  'ai.helpGlobalTooltip': 'راهنمای هوشمند',
-  'ai.helpGlobalTitle': 'راهنمای هوشمند Asan Studio',
+  'ai.helpGlobalTooltip': 'راهنمای کامل و هوش مصنوعی',
+  'ai.helpGlobalTitle': 'راهنمای آسان استودیو و دستیار هوشمند',
   'ai.helpGlobalDescription':
-      'هر سؤالی درباره ساخت صفحه، مجموعه‌ها، قالب‌های سفارشی، پیش‌نمایش Hugo، خروجی ZIP یا انتشار با نام کاربری گوگل دارید بپرسید.',
-  'ai.helpAskTitle': 'گفتگو با دستیار هوشمند',
-  'ai.helpAskHint': 'سؤال خود درباره این بخش را بپرسید...',
+      'راهنمای کامل آسان استودیو را در بخش زیر بخوانید یا هر سؤالی درباره ساخت صفحه، مجموعه‌ها، قالب‌ها و انتشار دارید بپرسید.',
+  'help.completeGuideTitle': 'راهنمای کامل آسان استودیو',
+  'ai.helpAskTitle': 'پرسش و پاسخ با هوش مصنوعی',
+  'ai.helpAskHint': 'سؤال خود درباره آسان استودیو را بنویسید...',
 
   // Validators & Messages
   'val.siteNameRequired': 'نام سایت را وارد کنید.',
@@ -654,18 +662,11 @@ const Map<String, String> faStrings = {
   'publish.advancedOptions': 'گزینه‌های پیشرفته',
   'publish.hideOptions': 'بستن گزینه‌ها',
   'publish.ghSubtitle':
-      'ساخت خودکار مخزن و انتشار افزایشی فایل‌های تغییریافته روی GitHub Pages',
+      'نام کاربری گیت‌هاب خود را وارد کنید تا سایت روی GitHub Pages منتشر شود',
   'publish.ghConnectedAccount': 'حساب متصل: {name}',
-  'publish.ghTokenLabel': 'توکن دسترسی GitHub (Personal Access Token)',
-  'publish.ghTokenRequired': 'لطفاً توکن دسترسی GitHub را وارد کنید.',
-  'publish.ghTokenGuideTitle': 'راهنمای ساخت توکن GitHub',
-  'publish.ghTokenStep1':
-      '۱. روی دکمهٔ پایین بزنید تا فرم ساخت توکن با دسترسی «repo» آماده باز شود.',
-  'publish.ghTokenStep2':
-      '۲. در صفحهٔ GitHub روی «Generate token» کلیک کنید و مقدار ساخته‌شده را کپی نمایید.',
-  'publish.ghTokenStep3':
-      '۳. توکن را در کادر بالا وارد کنید (برای ساخت مخزن و فعال‌سازی خودکار Pages کافی است).',
-  'publish.ghCreateTokenLink': 'ساخت توکن در GitHub با دسترسی repo',
+  'publish.ghUsernameLabel': 'نام کاربری GitHub',
+  'publish.ghUsernameHint': 'مثلاً: your-username',
+  'publish.ghUsernameRequired': 'لطفاً نام کاربری GitHub خود را وارد کنید.',
   'publish.ghConnectBtn': 'اتصال به GitHub',
   'publish.ghLiveUrlLabel': 'نشانی زنده سایت در GitHub Pages',
   'publish.ghPendingTitle': 'مخزن آمادهٔ ساخت: {target} (شاخه: {branch})',

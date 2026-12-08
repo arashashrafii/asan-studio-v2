@@ -45,6 +45,238 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await controller.restoreBackup(bytes, file.name);
   }
 
+  Future<void> _showDeleteDataConfirmationDialog(
+    StudioLocalizations l10n,
+  ) async {
+    final confirmCtrl = TextEditingController();
+    bool confirmed = false;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final matches = confirmCtrl.text.trim().toLowerCase() == 'delete data';
+          return AlertDialog(
+            title: Text(l10n.t('settings.deleteDataConfirmTitle')),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(l10n.t('settings.deleteDataConfirmDesc')),
+                const SizedBox(height: StudioSpacing.md),
+                TextField(
+                  controller: confirmCtrl,
+                  decoration: const InputDecoration(
+                    hintText: 'delete data',
+                  ),
+                  onChanged: (_) => setDialogState(() {}),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: Text(l10n.t('app.cancel')),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: Colors.red),
+                onPressed: matches
+                    ? () {
+                        confirmed = true;
+                        Navigator.of(ctx).pop();
+                      }
+                    : null,
+                child: Text(l10n.t('settings.deleteDataConfirmAction')),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    confirmCtrl.dispose();
+    if (confirmed) {
+      await controller.resetSiteData();
+      controller.showMessage(l10n.t('settings.deleteDataSuccess'));
+    }
+  }
+
+  Future<void> _showImportThemeSampleConfirmationDialog(
+    StudioLocalizations l10n,
+  ) async {
+    final activeTheme = controller.selectedTheme;
+    final defaultRepo = (activeTheme.repository != null && activeTheme.repository!.isNotEmpty)
+        ? activeTheme.repository!
+        : 'arashashrafii/asan-starter-theme';
+    final repoCtrl = TextEditingController(text: defaultRepo);
+    String selectedLang = l10n.code == 'fa' ? 'fa' : 'en';
+    bool useActiveRepo = true;
+
+    final repos = controller.gitHubStatus?.repositories ?? const [];
+    final otherRepos = controller.installedThemes
+        .map((t) => t.repository)
+        .whereType<String>()
+        .where((r) => r.isNotEmpty && r != defaultRepo)
+        .toSet()
+        .toList();
+    final allRepoSuggestions = {...repos, ...otherRepos}.toList();
+
+    bool? confirmed = false;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final scheme = Theme.of(ctx).colorScheme;
+          return AlertDialog(
+            title: Row(
+              children: [
+                Icon(Icons.auto_awesome_motion_outlined, color: scheme.primary),
+                const SizedBox(width: StudioSpacing.sm),
+                Expanded(child: Text(l10n.t('settings.importThemeSampleTitle'))),
+              ],
+            ),
+            content: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 500),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    l10n.tf('settings.importThemeSampleConfirmDesc', {
+                      'theme': activeTheme.name,
+                    }),
+                    style: Theme.of(ctx).textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: StudioSpacing.md),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ChoiceChip(
+                          label: Text(l10n.t('settings.importSourceActiveTheme')),
+                          selected: useActiveRepo,
+                          onSelected: (val) {
+                            if (val) {
+                              setDialogState(() {
+                                useActiveRepo = true;
+                                repoCtrl.text = defaultRepo;
+                              });
+                            }
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: StudioSpacing.xs),
+                      Expanded(
+                        child: ChoiceChip(
+                          label: Text(l10n.t('settings.importSourceCustomRepo')),
+                          selected: !useActiveRepo,
+                          onSelected: (val) {
+                            if (val) {
+                              setDialogState(() {
+                                useActiveRepo = false;
+                              });
+                            }
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: StudioSpacing.md),
+                  if (!useActiveRepo && allRepoSuggestions.isNotEmpty) ...[
+                    DropdownButtonFormField<String>(
+                      value: allRepoSuggestions.contains(repoCtrl.text.trim()) ? repoCtrl.text.trim() : null,
+                      decoration: InputDecoration(
+                        labelText: l10n.t('settings.importFromRepoLabel'),
+                      ),
+                      items: allRepoSuggestions
+                          .map((r) => DropdownMenuItem(
+                                value: r,
+                                child: Text(r, textDirection: TextDirection.ltr),
+                              ))
+                          .toList(),
+                      onChanged: (val) {
+                        if (val != null) {
+                          setDialogState(() {
+                            repoCtrl.text = val;
+                          });
+                        }
+                      },
+                    ),
+                    const SizedBox(height: StudioSpacing.sm),
+                  ],
+                  TextField(
+                    controller: repoCtrl,
+                    enabled: !useActiveRepo,
+                    textDirection: TextDirection.ltr,
+                    decoration: InputDecoration(
+                      labelText: l10n.t('settings.importFromRepoLabel'),
+                      hintText: l10n.t('settings.importFromRepoHint'),
+                      prefixIcon: const Icon(Icons.code_rounded),
+                    ),
+                    onChanged: (_) => setDialogState(() {}),
+                  ),
+                  const SizedBox(height: StudioSpacing.md),
+                  Text(
+                    l10n.t('settings.importLangLabel'),
+                    style: Theme.of(ctx).textTheme.labelMedium,
+                  ),
+                  const SizedBox(height: StudioSpacing.xs),
+                  SegmentedButton<String>(
+                    segments: [
+                      ButtonSegment(
+                        value: 'en',
+                        label: Text(l10n.t('settings.importLangEn')),
+                      ),
+                      ButtonSegment(
+                        value: 'fa',
+                        label: Text(l10n.t('settings.importLangFa')),
+                      ),
+                    ],
+                    selected: {selectedLang},
+                    onSelectionChanged: (set) {
+                      if (set.isNotEmpty) {
+                        setDialogState(() => selectedLang = set.first);
+                      }
+                    },
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: Text(l10n.t('app.cancel')),
+              ),
+              FilledButton.icon(
+                onPressed: () {
+                  confirmed = true;
+                  Navigator.of(ctx).pop();
+                },
+                icon: const Icon(Icons.download_done_rounded, size: 18),
+                label: Text(l10n.t('settings.importThemeSampleBtn')),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+
+    final targetRepo = repoCtrl.text.trim();
+    repoCtrl.dispose();
+
+    if (confirmed == true) {
+      final success = await controller.importThemeExampleData(
+        githubRepo: targetRepo.isNotEmpty ? targetRepo : null,
+        language: selectedLang,
+      );
+      if (success) {
+        controller.showMessage(l10n.t('settings.importThemeSampleSuccess'));
+      } else {
+        controller.showMessage(
+          l10n.t('settings.importThemeSampleFailed'),
+          isError: true,
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -316,6 +548,48 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 label: Text(l10n.t('account.backupNowBtn')),
               ),
             ],
+          ),
+        ),
+        const SizedBox(height: StudioSpacing.lg),
+        StudioSectionCard(
+          title: l10n.t('settings.importThemeSampleTitle'),
+          subtitle: l10n.t('settings.importThemeSampleSubtitle'),
+          icon: Icons.auto_awesome_motion_outlined,
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: OutlinedButton.icon(
+              onPressed: controller.busy
+                  ? null
+                  : () => _showImportThemeSampleConfirmationDialog(l10n),
+              icon: const Icon(
+                Icons.download_done_rounded,
+                size: StudioIconSize.md,
+              ),
+              label: Text(l10n.t('settings.importThemeSampleBtn')),
+            ),
+          ),
+        ),
+        const SizedBox(height: StudioSpacing.lg),
+        StudioSectionCard(
+          title: l10n.t('settings.deleteDataTitle'),
+          subtitle: l10n.t('settings.deleteDataSubtitle'),
+          icon: Icons.delete_forever_outlined,
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.red,
+                side: const BorderSide(color: Colors.red),
+              ),
+              onPressed: controller.busy
+                  ? null
+                  : () => _showDeleteDataConfirmationDialog(l10n),
+              icon: const Icon(
+                Icons.warning_amber_rounded,
+                size: StudioIconSize.md,
+              ),
+              label: Text(l10n.t('settings.deleteDataBtn')),
+            ),
           ),
         ),
         const SizedBox(height: StudioSpacing.sm),

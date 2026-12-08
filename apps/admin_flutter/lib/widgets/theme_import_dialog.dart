@@ -1,16 +1,11 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../core/i18n/studio_localizations.dart';
 import '../core/theme/design_tokens.dart';
 import '../models/theme_config.dart';
 import '../services/github_pages_publisher.dart';
 import '../state/studio_controller.dart';
 import 'studio_ui.dart';
-
-final _githubNewTokenUri = Uri.parse(
-  'https://github.com/settings/tokens/new?scopes=repo&description=Asan%20Studio',
-);
 
 /// Opens the custom Hugo theme importer dialog supporting both public/private GitHub
 /// repositories (with Asan Studio Contract v1) and local `.zip` theme bundles.
@@ -68,7 +63,7 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
   final _repoCtrl = TextEditingController();
   final _branchCtrl = TextEditingController();
   final _subdirCtrl = TextEditingController();
-  final _tokenCtrl = TextEditingController();
+  final _usernameCtrl = TextEditingController();
 
   StudioController get controller => widget.controller;
 
@@ -76,6 +71,7 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
   void initState() {
     super.initState();
     _applyImmediately = widget.applyImmediately;
+    _usernameCtrl.text = controller.gitHubStatus?.username ?? '';
     if (controller.isGitHubConnected) {
       _loadRepos();
     }
@@ -86,7 +82,7 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
     _repoCtrl.dispose();
     _branchCtrl.dispose();
     _subdirCtrl.dispose();
-    _tokenCtrl.dispose();
+    _usernameCtrl.dispose();
     super.dispose();
   }
 
@@ -113,20 +109,19 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
   }
 
   Future<void> _connectGitHub() async {
-    final token = _tokenCtrl.text.trim();
-    if (token.isEmpty || _connectingGitHub) return;
+    final username = _usernameCtrl.text.trim();
+    if (username.isEmpty || _connectingGitHub) return;
     setState(() {
       _connectingGitHub = true;
       _error = null;
     });
     try {
-      await controller.connectGitHub(token: token);
+      await controller.connectGitHubByUsername(username: username);
       if (!controller.isGitHubConnected) {
         throw Exception(
-          controller.publishError ?? 'GitHub authentication failed.',
+          controller.publishError ?? 'GitHub lookup failed.',
         );
       }
-      _tokenCtrl.clear();
       if (mounted) {
         setState(() => _connectingGitHub = false);
         await _loadRepos();
@@ -302,6 +297,17 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
                               icon: const Icon(Icons.refresh_rounded, size: 16),
                               label: Text(l10n.t('themeImport.refreshRepos')),
                             ),
+                            TextButton(
+                              onPressed: _busy
+                                  ? null
+                                  : () async {
+                                      await controller.disconnectGitHub();
+                                      if (mounted) {
+                                        setState(() => _repos = const []);
+                                      }
+                                    },
+                              child: Text(l10n.t('publish.disconnect')),
+                            ),
                           ],
                         )
                       else ...[
@@ -314,14 +320,16 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
                           children: [
                             Expanded(
                               child: TextField(
-                                key: const ValueKey('github_import_token_input'),
-                                controller: _tokenCtrl,
+                                key: const ValueKey('github_import_username_input'),
+                                controller: _usernameCtrl,
                                 enabled: !_busy && !_connectingGitHub,
-                                obscureText: true,
+                                textDirection: TextDirection.ltr,
                                 decoration: InputDecoration(
-                                  labelText: l10n.t('publish.ghTokenLabel'),
+                                  labelText: l10n.t('publish.ghUsernameLabel'),
+                                  hintText: l10n.t('publish.ghUsernameHint'),
                                   isDense: true,
                                 ),
+                                onSubmitted: (_) => _connectGitHub(),
                               ),
                             ),
                             const SizedBox(width: StudioSpacing.sm),
@@ -341,17 +349,6 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
                                   : Text(l10n.t('publish.ghConnectBtn')),
                             ),
                           ],
-                        ),
-                        Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: TextButton.icon(
-                            onPressed: () => launchUrl(
-                              _githubNewTokenUri,
-                              mode: LaunchMode.externalApplication,
-                            ),
-                            icon: const Icon(Icons.open_in_new_rounded, size: 16),
-                            label: Text(l10n.t('publish.ghCreateTokenLink')),
-                          ),
                         ),
                       ],
                       if (ghConnected) ...[
@@ -554,7 +551,7 @@ class _GitHubBackupDialog extends StatefulWidget {
 }
 
 class _GitHubBackupDialogState extends State<_GitHubBackupDialog> {
-  final _tokenCtrl = TextEditingController();
+  final _usernameCtrl = TextEditingController();
   late final TextEditingController _repoCtrl;
   bool _busy = false;
   String? _error;
@@ -565,6 +562,7 @@ class _GitHubBackupDialogState extends State<_GitHubBackupDialog> {
   @override
   void initState() {
     super.initState();
+    _usernameCtrl.text = controller.gitHubStatus?.username ?? '';
     _repoCtrl = TextEditingController(
       text: controller.gitHubStatus?.repoName ??
           controller.derivedCloudflareProjectName,
@@ -573,7 +571,7 @@ class _GitHubBackupDialogState extends State<_GitHubBackupDialog> {
 
   @override
   void dispose() {
-    _tokenCtrl.dispose();
+    _usernameCtrl.dispose();
     _repoCtrl.dispose();
     super.dispose();
   }
@@ -587,17 +585,17 @@ class _GitHubBackupDialogState extends State<_GitHubBackupDialog> {
     });
     try {
       if (!controller.isGitHubConnected) {
-        final token = _tokenCtrl.text.trim();
-        if (token.isEmpty) {
-          throw Exception(context.l10n.t('publish.ghTokenRequired'));
+        final username = _usernameCtrl.text.trim();
+        if (username.isEmpty) {
+          throw Exception(context.l10n.t('publish.ghUsernameRequired'));
         }
-        await controller.connectGitHub(
-          token: token,
+        await controller.connectGitHubByUsername(
+          username: username,
           repoName: _repoCtrl.text.trim(),
         );
         if (!controller.isGitHubConnected) {
           throw Exception(
-            controller.publishError ?? 'GitHub authentication failed.',
+            controller.publishError ?? 'GitHub lookup failed.',
           );
         }
       }
@@ -627,6 +625,7 @@ class _GitHubBackupDialogState extends State<_GitHubBackupDialog> {
     final l10n = context.l10n;
     final scheme = Theme.of(context).colorScheme;
     final ghConnected = controller.isGitHubConnected;
+    final repos = controller.gitHubStatus?.repositories ?? const [];
 
     return AlertDialog(
       key: const ValueKey('github_backup_dialog'),
@@ -656,26 +655,38 @@ class _GitHubBackupDialogState extends State<_GitHubBackupDialog> {
             const SizedBox(height: StudioSpacing.md),
             if (!ghConnected) ...[
               TextField(
-                key: const ValueKey('backup_gh_token_input'),
-                controller: _tokenCtrl,
+                key: const ValueKey('backup_gh_username_input'),
+                controller: _usernameCtrl,
                 enabled: !_busy,
-                obscureText: true,
+                textDirection: TextDirection.ltr,
                 decoration: InputDecoration(
-                  labelText: l10n.t('publish.ghTokenLabel'),
-                ),
-              ),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton.icon(
-                  onPressed: () => launchUrl(
-                    _githubNewTokenUri,
-                    mode: LaunchMode.externalApplication,
-                  ),
-                  icon: const Icon(Icons.open_in_new_rounded, size: 16),
-                  label: Text(l10n.t('publish.ghCreateTokenLink')),
+                  labelText: l10n.t('publish.ghUsernameLabel'),
+                  hintText: l10n.t('publish.ghUsernameHint'),
                 ),
               ),
               const SizedBox(height: StudioSpacing.sm),
+            ],
+            if (ghConnected && repos.isNotEmpty) ...[
+              DropdownButtonFormField<String>(
+                value: repos.contains(_repoCtrl.text.trim()) ? _repoCtrl.text.trim() : null,
+                decoration: InputDecoration(
+                  labelText: l10n.t('publish.githubRepoLabel'),
+                ),
+                items: repos
+                    .map((r) => DropdownMenuItem(
+                          value: r,
+                          child: Text(r, textDirection: TextDirection.ltr),
+                        ))
+                    .toList(),
+                onChanged: (val) {
+                  if (val != null) {
+                    setState(() {
+                      _repoCtrl.text = val;
+                    });
+                  }
+                },
+              ),
+              const SizedBox(height: StudioSpacing.md),
             ],
             TextField(
               key: const ValueKey('backup_gh_repo_input'),

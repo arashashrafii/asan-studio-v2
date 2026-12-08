@@ -3,6 +3,7 @@ import '../core/i18n/studio_localizations.dart';
 import '../core/theme/studio_theme.dart';
 import '../models/content_v2.dart';
 import '../state/studio_controller.dart';
+import '../widgets/ai_field_chat_sheet.dart';
 import '../widgets/ai_workflow_dialogs.dart';
 import '../widgets/help_dialog.dart';
 import '../widgets/studio_ui.dart';
@@ -96,12 +97,27 @@ class CollectionCreateScreenState extends State<CollectionCreateScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TextField(
-                controller: _nameCtrl,
-                autofocus: true,
-                decoration: InputDecoration(
-                  labelText: l10n.t('collections.nameLabel'),
-                ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _nameCtrl,
+                      autofocus: true,
+                      decoration: InputDecoration(
+                        labelText: l10n.t('collections.nameLabel'),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: StudioSpacing.xs),
+                  AiFieldButton(
+                    controller: widget.controller,
+                    fieldLabel: l10n.t('collections.nameLabel'),
+                    fieldKind: 'text',
+                    initialValue: _nameCtrl.text,
+                    onApplyText: (txt) => _nameCtrl.text = txt.trim(),
+                  ),
+                ],
               ),
               const SizedBox(height: StudioSpacing.md),
               TextField(

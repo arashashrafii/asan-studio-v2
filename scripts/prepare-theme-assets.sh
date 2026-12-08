@@ -8,7 +8,7 @@ scratch="$(mktemp -d)"
 trap 'find "$scratch" -depth -delete' EXIT
 owner=https://github.com/arashashrafii
 
-mkdir -p "$assets/themes" "$themes/asan-starter" "$themes/corporate"
+mkdir -p "$assets/themes" "$themes/asan-starter"
 bundle="$assets/themes/asan-starter-1.0.0.zip"
 if [[ ! -f "$bundle" ]]; then
   if curl -fsSL "$owner/asan-starter-theme/releases/download/v1.0.0/asan-starter-1.0.0.zip" -o "$scratch/asan-starter.zip"; then
@@ -33,9 +33,6 @@ if [[ ! -f "$bundle" ]]; then
 else
   unzip -oq "$bundle" -d "$themes/asan-starter"
 fi
-
-git clone -q "$owner/asan-theme-corporate.git" "$scratch/corporate"
-git -C "$scratch/corporate" archive 7903d2a745ffbdba26272256213ff7a2a175bdd6 | tar -xf - -C "$themes/corporate"
 
 artist="${ASAN_ARTIST_CHECKOUT:-$scratch/artist}"
 if [[ -z "${ASAN_ARTIST_CHECKOUT:-}" ]]; then

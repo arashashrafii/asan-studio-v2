@@ -9,13 +9,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:asan_studio/main.dart';
 import 'package:asan_studio/models/content_v2.dart';
 import 'package:asan_studio/screens/dashboard_shell.dart';
+import 'package:asan_studio/screens/page_editor_screen.dart';
 import 'package:asan_studio/screens/pages_screen.dart';
 import 'package:asan_studio/services/api_client.dart';
 import 'package:asan_studio/services/offline_media_service.dart';
 import 'package:asan_studio/services/offline_store.dart';
 import 'package:asan_studio/services/personal_site_sample.dart';
 import 'package:asan_studio/state/studio_controller.dart';
-import 'package:asan_studio/widgets/account_signin_dialog.dart';
 import 'package:asan_studio/widgets/ai_field_chat_sheet.dart';
 import 'package:asan_studio/widgets/help_dialog.dart';
 import 'package:asan_studio/widgets/language_selector_button.dart';
@@ -144,9 +144,8 @@ void main() {
       final starter = find.widgetWithText(ListTile, 'AsanStarter');
       final corporate = find.widgetWithText(ListTile, 'Corporate');
       expect(starter, findsOneWidget);
-      expect(corporate, findsOneWidget);
+      expect(corporate, findsNothing);
       expect(tester.widget<ListTile>(starter).selected, isFalse);
-      expect(tester.widget<ListTile>(corporate).selected, isFalse);
       await tester.ensureVisible(starter);
       await tester.tap(starter);
       await tester.pumpAndSettle();
@@ -210,10 +209,12 @@ void main() {
 
     expect(controller.localeCode, 'fa');
     expect(controller.l10n.textDirection, TextDirection.rtl);
+    expect(controller.message, isNull);
     expect(find.text('راه‌اندازی Asan Studio'), findsOneWidget);
     expect(await OfflineStore().readLocaleCode(), 'fa');
 
     await controller.initializeSite('new-site', siteName: 'My Studio');
+    controller.clearMessage();
     await tester.pumpAndSettle();
     expect(find.byType(LanguageSelectorButton), findsOneWidget);
     expect(find.text('نمای کلی'), findsWidgets);
@@ -225,6 +226,7 @@ void main() {
 
     expect(controller.localeCode, 'en');
     expect(controller.l10n.textDirection, TextDirection.ltr);
+    expect(controller.message, isNull);
     expect(find.text('Overview'), findsWidgets);
   });
 
@@ -277,12 +279,8 @@ void main() {
     await tester.tap(find.text('Publish').first);
     await tester.pumpAndSettle();
 
-    // Google fallback publish card is present for unconfigured Cloudflare.
+    // Google fallback publish card is present for unconfigured Cloudflare; advanced OAuth/token fields stay collapsed until expanded.
     expect(find.byKey(const ValueKey('cf_fallback_publish_btn')), findsOneWidget);
-
-    final connect = find.widgetWithText(FilledButton, 'Connect Cloudflare (OAuth)');
-    expect(connect, findsOneWidget);
-    expect(tester.widget<FilledButton>(connect).onPressed, isNotNull);
     expect(find.text('Cloudflare Pages Project Name'), findsNothing);
     expect(find.text('API Token (domain-independent)'), findsNothing);
 
@@ -291,6 +289,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(advancedOptions);
     await tester.pumpAndSettle();
+    final connect = find.widgetWithText(FilledButton, 'Connect Cloudflare (OAuth)');
+    expect(connect, findsOneWidget);
+    expect(tester.widget<FilledButton>(connect).onPressed, isNotNull);
     expect(find.text('Quick Sign-In (OAuth)'), findsOneWidget);
     expect(find.text('API Token (domain-independent)'), findsOneWidget);
     expect(find.text('Complete OAuth Callback Manually'), findsNothing);
@@ -339,6 +340,12 @@ void main() {
 
     expect(find.text('https://studio-demo.pages.dev'), findsNothing);
     expect(find.text('Project ready to create: studio-demo'), findsOneWidget);
+    final advancedOptions = find.text('Advanced Options');
+    await tester.ensureVisible(advancedOptions);
+    await tester.pumpAndSettle();
+    await tester.tap(advancedOptions);
+    await tester.pumpAndSettle();
+
     final connectButton = find.widgetWithText(
       FilledButton,
       'Connect Cloudflare (OAuth)',
@@ -413,7 +420,7 @@ void main() {
 
     await tester.tap(find.widgetWithText(ChoiceChip, 'GitHub Pages'));
     await tester.pumpAndSettle();
-    expect(find.text('Connect GitHub'), findsOneWidget);
+    expect(find.byKey(const ValueKey('gh_username_input')), findsOneWidget);
     expect(find.byKey(const ValueKey('gh_fallback_publish_btn')), findsOneWidget);
     expect(find.text('Repository Name (optional)'), findsNothing);
 
@@ -522,7 +529,6 @@ void main() {
       expect(find.text('Unsaved changes'), findsNothing);
       expect(find.byTooltip('Save changes (Ctrl+S)'), findsOneWidget);
       expect(find.byType(LanguageSelectorButton), findsOneWidget);
-      expect(find.byType(AccountBadgeButton), findsOneWidget);
       expect(find.byType(AiHelpAppBarButton), findsOneWidget);
 
       // Search bar button, header sitemap chevrons, and sidebar preview nav item are removed.
@@ -604,7 +610,7 @@ void main() {
     },
   );
 
-  testWidgets('Google Sign-In session and AI Help Q&A dialogs work from AppBar', (
+  testWidgets('AppBar Help Guide opens complete guide and triggers inline Google login when asking AI', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1280, 800);
@@ -615,26 +621,34 @@ void main() {
     await tester.pumpWidget(StudioAdminApp(controller: controller));
     await tester.pumpAndSettle();
 
-    // Open Google Account session dialog
-    await tester.tap(find.byType(AccountBadgeButton));
+    // Open global Guide & AI Help dialog
+    await tester.tap(find.byType(AiHelpAppBarButton));
     await tester.pumpAndSettle();
-    expect(find.text('Google Account Session'), findsOneWidget);
-    expect(find.textContaining('API key'), findsWidgets);
+    expect(find.text('Asan Studio Guide & AI Assistant'), findsOneWidget);
+    expect(find.byKey(const ValueKey('complete_studio_guide_tile')), findsOneWidget);
+    expect(find.text('Ask AI Assistant'), findsOneWidget);
+
+    // Asking AI while signed out prompts inline Google Sign-In
+    final questionField = find.byKey(const ValueKey('ai_help_question_input'));
+    await tester.ensureVisible(questionField);
     await tester.enterText(
-      find.byType(TextField).last,
+      questionField,
+      'How do I add a portfolio collection?',
+    );
+    final sendBtn = find.byKey(const ValueKey('ai_help_send_btn'));
+    await tester.ensureVisible(sendBtn);
+    await tester.tap(sendBtn);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('google_account_email_input')), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('google_account_email_input')),
       'artist@gmail.com',
     );
-    await tester.tap(find.text('Use This Account'));
+    await tester.tap(find.byKey(const ValueKey('google_account_save_button')));
     await tester.pumpAndSettle();
 
     expect(controller.accountEmail, 'artist@gmail.com');
-    expect(find.text('artist'), findsOneWidget);
-
-    // Open global AI Guide & Help dialog
-    await tester.tap(find.byType(AiHelpAppBarButton));
-    await tester.pumpAndSettle();
-    expect(find.text('Asan Studio AI Guide'), findsOneWidget);
-    expect(find.text('Ask AI Assistant'), findsOneWidget);
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
   });
@@ -665,7 +679,7 @@ void main() {
     expect(find.text('Export Static ZIP'), findsOneWidget);
   });
 
-  testWidgets('Mobile menu retains all items, language selector, and sign-in', (
+  testWidgets('Mobile menu retains all items and language selector without AccountBadgeButton', (
     WidgetTester tester,
   ) async {
     tester.view.physicalSize = const Size(400, 800);
@@ -707,12 +721,12 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.descendant(of: drawer, matching: find.byType(AccountBadgeButton)),
+      find.descendant(of: drawer, matching: find.byIcon(Icons.dark_mode_outlined)),
       findsOneWidget,
     );
   });
 
-  testWidgets('ThemeSettingsPanel lists Hugo themes dynamically and switches active theme', (
+  testWidgets('ThemeSettingsPanel hides deleted corporate theme and exposes Page Editor AI button', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1280, 900);
@@ -720,36 +734,26 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
 
     final controller = await createTestController();
+    controller.createPage(title: 'Home Story', slug: 'home-story');
+    final page = controller.content!.pages.first;
+    PageEditorScreen.addBlockToPage(controller, page, 'richText');
+    await controller.flushDraft();
+
     expect(controller.selectedTheme.id, 'asan-starter');
 
     await tester.pumpWidget(StudioAdminApp(controller: controller));
     await tester.pumpAndSettle();
 
+    // Check Settings theme panel
     await tester.tap(find.text('Settings').first);
     await tester.pumpAndSettle();
-
     expect(find.text('AsanStarter'), findsOneWidget);
-    expect(find.text('Corporate'), findsOneWidget);
-    expect(find.text('Create New Theme with AI'), findsOneWidget);
+    expect(find.text('Corporate'), findsNothing);
+    expect(find.text('Create Theme with AI'), findsOneWidget);
 
-    final corporateOption = find.text('Corporate');
-    await tester.ensureVisible(corporateOption);
+    // Check Page Editor exposes AI writing & image button inside RichDocumentEditor
+    controller.goTo('page:${page.id}');
     await tester.pumpAndSettle();
-    await tester.tap(corporateOption);
-    await tester.pumpAndSettle();
-
-    final applyButton = find.widgetWithText(FilledButton, 'Apply theme');
-    await tester.ensureVisible(applyButton);
-    await tester.pumpAndSettle();
-    await tester.runAsync(() async {
-      await tester.tap(applyButton);
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-    });
-    await tester.pumpAndSettle();
-
-    expect(controller.selectedTheme.id, 'corporate');
-    expect(find.text('Theme "Corporate" is now active.'), findsOneWidget);
-    expect((await OfflineStore().readOfflineTheme()).id, 'corporate');
-    expect(controller.previewFiles, isNotNull);
+    expect(find.byKey(const ValueKey('rich_editor_ai_btn')), findsAtLeastNWidgets(1));
   });
 }

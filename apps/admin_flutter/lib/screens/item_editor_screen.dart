@@ -651,11 +651,33 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
       minColumnWidth: 240,
       maxColumns: 2,
       children: [
-        TextFormField(
-          key: ValueKey('link_lbl_${item.id}_${field.id}'),
-          initialValue: currentLabel,
-          decoration: InputDecoration(labelText: l10n.t('itemEditor.linkLabel')),
-          onChanged: (v) => setFieldValue({'label': v, 'href': currentHref}),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: TextFormField(
+                key: ValueKey(
+                  'link_lbl_${item.id}_${field.id}_${_aiFieldRev['link_${field.id}'] ?? 0}',
+                ),
+                initialValue: currentLabel,
+                decoration: InputDecoration(
+                  labelText: l10n.t('itemEditor.linkLabel'),
+                ),
+                onChanged: (v) => setFieldValue({'label': v, 'href': currentHref}),
+              ),
+            ),
+            const SizedBox(width: StudioSpacing.xs),
+            AiFieldButton(
+              controller: widget.controller,
+              fieldLabel: l10n.t('itemEditor.linkLabel'),
+              fieldKind: 'text',
+              initialValue: currentLabel,
+              onApplyText: (txt) {
+                setFieldValue({'label': txt, 'href': currentHref});
+                _bumpFieldRev('link_${field.id}');
+              },
+            ),
+          ],
         ),
         TextFormField(
           key: ValueKey('link_href_${item.id}_${field.id}'),

@@ -38,47 +38,34 @@ const Map<String, String> enStrings = {
   'account.signedInAs': 'Signed in as {email}',
   'account.dialogTitle': 'Google Account Session',
   'account.dialogSubtitle':
-      'Sign in with your Google username / email to use the built-in Gemini AI assistant automatically — no API key needed. You can also connect Cloudflare and GitHub below to save theme source, back up data, and publish your site.',
+      'Enter your Google email to unlock AI writing, design, and one-click publishing.',
+  'account.aiLoginTitle': 'Sign in with Google for AI',
+  'account.aiLoginPrompt':
+      'Sign in with your Google email to use AI features. No API key needed.',
   'account.emailLabel': 'Google Email / Username',
   'account.emailHint': 'name@gmail.com',
   'account.emailInvalid': 'Please enter a valid Google email address.',
   'account.signOut': 'Sign out',
-  'account.saveAccount': 'Use This Account',
-  'account.signedInBanner': 'Gemini AI assistant active for {email}',
-  'account.anonymousBanner': 'Gemini AI assistant ready (sign in with Google to personalize & publish)',
+  'account.saveAccount': 'Continue with Google',
+  'account.signedInBanner': 'AI assistant active for {email}',
+  'account.anonymousBanner': 'Sign in with Google to use AI',
   'account.requiredForPublish':
-      'Sign in with your Google email first to publish via managed hosting.',
-  'account.connectServicesTitle': 'Cloudflare & GitHub Connections',
-  'account.connectServicesSubtitle':
-      'Connect Cloudflare Pages for hosting and GitHub to store your theme source, back up site data, and publish.',
-  'account.connectCloudflareLabel': 'Cloudflare Pages (Publishing)',
-  'account.connectGitHubLabel': 'GitHub (Theme Source, Data Backup & Hosting)',
-  'account.connectCloudflareBtn': 'Connect Cloudflare',
-  'account.connectGitHubBtn': 'Connect GitHub',
-  'account.openPublishBtn': 'Open Publish Setup',
+      'Sign in with your Google email first to publish.',
   'account.backupNowBtn': 'Back up Theme & Data to GitHub',
   'account.connectedAs': 'Connected ({name})',
   'account.notConnectedYet': 'Not connected yet',
-  'account.afterSignInBanner':
-      'Signed in as {email} for Gemini AI. Connect Cloudflare & GitHub in Publish to back up themes & data and deploy.',
 
   // Setup Screen
   'setup.title': 'Set Up Asan Studio',
-  'setup.heroTitle': 'Build your personal site completely offline',
+  'setup.heroTitle': 'Build your website offline',
   'setup.heroSubtitle':
-      'Start from the ready-made sample website or an empty workspace. Every change stays saved on this device until you preview, export ZIP, or publish.',
-  'setup.aiOnboardingTitle': 'Gemini AI Assistant & Connections',
-  'setup.aiOnboardingDesc':
-      'Sign in with your Google username to activate the built-in Gemini AI assistant (no API key needed). Connect Cloudflare & GitHub to keep your theme source, back up site data, and publish.',
-  'setup.aiOnboardingSignedIn':
-      'Gemini AI assistant is active for {email}. Connect Cloudflare & GitHub anytime for backups and publishing.',
+      'Pick a theme below, type your site name, and start building completely offline.',
   'setup.signInGoogleBtn': 'Sign in with Google',
-  'setup.manageConnectionsBtn': 'Connections',
   'setup.siteNameLabel': 'Website Name',
   'setup.siteNameHint': 'e.g. Studio Asan',
   'setup.themeSectionTitle': 'Choose Website Theme',
   'setup.themeSectionSubtitle':
-      'Pick an installed theme, import your own Hugo theme, or create one with Gemini AI.',
+      'Pick a theme, import from GitHub or .zip, or create one with AI.',
   'setup.createEmpty': 'Empty Site',
   'setup.createSample': 'Sample Data',
   'setup.siteInitActivity': 'Initial site setup',
@@ -106,7 +93,7 @@ const Map<String, String> enStrings = {
   // Overview Screen
   'overview.title': 'Overview',
   'overview.subtitle':
-      'Manage your pages, artwork and article collections, live Hugo preview, and multi-host publishing from one fast offline studio.',
+      'Edit pages, manage collections, preview offline, and publish your site.',
   'overview.kpiPages': 'Pages',
   'overview.kpiCollections': 'Collections',
   'overview.kpiItems': 'Items',
@@ -273,7 +260,7 @@ const Map<String, String> enStrings = {
   // Settings & Theme Panel
   'settings.title': 'Settings',
   'settings.subtitle':
-      'Configure site identity, themes, backups, and interface language.',
+      'Manage your site name, theme, language, and backups.',
   'settings.siteInfoTitle': 'Website Information',
   'settings.siteName': 'Site Name',
   'settings.siteTagline': 'Tagline / Subtitle',
@@ -285,16 +272,37 @@ const Map<String, String> enStrings = {
   'settings.dirRtl': 'Right to Left (RTL)',
   'settings.themeSectionTitle': 'Website Theme & Design',
   'settings.backupSectionTitle': 'Backup & Data Portability',
-  'themePanel.title': 'Installed & Available Themes',
+  'settings.deleteDataTitle': 'Delete & Reset Site Data',
+  'settings.deleteDataSubtitle': 'Erase all current content, articles, and settings to reset the site',
+  'settings.deleteDataBtn': 'Delete Site Data',
+  'settings.deleteDataConfirmTitle': 'Confirm Data Deletion',
+  'settings.deleteDataConfirmDesc': 'This action is irreversible. All site content will be erased. Type "delete data" below to confirm:',
+  'settings.deleteDataConfirmAction': 'Delete Data Permanently',
+  'settings.deleteDataSuccess': 'Site data has been successfully deleted and reset.',
+  'settings.importThemeSampleTitle': 'Import Theme Example Data',
+  'settings.importThemeSampleSubtitle': 'Load example pages, articles, and sample content bundled with the current active theme',
+  'settings.importThemeSampleBtn': 'Import Theme Example Data',
+  'settings.importThemeSampleConfirmTitle': 'Import Theme Example Content?',
+  'settings.importThemeSampleConfirmDesc': 'This will load sample data for the active theme ({theme}). Any unsaved edits will be replaced with the theme\'s demonstration dataset. Do you want to continue?',
+  'settings.importThemeSampleSuccess': 'Theme example data has been loaded successfully.',
+  'settings.importThemeSampleFailed': 'No example data was found for this theme.',
+  'settings.importFromRepoLabel': 'GitHub Repository',
+  'settings.importFromRepoHint': 'e.g. arashashrafii/asan-starter-theme',
+  'settings.importSourceActiveTheme': 'Active Theme Repository',
+  'settings.importSourceCustomRepo': 'Custom / Imported GitHub Repository',
+  'settings.importLangLabel': 'Example Content Language',
+  'settings.importLangEn': 'English (Default)',
+  'settings.importLangFa': 'Persian (فارسی)',
+  'themePanel.title': 'Themes',
   'themePanel.subtitle':
-      'Switch between Hugo Contract v1 themes or generate a brand-new custom theme using free Gemini AI.',
+      'Switch themes or create a new one with AI.',
   'themePanel.activeBadge': 'Active',
   'themePanel.installedBadge': 'Installed',
   'themePanel.availableBadge': 'Available',
   'themePanel.applyButton': 'Apply theme',
   'themePanel.installButton': 'Install & Apply',
   'themePanel.refreshCatalog': 'Refresh Catalog',
-  'themePanel.createWithAi': 'Create New Theme with AI',
+  'themePanel.createWithAi': 'Create Theme with AI',
   'themePanel.importCustom': 'Import Theme (ZIP / GitHub)',
   'themePanel.switchedLog': 'Switched site theme to {name}',
   'themePanel.appliedSuccess': 'Theme "{name}" is now active.',
@@ -303,14 +311,14 @@ const Map<String, String> enStrings = {
       'Theme "{name}" verified & installed. Click Apply theme to activate it.',
   'themePanel.catalogDetected': '{count} theme(s) detected ({names}).',
   'themePanel.invalidConfigWarning':
-      'Theme configuration file is invalid JSON. Click Apply theme to regenerate it cleanly; your content is preserved.',
-  'themeImport.dialogTitle': 'Import Custom Theme',
+      'Theme configuration needs updating. Click Apply theme to fix it; your content stays safe.',
+  'themeImport.dialogTitle': 'Import Theme',
   'themeImport.dialogSubtitle':
-      'Import any Hugo theme built to the Asan Studio Contract v1 standard from GitHub (public or private) or a local .zip archive.',
+      'Import an Asan Studio theme from GitHub or a local .zip file.',
   'themeImport.tabGitHub': 'GitHub Repository',
   'themeImport.tabZip': 'Local .zip File',
   'themeImport.privateGitHubHint':
-      'Enter a public owner/repo below, or connect your GitHub Personal Access Token to browse and import private theme repositories.',
+      'Enter your GitHub username to browse your repositories, or type owner/repo directly below.',
   'themeImport.refreshRepos': 'Refresh',
   'themeImport.filterRepos': 'Filter repositories...',
   'themeImport.privateBadge': 'Private',
@@ -344,7 +352,7 @@ const Map<String, String> enStrings = {
   // Publish Screen & Fallback Hosting
   'publish.title': 'Build & Publish',
   'publish.subtitle':
-      'Export a standalone static ZIP or publish incrementally to Cloudflare Pages, GitHub Pages, ArvanCloud, or FTP.',
+      'Publish your site online or download it as a ZIP file.',
   'publish.staticExportTitle': 'Offline Static Build & ZIP',
   'publish.buildNow': 'Build Static Output',
   'publish.downloadZip': 'Download Static ZIP',
@@ -380,15 +388,15 @@ const Map<String, String> enStrings = {
   'publish.connectFtp': 'Save & Test FTP',
   'publish.publishFtp': 'Upload via FTP',
   'publish.openLiveUrl': 'Open Live Site',
-  'publish.fallbackCardTitle': 'Quick Publish with Google Username',
+  'publish.fallbackCardTitle': 'Quick Publish',
   'publish.fallbackCardSubtitle':
-      'No hosting token configured? Publish under your Google username via server-managed free hosting.',
+      'Publish directly with your Google account — no setup needed.',
   'publish.fallbackCloudflareBtn': 'Publish to Cloudflare via Google Account',
   'publish.fallbackGitHubBtn': 'Publish to GitHub via Google Account',
-  'publish.fallbackSignedInAs': 'Publishing identity: {email}',
-  'publish.fallbackSignInFirst': 'Sign in with Google Email to Publish',
+  'publish.fallbackSignedInAs': 'Signed in as: {email}',
+  'publish.fallbackSignInFirst': 'Sign in with Google to Publish',
   'publish.fallbackNotConfigured':
-      'Managed fallback hosting is not configured on this server yet. You can still connect your own token above or export the static ZIP.',
+      'Automatic server publishing is not configured here yet. You can still download the static ZIP file anytime.',
 
   // AI Features (1-6)
   'ai.badge': 'Gemini AI',
@@ -424,7 +432,7 @@ const Map<String, String> enStrings = {
   'ai.themeBackupConnecting': 'Backing up theme source and site data to GitHub...',
   'ai.themeBackupSuccess': 'Backed up theme source and site data to GitHub ({repo}).',
   'ai.themeConnectGitHubPrompt':
-      'Connect GitHub with a Personal Access Token (repo scope) to save your custom theme source and site data.',
+      'Enter your GitHub username to back up your custom theme source and site data automatically.',
   'ai.themeConnectAndBackup': 'Connect GitHub & Back Up',
   'ai.themeDownloadSourceZip': 'Download Theme Source (.zip)',
   'ai.themeSourceZipReady': 'Theme source ZIP downloaded.',
@@ -447,12 +455,13 @@ const Map<String, String> enStrings = {
   'ai.collectionGenerateImages': 'Generate cover artwork for items',
   'ai.collectionGenerating': 'Structuring collections and items...',
   'ai.collectionSuccess': 'Added {collections} collection(s) and {items} item(s).',
-  'ai.helpGlobalTooltip': 'AI Guide & Help',
-  'ai.helpGlobalTitle': 'Asan Studio AI Guide',
+  'ai.helpGlobalTooltip': 'Guide & AI Help',
+  'ai.helpGlobalTitle': 'Asan Studio Guide & AI Assistant',
   'ai.helpGlobalDescription':
-      'Ask anything about building pages, collections, custom themes, offline Hugo preview, ZIP export, or publishing with your Google username.',
+      'Read the complete step-by-step guide below or ask AI anything about building pages, collections, themes, previewing offline, or publishing.',
+  'help.completeGuideTitle': 'Complete Asan Studio Guide',
   'ai.helpAskTitle': 'Ask AI Assistant',
-  'ai.helpAskHint': 'Ask a question about this screen or workflow...',
+  'ai.helpAskHint': 'Ask a question about Asan Studio...',
 
   // Validators & Messages
   'val.siteNameRequired': 'Please enter a site name.',
@@ -658,18 +667,11 @@ const Map<String, String> enStrings = {
   'publish.advancedOptions': 'Advanced Options',
   'publish.hideOptions': 'Hide Options',
   'publish.ghSubtitle':
-      'Auto-create repository and publish changed files incrementally to GitHub Pages',
+      'Enter your GitHub username to publish your site to GitHub Pages',
   'publish.ghConnectedAccount': 'Connected account: {name}',
-  'publish.ghTokenLabel': 'GitHub Personal Access Token',
-  'publish.ghTokenRequired': 'Please enter your GitHub access token.',
-  'publish.ghTokenGuideTitle': 'GitHub Token Guide',
-  'publish.ghTokenStep1':
-      '1. Click the button below to open GitHub token creation with "repo" scope.',
-  'publish.ghTokenStep2':
-      '2. Click "Generate token" on GitHub and copy the generated token.',
-  'publish.ghTokenStep3':
-      '3. Paste the token above (enough to create the repository and enable Pages automatically).',
-  'publish.ghCreateTokenLink': 'Create GitHub Token (repo scope)',
+  'publish.ghUsernameLabel': 'GitHub Username',
+  'publish.ghUsernameHint': 'e.g. your-username',
+  'publish.ghUsernameRequired': 'Please enter your GitHub username.',
   'publish.ghConnectBtn': 'Connect GitHub',
   'publish.ghLiveUrlLabel': 'Live Site URL on GitHub Pages',
   'publish.ghPendingTitle':

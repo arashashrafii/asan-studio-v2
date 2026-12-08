@@ -195,7 +195,7 @@ class _RichDocumentEditorState extends State<RichDocumentEditor> {
         builder: (ctx, setDialogState) => AlertDialog(
           title: Text(l10n.t('pageEditor.blockImage')),
           content: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
+            constraints: const BoxConstraints(maxWidth: 460),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -226,14 +226,42 @@ class _RichDocumentEditorState extends State<RichDocumentEditor> {
                   },
                 ),
                 const SizedBox(height: StudioSpacing.md),
-                TextField(
-                  controller: altCtrl,
-                  decoration: InputDecoration(labelText: l10n.t('mediaGallery.altLabel')),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: altCtrl,
+                        decoration: InputDecoration(labelText: l10n.t('mediaGallery.altLabel')),
+                      ),
+                    ),
+                    const SizedBox(width: StudioSpacing.xs),
+                    AiFieldButton(
+                      controller: widget.controller,
+                      fieldLabel: l10n.t('mediaGallery.altLabel'),
+                      fieldKind: 'text',
+                      initialValue: altCtrl.text,
+                      onApplyText: (txt) => setDialogState(() => altCtrl.text = txt),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: StudioSpacing.md),
-                TextField(
-                  controller: titleCtrl,
-                  decoration: InputDecoration(labelText: l10n.t('itemEditor.itemTitleLabel')),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: titleCtrl,
+                        decoration: InputDecoration(labelText: l10n.t('itemEditor.itemTitleLabel')),
+                      ),
+                    ),
+                    const SizedBox(width: StudioSpacing.xs),
+                    AiFieldButton(
+                      controller: widget.controller,
+                      fieldLabel: l10n.t('itemEditor.itemTitleLabel'),
+                      fieldKind: 'text',
+                      initialValue: titleCtrl.text,
+                      onApplyText: (txt) => setDialogState(() => titleCtrl.text = txt),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -399,75 +427,84 @@ class _RichDocumentEditorState extends State<RichDocumentEditor> {
                 bottom: BorderSide(color: theme.colorScheme.outlineVariant),
               ),
             ),
-            child: QuillSimpleToolbar(
-              controller: _quillController,
-              config: QuillSimpleToolbarConfig(
-                multiRowsDisplay: !isMobile,
-                headerStyleType: HeaderStyleType.buttons,
-                showUndo: true,
-                showRedo: true,
-                showBoldButton: true,
-                showItalicButton: true,
-                showHeaderStyle: true,
-                showFontSize: true,
-                showAlignmentButtons: true,
-                showDirection: true,
-                showClearFormat: true,
-                showUnderLineButton: false,
-                showStrikeThrough: false,
-                showInlineCode: false,
-                showColorButton: false,
-                showBackgroundColorButton: false,
-                showListNumbers: false,
-                showListBullets: false,
-                showListCheck: false,
-                showCodeBlock: false,
-                showQuote: false,
-                showIndent: false,
-                showLink: false,
-                showSubscript: false,
-                showSuperscript: false,
-                showFontFamily: false,
-                showSearchButton: false,
-                buttonOptions: QuillSimpleToolbarButtonOptions(
-                  fontSize: QuillToolbarFontSizeButtonOptions(
-                    initialValue: normalLabel,
-                    items: {
-                      smallLabel: 'small',
-                      normalLabel: '0',
-                      largeLabel: 'large',
-                    },
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                QuillSimpleToolbar(
+                  controller: _quillController,
+                  config: QuillSimpleToolbarConfig(
+                    multiRowsDisplay: !isMobile,
+                    headerStyleType: HeaderStyleType.buttons,
+                    showUndo: true,
+                    showRedo: true,
+                    showBoldButton: true,
+                    showItalicButton: true,
+                    showHeaderStyle: true,
+                    showFontSize: true,
+                    showAlignmentButtons: true,
+                    showDirection: true,
+                    showClearFormat: true,
+                    showUnderLineButton: false,
+                    showStrikeThrough: false,
+                    showInlineCode: false,
+                    showColorButton: false,
+                    showBackgroundColorButton: false,
+                    showListNumbers: false,
+                    showListBullets: false,
+                    showListCheck: false,
+                    showCodeBlock: false,
+                    showQuote: false,
+                    showIndent: false,
+                    showLink: false,
+                    showSubscript: false,
+                    showSuperscript: false,
+                    showFontFamily: false,
+                    showSearchButton: false,
+                    buttonOptions: QuillSimpleToolbarButtonOptions(
+                      fontSize: QuillToolbarFontSizeButtonOptions(
+                        initialValue: normalLabel,
+                        items: {
+                          smallLabel: 'small',
+                          normalLabel: '0',
+                          largeLabel: 'large',
+                        },
+                      ),
+                    ),
+                    customButtons: [
+                      QuillToolbarCustomButtonOptions(
+                        icon: const Icon(
+                          Icons.add_photo_alternate_outlined,
+                          size: StudioIconSize.md,
+                        ),
+                        tooltip: l10n.t('richEditor.insertImage'),
+                        onPressed: _insertInlineImage,
+                      ),
+                      if (widget.allowGalleries)
+                        QuillToolbarCustomButtonOptions(
+                          icon: const Icon(
+                            Icons.collections_outlined,
+                            size: StudioIconSize.md,
+                          ),
+                          tooltip: l10n.t('richEditor.addGallery'),
+                          onPressed: _insertGallery,
+                        ),
+                    ],
                   ),
                 ),
-                customButtons: [
-                  QuillToolbarCustomButtonOptions(
-                    icon: const Icon(
-                      Icons.add_photo_alternate_outlined,
-                      size: StudioIconSize.md,
-                    ),
-                    tooltip: l10n.t('richEditor.insertImage'),
-                    onPressed: _insertInlineImage,
-                  ),
-                  if (widget.allowGalleries)
-                    QuillToolbarCustomButtonOptions(
-                      icon: const Icon(
-                        Icons.collections_outlined,
-                        size: StudioIconSize.md,
-                      ),
-                      tooltip: l10n.t('richEditor.addGallery'),
-                      onPressed: _insertGallery,
-                    ),
-                  QuillToolbarCustomButtonOptions(
-                    icon: Icon(
-                      Icons.auto_awesome_rounded,
-                      size: StudioIconSize.md,
-                      color: theme.colorScheme.primary,
-                    ),
-                    tooltip: l10n.t('richEditor.aiAssist'),
+                const SizedBox(height: StudioSpacing.xs),
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: FilledButton.tonalIcon(
+                    key: const ValueKey('rich_editor_ai_btn'),
                     onPressed: _openAiAssist,
+                    icon: const Icon(
+                      Icons.auto_awesome_rounded,
+                      size: StudioIconSize.sm,
+                    ),
+                    label: Text(l10n.t('richEditor.aiAssist')),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
 

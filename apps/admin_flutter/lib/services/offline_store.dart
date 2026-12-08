@@ -195,8 +195,8 @@ class OfflineStore implements StudioLocalStorage, ThemeModeStorage {
           map['id'] is String &&
           (map['id'] as String).trim().isNotEmpty) {
         final parsed = InstalledTheme.fromJson(map);
-        if (parsed.id == 'atelier' &&
-            (await readInstalledThemeBundle('atelier')) == null) {
+        if ((parsed.id == 'atelier' || parsed.id == 'corporate') &&
+            (await readInstalledThemeBundle(parsed.id)) == null) {
           return bundledAsanStarterTheme;
         }
         return parsed;
@@ -221,6 +221,9 @@ class OfflineStore implements StudioLocalStorage, ThemeModeStorage {
 
   Future<void> writeInstalledThemeBundle(String id, String base64) async =>
       (await _prefs).setString('theme-bundle-v1-$id', base64);
+
+  Future<void> removeInstalledThemeBundle(String id) async =>
+      (await _prefs).remove('theme-bundle-v1-$id');
 
   @override
   Future<String> readThemeMode() async {

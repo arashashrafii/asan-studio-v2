@@ -9,20 +9,21 @@ import 'package:asan_studio/services/static_site_generator.dart';
 import 'package:asan_studio/widgets/hugo_preview_frame.dart';
 
 void main() {
-  test('listLocalHugoThemes discovers installed Hugo themes dynamically', () async {
+  test('listLocalHugoThemes discovers installed Hugo themes dynamically without deleted corporate', () async {
     final themes = await listLocalHugoThemes();
-    expect(themes.map((t) => t.id), containsAll(['asan-starter', 'corporate']));
+    expect(themes.map((t) => t.id), contains('asan-starter'));
+    expect(themes.map((t) => t.id), isNot(contains('corporate')));
 
-    final corporate = themes.firstWhere((t) => t.id == 'corporate');
-    expect(corporate.name, 'Corporate');
-    expect(corporate.tokens['accent'], '#1e40af');
-    expect(corporate.previewBytes, isNotNull);
-    expect(corporate.previewBytes!.isNotEmpty, isTrue);
+    final starter = themes.firstWhere((t) => t.id == 'asan-starter');
+    expect(starter.name, 'AsanStarter');
+    expect(starter.tokens['accent'], '#9b4937');
+    expect(starter.previewBytes, isNotNull);
+    expect(starter.previewBytes!.isNotEmpty, isTrue);
   });
 
   test('StaticSiteGenerator escapes HTML, renders RTL blocks, and applies theme tokens', () async {
     final themes = await listLocalHugoThemes();
-    final corporate = themes.firstWhere((t) => t.id == 'corporate');
+    final starter = themes.firstWhere((t) => t.id == 'asan-starter');
     const data = ContentV2(
       site: SiteConfig(
         name: 'استودیو <تست>',
@@ -62,7 +63,7 @@ void main() {
 
     final files = StaticSiteGenerator.generate(
       data,
-      tokens: StaticSiteDesignTokens.fromTheme(corporate),
+      tokens: StaticSiteDesignTokens.fromTheme(starter),
     );
     final html = utf8.decode(files['index.html']!);
     final css = utf8.decode(files['assets/atelier.css']!);
@@ -72,8 +73,8 @@ void main() {
     expect(html.contains('<script>'), isFalse);
     expect(html.contains('/media/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.webp'), isTrue);
     expect(html.contains('<strong>متن &lt;script&gt;alert(1)&lt;/script&gt;</strong>'), isTrue);
-    expect(css.contains('#1e40af'), isTrue);
-    expect(css.contains('#f8fafc'), isTrue);
+    expect(css.contains('#9b4937'), isTrue);
+    expect(css.contains('#f5f2eb'), isTrue);
   });
 
   testWidgets('HugoPreviewFrame renders unified output summary in headless test mode', (
@@ -81,7 +82,7 @@ void main() {
   ) async {
     final files = <String, Uint8List>{
       'index.html': Uint8List.fromList(
-        utf8.encode('<html><head><title>Corporate Preview</title></head><body>Hi</body></html>'),
+        utf8.encode('<html><head><title>AsanStarter Preview</title></head><body>Hi</body></html>'),
       ),
       'about/index.html': Uint8List.fromList(utf8.encode('<html><body>About</body></html>')),
     };
@@ -93,7 +94,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Corporate Preview'), findsOneWidget);
+    expect(find.text('AsanStarter Preview'), findsOneWidget);
     expect(find.textContaining('2 files, 2 HTML routes'), findsOneWidget);
   });
 }

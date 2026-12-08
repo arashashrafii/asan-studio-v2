@@ -4,7 +4,6 @@ import '../core/i18n/studio_localizations.dart';
 import '../core/routing/studio_route.dart';
 import '../core/theme/studio_theme.dart';
 import '../state/studio_controller.dart';
-import '../widgets/account_signin_dialog.dart';
 import '../widgets/asan_studio_logo.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/help_dialog.dart';
@@ -150,6 +149,7 @@ class _DashboardShellState extends State<DashboardShell> {
           appBar: AppBar(
             toolbarHeight: 64,
             automaticallyImplyLeading: false,
+            leadingWidth: isMobile ? 56 : 72,
             leading: isMobile
                 ? IconButton(
                     tooltip: l10n.t('app.menuTooltip'),
@@ -157,7 +157,7 @@ class _DashboardShellState extends State<DashboardShell> {
                     onPressed: () => _scaffoldKey.currentState?.openDrawer(),
                   )
                 : null,
-            titleSpacing: isMobile ? StudioSpacing.sm : StudioSpacing.xxl,
+            titleSpacing: StudioSpacing.sm,
             title: Text(
               currentTitle,
               style: theme.textTheme.titleMedium,
@@ -167,10 +167,6 @@ class _DashboardShellState extends State<DashboardShell> {
             actions: [
               LanguageSelectorButton(controller: controller),
               const SizedBox(width: StudioSpacing.xs),
-              if (!isMobile) ...[
-                AccountBadgeButton(controller: controller),
-                const SizedBox(width: StudioSpacing.xs),
-              ],
               AiHelpAppBarButton(controller: controller),
               if (!isMobile)
                 IconButton(
@@ -538,20 +534,17 @@ class _SidebarContent extends StatelessWidget {
                 top: BorderSide(color: theme.colorScheme.outlineVariant),
               ),
             ),
-            child: Row(
-              children: [
-                Expanded(child: AccountBadgeButton(controller: controller)),
-                const SizedBox(width: StudioSpacing.xs),
-                IconButton(
-                  tooltip: isDark
-                      ? l10n.t('app.lightModeTooltip')
-                      : l10n.t('app.darkModeTooltip'),
-                  icon: Icon(
-                    isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-                  ),
-                  onPressed: () => controller.toggleThemeMode(theme.brightness),
-                ),
-              ],
+            child: ListTile(
+              dense: true,
+              leading: Icon(
+                isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+              ),
+              title: Text(
+                isDark
+                    ? l10n.t('app.lightModeTooltip')
+                    : l10n.t('app.darkModeTooltip'),
+              ),
+              onTap: () => controller.toggleThemeMode(theme.brightness),
             ),
           ),
       ],

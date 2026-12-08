@@ -1,9 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../core/i18n/studio_localizations.dart';
 import '../core/theme/studio_theme.dart';
 import '../models/theme_config.dart';
 import '../state/studio_controller.dart';
-import '../widgets/account_signin_dialog.dart';
 import '../widgets/ai_workflow_dialogs.dart';
 import '../widgets/asan_studio_logo.dart';
 import '../widgets/help_dialog.dart';
@@ -29,6 +30,16 @@ class _SetupScreenState extends State<SetupScreen> {
   int _shown = 10;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        unawaited(widget.controller.loadThemes(refreshRemote: true));
+      }
+    });
+  }
+
+  @override
   void dispose() {
     _nameController.dispose();
     _themeScroll.dispose();
@@ -43,8 +54,13 @@ class _SetupScreenState extends State<SetupScreen> {
     final controller = widget.controller;
     final busy = controller.busy;
     final themes = controller.installedThemes
-        .where((t) => t.status == 'installed')
-        .toList();
+        .where((t) => t.compatible)
+        .toList()
+      ..sort((a, b) {
+        final aInstalled = a.status == 'installed' ? 0 : 1;
+        final bInstalled = b.status == 'installed' ? 0 : 1;
+        return aInstalled.compareTo(bInstalled);
+      });
     final filteredThemes = themes
         .where((t) {
           final q = _query.trim().toLowerCase();
@@ -67,8 +83,6 @@ class _SetupScreenState extends State<SetupScreen> {
         shape: const Border(),
         actions: [
           LanguageSelectorButton(controller: controller),
-          const SizedBox(width: StudioSpacing.xs),
-          AccountBadgeButton(controller: controller),
           const SizedBox(width: StudioSpacing.xs),
           AiHelpAppBarButton(controller: controller),
           IconButton(
@@ -138,127 +152,7 @@ class _SetupScreenState extends State<SetupScreen> {
                       ),
                     ],
                     SizedBox(
-                      height: compactViewport ? StudioSpacing.xs + 2 : StudioSpacing.md,
-                    ),
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final compact = constraints.maxWidth < 460;
-                        final signedIn =
-                            controller.accountEmail != null &&
-                            controller.accountEmail!.isNotEmpty;
-                        final descText = signedIn
-                            ? l10n.tf('setup.aiOnboardingSignedIn', {
-                                'email': controller.accountEmail!,
-                              })
-                            : l10n.t('setup.aiOnboardingDesc');
-                        final actionButton = FilledButton.tonalIcon(
-                          key: const ValueKey('setup_google_signin_btn'),
-                          style: compact
-                              ? FilledButton.styleFrom(
-                                  visualDensity: VisualDensity.compact,
-                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: StudioSpacing.sm + 2,
-                                    vertical: StudioSpacing.xs,
-                                  ),
-                                )
-                              : null,
-                          onPressed: busy
-                              ? null
-                              : () => showGoogleAccountSignInDialog(
-                                  context,
-                                  controller,
-                                ),
-                          icon: Icon(
-                            signedIn
-                                ? Icons.verified_user_rounded
-                                : Icons.login_rounded,
-                            size: StudioIconSize.sm,
-                          ),
-                          label: Text(
-                            signedIn
-                                ? l10n.t('setup.manageConnectionsBtn')
-                                : l10n.t('setup.signInGoogleBtn'),
-                          ),
-                        );
-                        return Container(
-                          key: const ValueKey('setup_ai_onboarding_card'),
-                          padding: EdgeInsets.symmetric(
-                            horizontal: compact
-                                ? StudioSpacing.sm
-                                : StudioSpacing.sm + 2,
-                            vertical: compact
-                                ? StudioSpacing.xs + 2
-                                : StudioSpacing.sm + 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.surfaceContainerLow,
-                            borderRadius: StudioRadius.medium,
-                            border: Border.all(
-                              color: theme.colorScheme.outlineVariant,
-                            ),
-                          ),
-                          child: compact
-                              ? Row(
-                                  children: [
-                                    Icon(
-                                      Icons.auto_awesome_rounded,
-                                      size: StudioIconSize.sm,
-                                      color: theme.colorScheme.primary,
-                                    ),
-                                    const SizedBox(width: StudioSpacing.xs),
-                                    Expanded(
-                                      child: Text(
-                                        l10n.t('setup.aiOnboardingTitle'),
-                                        style: theme.textTheme.titleSmall,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                    const SizedBox(width: StudioSpacing.xs),
-                                    actionButton,
-                                  ],
-                                )
-                              : Row(
-                                  children: [
-                                    Icon(
-                                      Icons.auto_awesome_rounded,
-                                      size: StudioIconSize.sm + 2,
-                                      color: theme.colorScheme.primary,
-                                    ),
-                                    const SizedBox(width: StudioSpacing.sm),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            l10n.t('setup.aiOnboardingTitle'),
-                                            style: theme.textTheme.titleSmall,
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            descText,
-                                            maxLines: 3,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: theme.textTheme.bodySmall
-                                                ?.copyWith(
-                                                  color: theme.colorScheme
-                                                      .onSurfaceVariant,
-                                                ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: StudioSpacing.sm),
-                                    actionButton,
-                                  ],
-                                ),
-                        );
-                      },
-                    ),
-                    SizedBox(
-                      height: compactViewport ? StudioSpacing.xs + 2 : StudioSpacing.lg,
+                      height: compactViewport ? StudioSpacing.sm : StudioSpacing.lg,
                     ),
                     Wrap(
                       alignment: WrapAlignment.spaceBetween,
@@ -356,6 +250,11 @@ class _SetupScreenState extends State<SetupScreen> {
                     SizedBox(
                       height: compactViewport ? StudioSpacing.xs + 2 : StudioSpacing.sm,
                     ),
+                    if (controller.loadingRemoteThemes)
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: StudioSpacing.sm),
+                        child: LinearProgressIndicator(minHeight: 2),
+                      ),
                     if (themes.isEmpty && !controller.themesLoaded)
                       Padding(
                         padding: const EdgeInsets.symmetric(

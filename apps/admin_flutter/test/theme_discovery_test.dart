@@ -75,11 +75,11 @@ void main() {
 
   group('GitHub public topic theme discovery', () {
     test(
-      'discovers Corporate from topic:asan-studio-theme without requiring fork, reads default_branch theme.json, rejects invalid manifests, and dedupes IDs',
+      'discovers themes from topic:asan-studio-theme without requiring fork, excludes deleted corporate theme, rejects invalid manifests, and dedupes IDs',
       () async {
         SharedPreferences.setMockInitialValues({});
         final store = OfflineStore();
-        final validZip = _makeThemeZipBytes(id: 'corporate');
+        final validZip = _makeThemeZipBytes(id: 'editorial');
         final validSha = _validSha(validZip);
         var forksCalled = false;
 
@@ -97,16 +97,22 @@ void main() {
             expect(request.url.queryParameters['q'], contains('is:public'));
             return http.Response(
               jsonEncode({
-                'total_count': 6,
+                'total_count': 7,
                 'items': [
                   {
-                    'full_name': 'arashashrafii/asan-theme-corporate',
+                    'full_name': 'arashashrafii/asan-theme-editorial',
                     'default_branch': 'release-main',
                     'fork': false,
                     'private': false,
                   },
                   {
-                    'full_name': 'other/duplicate-corporate',
+                    'full_name': 'arashashrafii/asan-theme-corporate',
+                    'default_branch': 'main',
+                    'fork': false,
+                    'private': false,
+                  },
+                  {
+                    'full_name': 'other/duplicate-editorial',
                     'default_branch': 'main',
                     'fork': false,
                     'private': false,
@@ -142,19 +148,19 @@ void main() {
           }
 
           if (request.url.toString() ==
-              'https://raw.githubusercontent.com/arashashrafii/asan-theme-corporate/release-main/theme.json') {
+              'https://raw.githubusercontent.com/arashashrafii/asan-theme-editorial/release-main/theme.json') {
             return http.Response.bytes(
               utf8.encode(
                 jsonEncode({
-                  'id': 'corporate',
-                  'name': 'Corporate',
+                  'id': 'editorial',
+                  'name': 'Editorial',
                   'version': '2.1.0',
-                  'description': 'قالب شرکتی',
+                  'description': 'قالب تحریریه',
                   'studioContractVersion': '1',
-                  'categories': ['business', 'portfolio', 'company'],
+                  'categories': ['editorial', 'portfolio', 'writing'],
                   'preview': 'assets/preview.png',
                   'bundle':
-                      'https://github.com/arashashrafii/asan-theme-corporate/releases/download/v2.1.0/corporate.zip',
+                      'https://github.com/arashashrafii/asan-theme-editorial/releases/download/v2.1.0/editorial.zip',
                   'bundleSha256': validSha,
                 }),
               ),
@@ -164,16 +170,32 @@ void main() {
           }
 
           if (request.url.toString() ==
-              'https://raw.githubusercontent.com/other/duplicate-corporate/main/theme.json') {
+              'https://raw.githubusercontent.com/arashashrafii/asan-theme-corporate/main/theme.json') {
             return http.Response(
               jsonEncode({
                 'id': 'corporate',
-                'name': 'Corporate Duplicate',
+                'name': 'Corporate',
+                'version': '2.1.0',
+                'studioContractVersion': '1',
+                'bundle':
+                    'https://github.com/arashashrafii/asan-theme-corporate/releases/download/v2.1.0/corporate.zip',
+                'bundleSha256': validSha,
+              }),
+              200,
+            );
+          }
+
+          if (request.url.toString() ==
+              'https://raw.githubusercontent.com/other/duplicate-editorial/main/theme.json') {
+            return http.Response(
+              jsonEncode({
+                'id': 'editorial',
+                'name': 'Editorial Duplicate',
                 'version': '9.9.9',
                 'studioContractVersion': '1',
-                'categories': ['business'],
+                'categories': ['editorial'],
                 'bundle':
-                    'https://github.com/other/duplicate-corporate/releases/download/v9.9.9/theme.zip',
+                    'https://github.com/other/duplicate-editorial/releases/download/v9.9.9/theme.zip',
                 'bundleSha256': validSha,
               }),
               200,
@@ -232,41 +254,56 @@ void main() {
           return http.Response('Not Found', 404);
         });
 
-        final result = await discoverThemeCatalogWithStatus(
+        final streamed = <String>[];
+        final result = await discoverThemeCatalogIncremental(
           httpClient: mockClient,
           store: store,
+          onThemeDiscovered: (t) => streamed.add(t.id),
         );
 
         expect(forksCalled, isFalse);
         expect(result.fromCache, isFalse);
         expect(result.rateLimited, isFalse);
         expect(result.themes, hasLength(1));
+        expect(streamed, ['editorial']);
 
-        final corporate = result.themes.single;
-        expect(corporate.id, 'corporate');
-        expect(corporate.name, 'Corporate');
-        expect(corporate.version, '2.1.0');
-        expect(corporate.categories, ['business', 'portfolio', 'company']);
+        final editorial = result.themes.single;
+        expect(editorial.id, 'editorial');
+        expect(editorial.name, 'Editorial');
+        expect(editorial.version, '2.1.0');
+        expect(editorial.categories, ['editorial', 'portfolio', 'writing']);
         expect(
-          corporate.previewUrl,
-          'https://raw.githubusercontent.com/arashashrafii/asan-theme-corporate/release-main/assets/preview.png',
+          editorial.previewUrl,
+          'https://raw.githubusercontent.com/arashashrafii/asan-theme-editorial/release-main/assets/preview.png',
         );
-        expect(corporate.bundleSha256, validSha);
-        expect(corporate.compatible, isTrue);
+        expect(editorial.bundleSha256, validSha);
+        expect(editorial.compatible, isTrue);
 
-        // Verify valid catalog was persisted for offline use.
+        // Verify valid catalog was persisted for offline use without corporate.
         final cachedRaw = await store.readThemeCatalog();
         expect(cachedRaw, isNotNull);
-        expect(cachedRaw, contains('corporate'));
+        expect(cachedRaw, contains('editorial'));
+        expect(cachedRaw, isNot(contains('corporate')));
       },
     );
 
     test(
-      'preserves last valid catalog cache on network errors and GitHub rate limits (403/429)',
+      'preserves last valid catalog cache on network errors and GitHub rate limits (403/429), and prunes 404 custom GitHub repos',
       () async {
         SharedPreferences.setMockInitialValues({});
         final store = OfflineStore();
-        final sha = _validSha(_makeThemeZipBytes(id: 'corporate'));
+        final sha = _validSha(_makeThemeZipBytes(id: 'editorial'));
+
+        // Seed a deleted custom GitHub theme repo to verify it gets pruned on 404.
+        await store.writeCustomThemes([
+          const InstalledTheme(
+            id: 'deleted-repo-theme',
+            name: 'Deleted Repo Theme',
+            version: '1.0.0',
+            repository: 'arashashrafii/deleted-repo-theme',
+            status: 'installed',
+          ),
+        ]);
 
         final onlineClient = MockClient((request) async {
           if (request.url.path == '/search/repositories') {
@@ -275,7 +312,7 @@ void main() {
                 'total_count': 1,
                 'items': [
                   {
-                    'full_name': 'arashashrafii/asan-theme-corporate',
+                    'full_name': 'arashashrafii/asan-theme-editorial',
                     'default_branch': 'main',
                     'private': false,
                   },
@@ -284,14 +321,17 @@ void main() {
               200,
             );
           }
+          if (request.url.path == '/repos/arashashrafii/deleted-repo-theme') {
+            return http.Response('{"message":"Not Found"}', 404);
+          }
           return http.Response(
             jsonEncode({
-              'id': 'corporate',
-              'name': 'Corporate',
+              'id': 'editorial',
+              'name': 'Editorial',
               'version': '1.2.0',
               'studioContractVersion': '1',
-              'categories': ['business'],
-              'bundle': 'https://example.com/corporate.zip',
+              'categories': ['editorial'],
+              'bundle': 'https://example.com/editorial.zip',
               'bundleSha256': sha,
             }),
             200,
@@ -303,6 +343,10 @@ void main() {
           store: store,
         );
         expect(initial.themes, hasLength(1));
+        expect(
+          (await store.readCustomThemes()).map((t) => t.id),
+          isNot(contains('deleted-repo-theme')),
+        );
 
         // 1. Network error fallback
         final offlineClient = MockClient(
@@ -316,7 +360,7 @@ void main() {
         expect(offlineResult.rateLimited, isFalse);
         expect(offlineResult.warning, isNotNull);
         expect(offlineResult.themes, hasLength(1));
-        expect(offlineResult.themes.first.id, 'corporate');
+        expect(offlineResult.themes.first.id, 'editorial');
         expect(offlineResult.themes.first.version, '1.2.0');
 
         // 2. GitHub 403 rate limit fallback
@@ -335,7 +379,7 @@ void main() {
         expect(rateLimitResult.rateLimited, isTrue);
         expect(rateLimitResult.warning, contains('GitHub'));
         expect(rateLimitResult.themes, hasLength(1));
-        expect(rateLimitResult.themes.first.id, 'corporate');
+        expect(rateLimitResult.themes.first.id, 'editorial');
 
         // 3. GitHub 429 rate limit fallback
         final rateLimit429Client = MockClient(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../core/i18n/studio_localizations.dart';
 import '../core/theme/studio_theme.dart';
 import '../state/studio_controller.dart';
+import '../widgets/ai_field_chat_sheet.dart';
 import '../widgets/ai_workflow_dialogs.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/help_dialog.dart';
@@ -17,6 +18,7 @@ class PagesScreen extends StatelessWidget {
     BuildContext context,
     StudioController controller,
   ) async {
+    final titleCtrl = TextEditingController();
     var title = '';
     var slug = '';
     final created = await showDialog<bool>(
@@ -29,16 +31,35 @@ class PagesScreen extends StatelessWidget {
           return AlertDialog(
             title: Text(l10n.t('pages.createDialogTitle')),
             content: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
+              constraints: const BoxConstraints(maxWidth: 440),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  TextField(
-                    autofocus: true,
-                    onChanged: (value) => setDialogState(() => title = value),
-                    decoration: InputDecoration(
-                      labelText: l10n.t('pages.titleLabel'),
-                    ),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: titleCtrl,
+                          autofocus: true,
+                          onChanged: (value) => setDialogState(() => title = value),
+                          decoration: InputDecoration(
+                            labelText: l10n.t('pages.titleLabel'),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: StudioSpacing.xs),
+                      AiFieldButton(
+                        controller: controller,
+                        fieldLabel: l10n.t('pages.titleLabel'),
+                        fieldKind: 'text',
+                        initialValue: title,
+                        onApplyText: (txt) {
+                          titleCtrl.text = txt.trim();
+                          setDialogState(() => title = txt.trim());
+                        },
+                      ),
+                    ],
                   ),
                   const SizedBox(height: StudioSpacing.md),
                   TextField(

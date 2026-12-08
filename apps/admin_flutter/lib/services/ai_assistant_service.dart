@@ -47,12 +47,16 @@ class AiChatResponse {
   final String reply;
   final String? suggestedText;
   final String? imagePrompt;
+  final String? suggestedPrompt;
+  final bool? readyToBuild;
   final List<String> steps;
 
   const AiChatResponse({
     required this.reply,
     this.suggestedText,
     this.imagePrompt,
+    this.suggestedPrompt,
+    this.readyToBuild,
     this.steps = const [],
   });
 
@@ -60,6 +64,8 @@ class AiChatResponse {
         reply: json['reply'] as String? ?? '',
         suggestedText: (json['suggestedText'] as String?)?.trim(),
         imagePrompt: (json['imagePrompt'] as String?)?.trim(),
+        suggestedPrompt: (json['suggestedPrompt'] as String?)?.trim(),
+        readyToBuild: json['readyToBuild'] as bool?,
         steps: (json['steps'] as List<dynamic>? ?? const [])
             .map((e) => e.toString())
             .toList(),
@@ -244,10 +250,21 @@ class AiAssistantService {
           body: jsonEncode(body),
         )
         .timeout(timeout);
+    final rawBody = utf8.decode(response.bodyBytes);
     dynamic decoded;
     try {
-      decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      decoded = jsonDecode(rawBody);
     } catch (_) {
+      final ct = (response.headers['content-type'] ?? '').toLowerCase();
+      final looksHtml = ct.contains('text/html') ||
+          rawBody.trimLeft().toLowerCase().startsWith('<!doctype') ||
+          rawBody.trimLeft().toLowerCase().startsWith('<html');
+      if (looksHtml) {
+        throw ApiException(
+          'AI server gateway is temporarily unavailable or restarting (HTTP ${response.statusCode}). Please check server configuration (GEMINI_API_KEY) and try again.',
+          statusCode: response.statusCode,
+        );
+      }
       throw ApiException(
         'Unexpected server response (HTTP ${response.statusCode}).',
         statusCode: response.statusCode,
@@ -283,6 +300,7 @@ class AiAssistantService {
     required String locale,
     String? userEmail,
     Map<String, dynamic>? fieldContext,
+    Map<String, dynamic>? workflowContext,
     Map<String, dynamic>? helpContext,
     Map<String, dynamic>? siteContext,
   }) async {
@@ -293,6 +311,7 @@ class AiAssistantService {
         'locale': locale,
         if (userEmail != null && userEmail.isNotEmpty) 'userEmail': userEmail,
         if (fieldContext != null) 'fieldContext': fieldContext,
+        if (workflowContext != null) 'workflowContext': workflowContext,
         if (helpContext != null) 'helpContext': helpContext,
         if (siteContext != null) 'siteContext': siteContext,
       },
@@ -333,6 +352,7 @@ class AiAssistantService {
     required String prompt,
     required String locale,
     String? userEmail,
+    List<AiChatMessage>? chatHistory,
   }) async {
     final json = await _postJson(
       '/api/ai/generate-theme',
@@ -340,6 +360,8 @@ class AiAssistantService {
         'prompt': prompt,
         'locale': locale,
         if (userEmail != null && userEmail.isNotEmpty) 'userEmail': userEmail,
+        if (chatHistory != null && chatHistory.isNotEmpty)
+          'chatHistory': chatHistory.map((m) => m.toJson()).toList(),
       },
       userEmail: userEmail,
     );
@@ -403,6 +425,7 @@ class AiAssistantService {
     required String locale,
     required List<Map<String, String>> existingCollections,
     String? userEmail,
+    List<AiChatMessage>? chatHistory,
   }) async {
     final json = await _postJson(
       '/api/ai/generate-page',
@@ -411,6 +434,8 @@ class AiAssistantService {
         'locale': locale,
         'existingCollections': existingCollections,
         if (userEmail != null && userEmail.isNotEmpty) 'userEmail': userEmail,
+        if (chatHistory != null && chatHistory.isNotEmpty)
+          'chatHistory': chatHistory.map((m) => m.toJson()).toList(),
       },
       userEmail: userEmail,
     );
@@ -423,6 +448,7 @@ class AiAssistantService {
     required String rawInput,
     required String locale,
     String? userEmail,
+    List<AiChatMessage>? chatHistory,
   }) async {
     final json = await _postJson(
       '/api/ai/generate-collections',
@@ -432,6 +458,8 @@ class AiAssistantService {
         'rawInput': rawInput,
         'locale': locale,
         if (userEmail != null && userEmail.isNotEmpty) 'userEmail': userEmail,
+        if (chatHistory != null && chatHistory.isNotEmpty)
+          'chatHistory': chatHistory.map((m) => m.toJson()).toList(),
       },
       userEmail: userEmail,
       timeout: const Duration(seconds: 60),
@@ -507,20 +535,58 @@ class AiAssistantService {
   }
 
   Future<CloudflarePublishResult> publishGitHubFallback({
-    required String googleEmail,
+    String googleEmail = '',
+    String? githubUsername,
     required String siteName,
+    String? repoName,
     required String branch,
     required Map<String, Uint8List> files,
   }) async {
     final json = await _postJson(
       '/api/fallback-publish/github',
       {
-        'googleEmail': googleEmail,
+        if (googleEmail.isNotEmpty) 'googleEmail': googleEmail,
+        if (githubUsername != null && githubUsername.isNotEmpty)
+          'githubUsername': githubUsername,
+        if (repoName != null && repoName.isNotEmpty) 'repoName': repoName,
         'siteName': siteName,
         'branch': branch,
         'files': _encodePublishFiles(files),
       },
-      userEmail: googleEmail,
+      userEmail: googleEmail.isEmpty ? null : googleEmail,
+      timeout: const Duration(minutes: 3),
+    );
+    return CloudflarePublishResult(
+      url: json['url'] as String? ?? '',
+      verified: json['verified'] as bool? ?? true,
+      message: json['message'] as String?,
+      projectName: json['projectName'] as String?,
+      providerId: 'github-pages',
+      totalFiles: (json['totalFiles'] as num?)?.toInt() ?? files.length,
+      uploadedFiles: (json['uploadedFiles'] as num?)?.toInt() ?? files.length,
+    );
+  }
+
+  Future<CloudflarePublishResult> backupGitHubFallback({
+    String googleEmail = '',
+    String? githubUsername,
+    required String siteName,
+    String? repoName,
+    String branch = 'main',
+    required Map<String, Uint8List> files,
+  }) async {
+    final json = await _postJson(
+      '/api/fallback-publish/github-backup',
+      {
+        if (googleEmail.isNotEmpty) 'googleEmail': googleEmail,
+        if (githubUsername != null && githubUsername.isNotEmpty)
+          'githubUsername': githubUsername,
+        if (repoName != null && repoName.isNotEmpty) 'repoName': repoName,
+        'siteName': siteName,
+        'branch': branch,
+        'files': _encodePublishFiles(files),
+      },
+      userEmail: googleEmail.isEmpty ? null : googleEmail,
       timeout: const Duration(minutes: 3),
     );
     return CloudflarePublishResult(

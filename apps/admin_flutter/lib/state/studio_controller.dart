@@ -23,6 +23,7 @@ import '../services/offline_store.dart';
 import '../services/personal_site_sample.dart';
 import '../services/pure_dart_zip.dart';
 import '../services/static_site_generator.dart';
+import '../services/theme_sample_service.dart';
 import 'navigation_controller.dart';
 import 'publishing_controller.dart';
 
@@ -62,6 +63,7 @@ class StudioController extends ChangeNotifier {
   List<InstalledTheme> _installedThemes = const [];
   InstalledTheme _selectedTheme = bundledAsanStarterTheme;
   bool _themesLoaded = false;
+  bool _loadingRemoteThemes = false;
   bool _usingPureDartFallback = false;
 
   Map<String, Uint8List>? get previewFiles =>
@@ -72,6 +74,7 @@ class StudioController extends ChangeNotifier {
   bool get usingPureDartFallback => _usingPureDartFallback;
   InstalledTheme get selectedTheme => _selectedTheme;
   bool get themesLoaded => _themesLoaded;
+  bool get loadingRemoteThemes => _loadingRemoteThemes;
 
   String get localeCode => _localeCode;
   StudioLocalizations get l10n => _l10n;
@@ -256,7 +259,6 @@ class StudioController extends ChangeNotifier {
     if (store is OfflineStore) {
       await (store as OfflineStore).writeLocaleCode(resolved.code);
     }
-    showMessage(_l10n.tf('lang.changedTo', {'name': resolved.nativeName}));
   }
 
   Future<void> setAccountEmail(String? email) async {
@@ -275,11 +277,74 @@ class StudioController extends ChangeNotifier {
     } catch (_) {}
   }
 
+  void _upsertDiscoveredTheme(InstalledTheme incoming) {
+    final list = List<InstalledTheme>.from(_installedThemes);
+    final idx = list.indexWhere((t) => t.id == incoming.id);
+    if (idx >= 0) {
+      final existing = list[idx];
+      if (existing.status == 'installed' && incoming.status != 'installed') {
+        list[idx] = existing;
+      } else {
+        list[idx] = incoming;
+      }
+    } else {
+      list.add(incoming);
+    }
+    _installedThemes = list;
+  }
+
+  Future<List<InstalledTheme>> refreshRemoteThemes() async {
+    if (api is! StudioApiClient) return _installedThemes;
+    if (_loadingRemoteThemes) return _installedThemes;
+    _loadingRemoteThemes = true;
+    notifyListeners();
+    final client = api as StudioApiClient;
+    try {
+      final prunedIds = <String>{};
+      final result = await client.streamRemoteThemeCatalog(
+        onThemeDiscovered: (theme) {
+          _upsertDiscoveredTheme(theme);
+          notifyListeners();
+        },
+        onPrunedIds: (ids) {
+          prunedIds.addAll(ids);
+        },
+      );
+      if (prunedIds.isNotEmpty) {
+        _installedThemes = _installedThemes
+            .where((t) => !prunedIds.contains(t.id))
+            .toList();
+      }
+      if (!result.fromCache) {
+        final liveIds = result.themes.map((t) => t.id).toSet();
+        _installedThemes = _installedThemes
+            .where((t) => t.status == 'installed' || liveIds.contains(t.id))
+            .toList();
+      } else {
+        for (final t in result.themes) {
+          _upsertDiscoveredTheme(await client.resolveThemeStatus(t));
+        }
+      }
+      if (!_installedThemes.any((t) => t.id == _selectedTheme.id)) {
+        _selectedTheme = _installedThemes
+                .where((t) => t.status == 'installed')
+                .firstOrNull ??
+            bundledAsanStarterTheme;
+        await store.writeOfflineTheme(_selectedTheme);
+      }
+    } catch (_) {
+      // Keep local/cached catalog intact on transient network failure.
+    } finally {
+      _loadingRemoteThemes = false;
+      notifyListeners();
+    }
+    return _installedThemes;
+  }
+
   Future<List<InstalledTheme>> loadThemes({bool refreshRemote = true}) async {
     try {
       final state = api is StudioApiClient
-          ? await (api as StudioApiClient)
-              .getThemeState(refreshRemote: refreshRemote)
+          ? await (api as StudioApiClient).getLocalAndCachedThemeState()
           : await api.getThemeState();
       final saved = await store.readOfflineTheme();
       final themes = state.installedThemes.isNotEmpty
@@ -299,6 +364,9 @@ class StudioController extends ChangeNotifier {
     } finally {
       _themesLoaded = true;
       notifyListeners();
+    }
+    if (refreshRemote && api is StudioApiClient) {
+      return refreshRemoteThemes();
     }
     return _installedThemes;
   }
@@ -367,6 +435,10 @@ class StudioController extends ChangeNotifier {
 
   Future<List<GitHubRepoSummary>> listGitHubRepositories() =>
       publishing.listGitHubRepositories();
+
+  Future<List<GitHubRepoSummary>> listGitHubRepositoriesForUser(
+    String username,
+  ) => publishing.listGitHubRepositoriesForUser(username);
 
   Future<InstalledTheme> importThemeFromZipBytes(
     Uint8List bytes, {
@@ -577,18 +649,17 @@ class StudioController extends ChangeNotifier {
     await _runBusy(() async {
       final emptySite = ContentV2.empty();
       final name = siteName?.trim();
-      final created = mode == 'sample'
-          ? await createPersonalSiteSample()
-          : emptySite.copyWith(
-              site: emptySite.site.copyWith(
-                name: name == null || name.isEmpty ? emptySite.site.name : name,
-              ),
-            );
+      final currentLang = _l10n.code;
+
       if (themeId != null && themeId.trim().isNotEmpty) {
         final targetId = themeId.trim();
-        final matched = _installedThemes
+        var matched = _installedThemes
             .where((t) => t.id == targetId)
             .firstOrNull;
+        if (matched != null && matched.status != 'installed') {
+          matched = await api.installTheme(matched);
+          _upsertDiscoveredTheme(matched);
+        }
         if (matched != null) {
           _selectedTheme = matched;
         } else {
@@ -599,6 +670,53 @@ class StudioController extends ChangeNotifier {
           } catch (_) {}
         }
         await store.writeOfflineTheme(_selectedTheme);
+      }
+
+      ContentV2? loadedSample;
+      if (mode == 'sample') {
+        if (_selectedTheme.id.isNotEmpty) {
+          try {
+            final themeFiles = await readInstalledThemeFiles(_selectedTheme.id);
+            loadedSample = ThemeSampleService.loadSampleFromThemeFiles(
+              themeFiles,
+              targetLang: currentLang,
+              explicitSamplePath: _selectedTheme.sampleUrl,
+            );
+          } catch (_) {}
+        }
+        if (loadedSample == null && _selectedTheme.repository != null && _selectedTheme.repository!.isNotEmpty) {
+          try {
+            loadedSample = await ThemeSampleService.fetchSampleFromGitHub(
+              repoFullName: _selectedTheme.repository!,
+              targetLang: currentLang,
+            );
+          } catch (_) {}
+        }
+        if (loadedSample == null) {
+          loadedSample = await createPersonalSiteSample();
+        }
+      }
+
+      var created = mode == 'sample'
+          ? loadedSample!
+          : emptySite;
+
+      if (mode == 'sample') {
+        created = created.copyWith(
+          site: created.site.copyWith(
+            language: currentLang == 'fa' ? 'fa' : created.site.language,
+            direction: currentLang == 'fa' ? 'rtl' : created.site.direction,
+            name: name != null && name.isNotEmpty ? name : created.site.name,
+          ),
+        );
+      } else {
+        created = created.copyWith(
+          site: created.site.copyWith(
+            name: name == null || name.isEmpty ? created.site.name : name,
+            language: currentLang == 'fa' ? 'fa' : 'en',
+            direction: currentLang == 'fa' ? 'rtl' : 'ltr',
+          ),
+        );
       }
       _cancelPendingDraftWrite();
       await store.writeOfflineContent(created);
@@ -1353,6 +1471,25 @@ class StudioController extends ChangeNotifier {
     });
   }
 
+  Future<void> connectGitHubByUsername({
+    required String username,
+    String? repoName,
+    String? branch,
+  }) async {
+    await _runBusy(
+      () async {
+        await publishing.connectGitHubByUsername(
+          username: username,
+          repoName: repoName,
+          branch: branch,
+        );
+        showMessage(_l10n.t('msg.ghConnected'));
+      },
+      showError: false,
+      clearPreviousMessage: true,
+    );
+  }
+
   Future<void> connectGitHub({
     required String token,
     String? repoName,
@@ -1392,13 +1529,29 @@ class StudioController extends ChangeNotifier {
     }
     await _runBusy(() async {
       final files = await _prepareStaticFilesForPublish();
-      final result = await publishing.publishGitHub(
-        files: files,
-        derivedRepoSlug: _cloudflareProjectName(_content!.site.name),
-        repoNameOverride: repoName,
-        branch: branch,
-        onProgress: notifyListeners,
-      );
+      final result = publishing.hasGitHubToken
+          ? await publishing.publishGitHub(
+              files: files,
+              derivedRepoSlug: _cloudflareProjectName(_content!.site.name),
+              repoNameOverride: repoName,
+              branch: branch,
+              onProgress: notifyListeners,
+            )
+          : await _aiService.publishGitHubFallback(
+              googleEmail: _accountEmail?.trim() ?? '',
+              githubUsername: gitHubStatus?.username,
+              siteName: _content!.site.name,
+              repoName: repoName,
+              branch: branch,
+              files: files,
+            );
+      if (!publishing.hasGitHubToken) {
+        publishing.lastPublishResult = result;
+        publishing.publishedUrlsByProvider['github-pages'] = result.url;
+        if (publishing.selectedProviderId == 'github-pages') {
+          publishing.publishedUrl = result.url;
+        }
+      }
       await _record('publish', _l10n.t('publish.providerGitHub'));
       showMessage(result.message ?? _l10n.t('msg.ghPublished'));
     });
@@ -1517,6 +1670,7 @@ class StudioController extends ChangeNotifier {
   Future<AiChatResponse> chatWithAi({
     required List<AiChatMessage> messages,
     Map<String, dynamic>? fieldContext,
+    Map<String, dynamic>? workflowContext,
     Map<String, dynamic>? helpContext,
   }) {
     return _aiService.chat(
@@ -1524,6 +1678,7 @@ class StudioController extends ChangeNotifier {
       locale: _localeCode,
       userEmail: _accountEmail,
       fieldContext: fieldContext,
+      workflowContext: workflowContext,
       helpContext: helpContext,
       siteContext: _currentSiteContext(),
     );
@@ -1544,11 +1699,13 @@ class StudioController extends ChangeNotifier {
   Future<InstalledTheme> generateAiTheme(
     String prompt, {
     bool applyImmediately = true,
+    List<AiChatMessage>? chatHistory,
   }) async {
     final generated = await _aiService.generateTheme(
       prompt: prompt,
       locale: _localeCode,
       userEmail: _accountEmail,
+      chatHistory: chatHistory,
     );
     late final InstalledTheme installed;
     if (store is OfflineStore) {
@@ -1661,13 +1818,22 @@ class StudioController extends ChangeNotifier {
     notifyListeners();
     try {
       final siteTitle = _content?.site.name ?? 'asan-studio-site';
-      final result = await publishing.backupGitHub(
-        files: backupFiles,
-        derivedRepoSlug: _cloudflareProjectName(siteTitle),
-        repoNameOverride: repoName,
-        branch: 'main',
-        onProgress: notifyListeners,
-      );
+      final result = publishing.hasGitHubToken
+          ? await publishing.backupGitHub(
+              files: backupFiles,
+              derivedRepoSlug: _cloudflareProjectName(siteTitle),
+              repoNameOverride: repoName,
+              branch: 'main',
+              onProgress: notifyListeners,
+            )
+          : await _aiService.backupGitHubFallback(
+              googleEmail: _accountEmail?.trim() ?? '',
+              githubUsername: gitHubStatus?.username,
+              siteName: siteTitle,
+              repoName: repoName,
+              branch: 'main',
+              files: backupFiles,
+            );
       await _record('backup', 'GitHub (${result.projectName ?? 'repo'})');
       showMessage(
         _l10n.tf('ai.themeBackupSuccess', {
@@ -1684,6 +1850,7 @@ class StudioController extends ChangeNotifier {
   Future<PageV2> createPageWithAi({
     required String prompt,
     bool generateImages = true,
+    List<AiChatMessage>? chatHistory,
   }) async {
     final current = _content;
     if (current == null) {
@@ -1697,6 +1864,7 @@ class StudioController extends ChangeNotifier {
       locale: _localeCode,
       existingCollections: existingCols,
       userEmail: _accountEmail,
+      chatHistory: chatHistory,
     );
 
     final blocks = <PageBlockV2>[];
@@ -1829,6 +1997,7 @@ class StudioController extends ChangeNotifier {
     required String prompt,
     String rawInput = '',
     bool generateImages = false,
+    List<AiChatMessage>? chatHistory,
   }) async {
     final current = _content;
     if (current == null) {
@@ -1840,6 +2009,7 @@ class StudioController extends ChangeNotifier {
       rawInput: rawInput,
       locale: _localeCode,
       userEmail: _accountEmail,
+      chatHistory: chatHistory,
     );
 
     var working = current;
@@ -2070,6 +2240,87 @@ class StudioController extends ChangeNotifier {
       );
       showMessage(result.message ?? _l10n.t('msg.ghPublished'));
     });
+  }
+
+  Future<void> resetSiteData() async {
+    await _runBusy(() async {
+      final emptySite = ContentV2.empty();
+      _cancelPendingDraftWrite();
+      await store.writeOfflineContent(emptySite);
+      await store.writeDraft(null);
+      await store.writePendingSync(false);
+      _content = emptySite;
+      _savedSnapshot = emptySite;
+      _buildContent = null;
+      _buildThemeId = null;
+      notifyListeners();
+    });
+  }
+
+  Future<bool> importThemeExampleData({
+    String? githubRepo,
+    String? language,
+  }) async {
+    bool success = false;
+    await _runBusy(() async {
+      final targetLang = language ?? _l10n.code;
+      ContentV2? loadedSample;
+
+      // 1. Try explicit or active theme GitHub repository
+      final repoToTry = githubRepo?.trim().isNotEmpty == true
+          ? githubRepo!.trim()
+          : (_selectedTheme.repository?.trim().isNotEmpty == true
+              ? _selectedTheme.repository!.trim()
+              : null);
+
+      if (repoToTry != null) {
+        try {
+          loadedSample = await ThemeSampleService.fetchSampleFromGitHub(
+            repoFullName: repoToTry,
+            targetLang: targetLang,
+          );
+        } catch (_) {}
+      }
+
+      // 2. Try installed/cached theme files
+      if (loadedSample == null && _selectedTheme.id.isNotEmpty) {
+        try {
+          final themeFiles = await readInstalledThemeFiles(_selectedTheme.id);
+          loadedSample = ThemeSampleService.loadSampleFromThemeFiles(
+            themeFiles,
+            targetLang: targetLang,
+            explicitSamplePath: _selectedTheme.sampleUrl,
+          );
+        } catch (_) {}
+      }
+
+      // 3. Fallback to bundled sample
+      if (loadedSample == null) {
+        loadedSample = await createPersonalSiteSample();
+      }
+
+      var sampleContent = loadedSample;
+      if (targetLang == 'fa') {
+        sampleContent = sampleContent.copyWith(
+          site: sampleContent.site.copyWith(
+            language: 'fa',
+            direction: 'rtl',
+          ),
+        );
+      }
+
+      _cancelPendingDraftWrite();
+      await store.writeOfflineContent(sampleContent);
+      await store.writeDraft(null);
+      await store.writePendingSync(false);
+      _content = sampleContent;
+      _savedSnapshot = sampleContent;
+      _buildContent = null;
+      _buildThemeId = null;
+      success = true;
+      notifyListeners();
+    });
+    return success;
   }
 
   static String _cloudflareProjectName(String siteName) {

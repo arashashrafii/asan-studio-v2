@@ -555,6 +555,31 @@ class PublishingController {
     }
   }
 
+  bool get hasGitHubToken => gitHub.hasToken;
+
+  Future<GitHubPagesStatus> connectGitHubByUsername({
+    required String username,
+    String? repoName,
+    String? branch,
+  }) async {
+    clearError();
+    progressMessage = 'Verifying GitHub username...';
+    try {
+      gitHubStatus = await gitHub.connectWithUsername(
+        username: username,
+        repoName: repoName,
+        branch: branch,
+      );
+      return gitHubStatus!;
+    } catch (e) {
+      lastError = e.toString();
+      lastFailedAction = 'connect_github';
+      rethrow;
+    } finally {
+      progressMessage = null;
+    }
+  }
+
   Future<GitHubPagesStatus> connectGitHub({
     required String token,
     String? repoName,
@@ -663,6 +688,10 @@ class PublishingController {
 
   Future<List<GitHubRepoSummary>> listGitHubRepositories() =>
       gitHub.listUserRepositories();
+
+  Future<List<GitHubRepoSummary>> listGitHubRepositoriesForUser(
+    String username,
+  ) => gitHub.listRepositoriesForUser(username);
 
   Future<Map<String, Uint8List>> fetchGitHubRepoThemeFiles({
     required String repoFullName,

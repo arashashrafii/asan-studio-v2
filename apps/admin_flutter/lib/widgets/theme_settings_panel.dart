@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../core/i18n/studio_localizations.dart';
 import '../core/interfaces/studio_interfaces.dart';
@@ -57,18 +59,61 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
   @override
   void initState() {
     super.initState();
-    _load();
+    widget.controller?.addListener(_syncFromController);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _load();
+    });
   }
 
   @override
   void dispose() {
+    widget.controller?.removeListener(_syncFromController);
     _themeScroll.dispose();
     super.dispose();
   }
 
-  Future<void> _load({bool announceCatalog = false}) async {
+  void _syncFromController() {
+    final ctrl = widget.controller;
+    if (!mounted || ctrl == null) return;
+    final themes = ctrl.installedThemes;
+    if (themes.isEmpty) return;
+    final activeId = widget.activeThemeId ?? ctrl.selectedTheme.id;
+    final active = themes
+            .where((t) => t.id == activeId && t.status == 'installed')
+            .firstOrNull ??
+        ctrl.selectedTheme;
     setState(() {
-      _loading = true;
+      _info = ThemeStateInfo(
+        selectedTheme: active,
+        installedThemes: themes,
+        warnings: _info?.warnings ?? const [],
+        configAvailable: _info?.configAvailable ?? true,
+      );
+      if (_choice.isEmpty || !themes.any((t) => t.id == _choice)) {
+        _choice = active.id;
+      }
+    });
+  }
+
+  Future<void> _load({bool announceCatalog = false}) async {
+    final ctrl = widget.controller;
+    if (ctrl != null && !announceCatalog) {
+      if (ctrl.installedThemes.isEmpty) {
+        await ctrl.loadThemes(refreshRemote: false);
+      }
+      _syncFromController();
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = '';
+        });
+      }
+      unawaited(ctrl.refreshRemoteThemes());
+      return;
+    }
+
+    setState(() {
+      _loading = _info == null;
       _error = '';
     });
     try {
@@ -328,6 +373,8 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
     final showAiButton =
         widget.controller != null || widget.onCreateWithAi != null;
 
+    final isStreaming =
+        _loading || (widget.controller?.loadingRemoteThemes ?? false);
     return StudioSectionCard(
       title: l10n.t('themePanel.title'),
       subtitle: l10n.t('themePanel.subtitle'),
@@ -335,9 +382,12 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_loading)
-            const LinearProgressIndicator()
-          else if (info != null) ...[
+          if (isStreaming)
+            const Padding(
+              padding: EdgeInsets.only(bottom: StudioSpacing.sm),
+              child: LinearProgressIndicator(minHeight: 2),
+            ),
+          if (info != null) ...[
             if (widget.usingPureDartFallback)
               Padding(
                 padding: const EdgeInsets.only(bottom: StudioSpacing.sm),
@@ -573,7 +623,7 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
                   ),
                 ),
                 OutlinedButton.icon(
-                  onPressed: _applying
+                  onPressed: _applying || isStreaming
                       ? null
                       : () async {
                           await widget.onRefreshThemes?.call();

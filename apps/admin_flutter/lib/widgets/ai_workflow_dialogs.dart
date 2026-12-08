@@ -4,644 +4,875 @@ import '../core/theme/design_tokens.dart';
 import '../models/content_v2.dart';
 import '../models/theme_config.dart';
 import '../state/studio_controller.dart';
+import 'account_signin_dialog.dart';
+import 'ai_field_chat_sheet.dart';
+import '../services/ai_assistant_service.dart';
 
-/// Feature 1: Creates an Asan Studio Theme Contract v1 Hugo theme using Gemini AI,
-/// then guides the user to back up the generated theme source & CMS data to GitHub.
+class _ChatBubble {
+  final String role;
+  final String text;
+  final String? suggestedPrompt;
+  final bool readyToBuild;
+
+  const _ChatBubble({
+    required this.role,
+    required this.text,
+    this.suggestedPrompt,
+    this.readyToBuild = false,
+  });
+}
+
+/// Feature 1: Role-Specialized Conversational AI Theme Architect Dialog (Theme Contract v1)
 Future<InstalledTheme?> showAiThemeGeneratorDialog(
   BuildContext context,
   StudioController controller, {
   bool applyImmediately = true,
 }) async {
-  final l10n = context.l10n;
-  final promptCtrl = TextEditingController();
-  final ghTokenCtrl = TextEditingController();
-  final ghRepoCtrl = TextEditingController(
-    text: controller.gitHubStatus?.repoName ?? controller.derivedCloudflareProjectName,
-  );
-  String? error;
-  bool loading = false;
-  InstalledTheme? createdTheme;
-  bool showGitHubConnect = false;
-  bool backupBusy = false;
-  String? backupSuccess;
-  String? backupError;
+  if (!await ensureAiGoogleSignIn(context, controller)) return null;
+  if (!context.mounted) return null;
 
   return showDialog<InstalledTheme?>(
     context: context,
     barrierDismissible: false,
-    builder: (dialogContext) => StatefulBuilder(
-      builder: (context, setState) {
-        final scheme = Theme.of(context).colorScheme;
-        final ghConnected = controller.isGitHubConnected;
-
-        if (createdTheme != null) {
-          final themeObj = createdTheme!;
-          return AlertDialog(
-            key: const ValueKey('ai_theme_backup_guide_dialog'),
-            title: Row(
-              children: [
-                Icon(Icons.check_circle_outline_rounded, color: scheme.primary),
-                const SizedBox(width: StudioSpacing.sm),
-                Expanded(child: Text(l10n.t('ai.themeBackupTitle'))),
-              ],
-            ),
-            content: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 520),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      l10n.tf('ai.themeBackupDesc', {'name': themeObj.name}),
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                    ),
-                    const SizedBox(height: StudioSpacing.lg),
-                    if (!ghConnected && !showGitHubConnect)
-                      Container(
-                        padding: const EdgeInsets.all(StudioSpacing.md),
-                        decoration: BoxDecoration(
-                          color: scheme.surfaceContainerLow,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: scheme.outlineVariant),
-                        ),
-                        child: Text(
-                          l10n.t('ai.themeConnectGitHubPrompt'),
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ),
-                    if (ghConnected || showGitHubConnect) ...[
-                      if (!ghConnected) ...[
-                        TextField(
-                          key: const ValueKey('ai_theme_gh_token_input'),
-                          controller: ghTokenCtrl,
-                          enabled: !backupBusy,
-                          obscureText: true,
-                          decoration: InputDecoration(
-                            labelText: l10n.t('publish.tokenLabel'),
-                          ),
-                        ),
-                        const SizedBox(height: StudioSpacing.sm),
-                      ],
-                      TextField(
-                        key: const ValueKey('ai_theme_gh_repo_input'),
-                        controller: ghRepoCtrl,
-                        enabled: !backupBusy,
-                        decoration: InputDecoration(
-                          labelText: l10n.t('publish.githubRepoLabel'),
-                        ),
-                      ),
-                    ],
-                    if (backupBusy) ...[
-                      const SizedBox(height: StudioSpacing.md),
-                      Row(
-                        children: [
-                          const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
-                          const SizedBox(width: StudioSpacing.md),
-                          Expanded(child: Text(l10n.t('ai.themeBackupConnecting'))),
-                        ],
-                      ),
-                    ],
-                    if (backupSuccess != null) ...[
-                      const SizedBox(height: StudioSpacing.md),
-                      Row(
-                        children: [
-                          Icon(Icons.cloud_done_rounded, size: 18, color: scheme.primary),
-                          const SizedBox(width: StudioSpacing.sm),
-                          Expanded(
-                            child: Text(
-                              backupSuccess!,
-                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color: scheme.primary,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                    if (backupError != null) ...[
-                      const SizedBox(height: StudioSpacing.md),
-                      Text(
-                        backupError!,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: scheme.error,
-                            ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-            actions: [
-              OutlinedButton.icon(
-                key: const ValueKey('ai_theme_download_zip_btn'),
-                onPressed: backupBusy
-                    ? null
-                    : () => controller.downloadThemeSourceZip(themeObj),
-                icon: const Icon(Icons.folder_zip_outlined, size: 18),
-                label: Text(l10n.t('ai.themeDownloadSourceZip')),
-              ),
-              if (ghConnected)
-                FilledButton.icon(
-                  key: const ValueKey('ai_theme_backup_github_btn'),
-                  onPressed: backupBusy
-                      ? null
-                      : () async {
-                          setState(() {
-                            backupBusy = true;
-                            backupError = null;
-                            backupSuccess = null;
-                          });
-                          try {
-                            final res = await controller.backupThemeAndDataToGitHub(
-                              theme: themeObj,
-                              repoName: ghRepoCtrl.text,
-                            );
-                            if (dialogContext.mounted) {
-                              setState(() {
-                                backupBusy = false;
-                                backupSuccess = res.message ??
-                                    l10n.tf('ai.themeBackupSuccess', {
-                                      'repo': res.projectName ?? 'GitHub',
-                                    });
-                              });
-                            }
-                          } catch (e) {
-                            if (dialogContext.mounted) {
-                              setState(() {
-                                backupBusy = false;
-                                backupError = e.toString();
-                              });
-                            }
-                          }
-                        },
-                  icon: const Icon(Icons.cloud_upload_outlined, size: 18),
-                  label: Text(l10n.t('ai.themeBackupToGitHub')),
-                )
-              else if (!showGitHubConnect)
-                FilledButton.icon(
-                  key: const ValueKey('ai_theme_connect_github_btn'),
-                  onPressed: backupBusy
-                      ? null
-                      : () => setState(() => showGitHubConnect = true),
-                  icon: const Icon(Icons.code_rounded, size: 18),
-                  label: Text(l10n.t('ai.themeConnectAndBackup')),
-                )
-              else
-                FilledButton.icon(
-                  key: const ValueKey('ai_theme_gh_connect_submit_btn'),
-                  onPressed: backupBusy
-                      ? null
-                      : () async {
-                          final token = ghTokenCtrl.text.trim();
-                          if (token.isEmpty) return;
-                          setState(() {
-                            backupBusy = true;
-                            backupError = null;
-                          });
-                          try {
-                            await controller.connectGitHub(
-                              token: token,
-                              repoName: ghRepoCtrl.text,
-                            );
-                            if (!controller.isGitHubConnected) {
-                              throw Exception(
-                                controller.publishError ?? 'GitHub connection failed.',
-                              );
-                            }
-                            final res = await controller.backupThemeAndDataToGitHub(
-                              theme: themeObj,
-                              repoName: ghRepoCtrl.text,
-                            );
-                            if (dialogContext.mounted) {
-                              setState(() {
-                                backupBusy = false;
-                                backupSuccess = res.message ??
-                                    l10n.tf('ai.themeBackupSuccess', {
-                                      'repo': res.projectName ?? 'GitHub',
-                                    });
-                              });
-                            }
-                          } catch (e) {
-                            if (dialogContext.mounted) {
-                              setState(() {
-                                backupBusy = false;
-                                backupError = e.toString();
-                              });
-                            }
-                          }
-                        },
-                  icon: const Icon(Icons.cloud_upload_outlined, size: 18),
-                  label: Text(l10n.t('ai.themeConnectAndBackup')),
-                ),
-              TextButton(
-                key: const ValueKey('ai_theme_done_btn'),
-                onPressed: backupBusy
-                    ? null
-                    : () => Navigator.of(dialogContext).pop(themeObj),
-                child: Text(l10n.t('ai.themeBackupDone')),
-              ),
-            ],
-          );
-        }
-
-        return AlertDialog(
-          title: Row(
-            children: [
-              Icon(Icons.palette_outlined, color: scheme.primary),
-              const SizedBox(width: StudioSpacing.sm),
-              Expanded(child: Text(l10n.t('ai.themeDialogTitle'))),
-            ],
-          ),
-          content: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 500),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  l10n.t('ai.themeDialogSubtitle'),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                ),
-                const SizedBox(height: StudioSpacing.lg),
-                TextField(
-                  key: const ValueKey('ai_theme_prompt_input'),
-                  controller: promptCtrl,
-                  enabled: !loading,
-                  maxLines: 4,
-                  decoration: InputDecoration(
-                    hintText: l10n.t('ai.themePromptHint'),
-                  ),
-                ),
-                if (loading) ...[
-                  const SizedBox(height: StudioSpacing.lg),
-                  Row(
-                    children: [
-                      const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                      const SizedBox(width: StudioSpacing.md),
-                      Expanded(child: Text(l10n.t('ai.themeGenerating'))),
-                    ],
-                  ),
-                ],
-                if (error != null) ...[
-                  const SizedBox(height: StudioSpacing.md),
-                  Text(
-                    error!,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: scheme.error,
-                        ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: loading ? null : () => Navigator.of(dialogContext).pop(),
-              child: Text(l10n.t('app.cancel')),
-            ),
-            FilledButton.icon(
-              key: const ValueKey('ai_theme_submit_btn'),
-              onPressed: loading
-                  ? null
-                  : () async {
-                      final prompt = promptCtrl.text.trim();
-                      if (prompt.isEmpty) return;
-                      setState(() {
-                        loading = true;
-                        error = null;
-                      });
-                      try {
-                        final created = await controller.generateAiTheme(
-                          prompt,
-                          applyImmediately: applyImmediately,
-                        );
-                        if (dialogContext.mounted) {
-                          setState(() {
-                            loading = false;
-                            createdTheme = created;
-                            if (ghRepoCtrl.text.trim().isEmpty) {
-                              ghRepoCtrl.text = controller.derivedCloudflareProjectName.isNotEmpty
-                                  ? controller.derivedCloudflareProjectName
-                                  : created.id;
-                            }
-                          });
-                        }
-                      } catch (e) {
-                        if (dialogContext.mounted) {
-                          setState(() {
-                            loading = false;
-                            error = e.toString();
-                          });
-                        }
-                      }
-                    },
-              icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-              label: Text(l10n.t('app.create')),
-            ),
-          ],
-        );
-      },
+    builder: (dialogContext) => _AiThemeWorkflowDialog(
+      controller: controller,
+      applyImmediately: applyImmediately,
     ),
   );
 }
 
-/// Feature 4: Creates a complete ContentV2 Page using Gemini AI.
+class _AiThemeWorkflowDialog extends StatefulWidget {
+  final StudioController controller;
+  final bool applyImmediately;
+
+  const _AiThemeWorkflowDialog({
+    required this.controller,
+    required this.applyImmediately,
+  });
+
+  @override
+  State<_AiThemeWorkflowDialog> createState() => _AiThemeWorkflowDialogState();
+}
+
+class _AiThemeWorkflowDialogState extends State<_AiThemeWorkflowDialog> {
+  final _inputCtrl = TextEditingController();
+  final _scrollCtrl = ScrollController();
+  final List<_ChatBubble> _messages = [];
+  bool _loading = false;
+  String? _error;
+  String? _pendingPrompt;
+  bool _readyToBuild = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final l10n = StudioLocalizations.of(context);
+    _messages.add(
+      _ChatBubble(
+        role: 'assistant',
+        text: l10n.t('ai.themeWorkflowIntro'),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _inputCtrl.dispose();
+    _scrollCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _sendUserMessage([String? textOverride]) async {
+    final txt = (textOverride ?? _inputCtrl.text).trim();
+    if (txt.isEmpty || _loading) return;
+    if (textOverride == null) _inputCtrl.clear();
+
+    setState(() {
+      _messages.add(_ChatBubble(role: 'user', text: txt));
+      _loading = true;
+      _error = null;
+    });
+
+    try {
+      final history = _messages
+          .map((m) => AiChatMessage(role: m.role, content: m.text))
+          .toList();
+      final res = await widget.controller.chatWithAi(
+        messages: history,
+        workflowContext: {
+          'skill': 'themeBuilder',
+        },
+      );
+      if (!mounted) return;
+      setState(() {
+        _messages.add(
+          _ChatBubble(
+            role: 'assistant',
+            text: res.reply,
+            suggestedPrompt: res.suggestedPrompt,
+            readyToBuild: res.readyToBuild == true || res.suggestedPrompt != null,
+          ),
+        );
+        if (res.suggestedPrompt != null && res.suggestedPrompt!.isNotEmpty) {
+          _pendingPrompt = res.suggestedPrompt!;
+          _readyToBuild = true;
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _buildAndApplyTheme([String? promptOverride]) async {
+    final prompt = (promptOverride ?? _pendingPrompt ?? _messages.last.text).trim();
+    if (prompt.isEmpty || _loading) return;
+
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+
+    try {
+      final history = _messages
+          .map((m) => AiChatMessage(role: m.role, content: m.text))
+          .toList();
+      final created = await widget.controller.generateAiTheme(
+        prompt,
+        applyImmediately: widget.applyImmediately,
+        chatHistory: history,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(created);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = e.toString();
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+
+    return AlertDialog(
+      title: Row(
+        children: [
+          Icon(Icons.palette_outlined, color: scheme.primary),
+          const SizedBox(width: StudioSpacing.sm),
+          Expanded(child: Text(l10n.t('ai.themeDialogTitle'))),
+        ],
+      ),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 580, maxHeight: 520),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              l10n.t('ai.themeDialogSubtitle'),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+            ),
+            const SizedBox(height: StudioSpacing.md),
+            Expanded(
+              child: Container(
+                padding: const EdgeInsets.all(StudioSpacing.md),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerLowest,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: scheme.outlineVariant),
+                ),
+                child: ListView.separated(
+                  controller: _scrollCtrl,
+                  itemCount: _messages.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: StudioSpacing.md),
+                  itemBuilder: (context, index) {
+                    final m = _messages[index];
+                    final isUser = m.role == 'user';
+                    return Align(
+                      alignment: isUser
+                          ? AlignmentDirectional.centerEnd
+                          : AlignmentDirectional.centerStart,
+                      child: Container(
+                        constraints: const BoxConstraints(maxWidth: 460),
+                        padding: const EdgeInsets.all(StudioSpacing.md),
+                        decoration: BoxDecoration(
+                          color: isUser
+                              ? scheme.primaryContainer
+                              : scheme.surfaceContainerHigh,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SelectableText(
+                              m.text,
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                            if (!isUser && (m.readyToBuild || m.suggestedPrompt != null)) ...[
+                              const SizedBox(height: StudioSpacing.sm),
+                              FilledButton.icon(
+                                key: const ValueKey('ai_theme_build_from_chat'),
+                                onPressed: _loading
+                                    ? null
+                                    : () => _buildAndApplyTheme(m.suggestedPrompt),
+                                icon: const Icon(Icons.auto_awesome_rounded, size: 16),
+                                label: Text(l10n.t('ai.buildThemeAction')),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: StudioSpacing.sm),
+              Text(
+                _error!,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: scheme.error,
+                    ),
+              ),
+            ],
+            const SizedBox(height: StudioSpacing.md),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: const ValueKey('ai_theme_chat_input'),
+                    controller: _inputCtrl,
+                    enabled: !_loading,
+                    decoration: InputDecoration(
+                      hintText: l10n.t('ai.themePromptHint'),
+                    ),
+                    onSubmitted: (_) => _sendUserMessage(),
+                  ),
+                ),
+                const SizedBox(width: StudioSpacing.sm),
+                FilledButton.icon(
+                  key: const ValueKey('ai_theme_chat_send'),
+                  onPressed: _loading ? null : () => _sendUserMessage(),
+                  icon: _loading
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.send_rounded, size: 17),
+                  label: Text(_loading ? l10n.t('ai.thinking') : l10n.t('ai.send')),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _loading ? null : () => Navigator.of(context).pop(),
+          child: Text(l10n.t('app.cancel')),
+        ),
+        if (_readyToBuild)
+          FilledButton.icon(
+            key: const ValueKey('ai_theme_submit_btn'),
+            onPressed: _loading ? null : () => _buildAndApplyTheme(),
+            icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+            label: Text(l10n.t('app.create')),
+          ),
+      ],
+    );
+  }
+}
+
+/// Feature 4: Role-Specialized Conversational AI Page Architect Dialog (PageV2)
 Future<PageV2?> showAiPageDialog(
   BuildContext context,
   StudioController controller,
 ) async {
-  final l10n = context.l10n;
-  final promptCtrl = TextEditingController();
-  bool generateImages = true;
-  bool loading = false;
-  String? error;
+  if (!await ensureAiGoogleSignIn(context, controller)) return null;
+  if (!context.mounted) return null;
 
   return showDialog<PageV2?>(
     context: context,
     barrierDismissible: false,
-    builder: (dialogContext) => StatefulBuilder(
-      builder: (context, setState) {
-        final scheme = Theme.of(context).colorScheme;
-        return AlertDialog(
-          title: Row(
-            children: [
-              Icon(Icons.auto_awesome_rounded, color: scheme.primary),
-              const SizedBox(width: StudioSpacing.sm),
-              Expanded(child: Text(l10n.t('ai.pageDialogTitle'))),
-            ],
-          ),
-          content: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 500),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  l10n.t('ai.pageDialogSubtitle'),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                ),
-                const SizedBox(height: StudioSpacing.lg),
-                TextField(
-                  key: const ValueKey('ai_page_prompt_input'),
-                  controller: promptCtrl,
-                  enabled: !loading,
-                  maxLines: 4,
-                  decoration: InputDecoration(
-                    hintText: l10n.t('ai.pagePromptHint'),
-                  ),
-                ),
-                const SizedBox(height: StudioSpacing.sm),
-                CheckboxListTile(
-                  value: generateImages,
-                  onChanged: loading
-                      ? null
-                      : (v) => setState(() => generateImages = v ?? false),
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                    l10n.t('ai.pageGenerateImages'),
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                ),
-                if (loading) ...[
-                  const SizedBox(height: StudioSpacing.md),
-                  Row(
-                    children: [
-                      const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                      const SizedBox(width: StudioSpacing.md),
-                      Expanded(child: Text(l10n.t('ai.pageGenerating'))),
-                    ],
-                  ),
-                ],
-                if (error != null) ...[
-                  const SizedBox(height: StudioSpacing.md),
-                  Text(
-                    error!,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: scheme.error,
-                        ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: loading ? null : () => Navigator.of(dialogContext).pop(),
-              child: Text(l10n.t('app.cancel')),
-            ),
-            FilledButton.icon(
-              key: const ValueKey('ai_page_submit_btn'),
-              onPressed: loading
-                  ? null
-                  : () async {
-                      final prompt = promptCtrl.text.trim();
-                      if (prompt.isEmpty) return;
-                      setState(() {
-                        loading = true;
-                        error = null;
-                      });
-                      try {
-                        final page = await controller.createPageWithAi(
-                          prompt: prompt,
-                          generateImages: generateImages,
-                        );
-                        if (dialogContext.mounted) {
-                          Navigator.of(dialogContext).pop(page);
-                        }
-                      } catch (e) {
-                        if (dialogContext.mounted) {
-                          setState(() {
-                            loading = false;
-                            error = e.toString();
-                          });
-                        }
-                      }
-                    },
-              icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-              label: Text(l10n.t('app.create')),
-            ),
-          ],
-        );
-      },
-    ),
+    builder: (dialogContext) => _AiPageWorkflowDialog(controller: controller),
   );
 }
 
-/// Feature 3: Creates or bulk-imports one or more Collections & Items using Gemini AI.
+class _AiPageWorkflowDialog extends StatefulWidget {
+  final StudioController controller;
+
+  const _AiPageWorkflowDialog({required this.controller});
+
+  @override
+  State<_AiPageWorkflowDialog> createState() => _AiPageWorkflowDialogState();
+}
+
+class _AiPageWorkflowDialogState extends State<_AiPageWorkflowDialog> {
+  final _inputCtrl = TextEditingController();
+  final _scrollCtrl = ScrollController();
+  final List<_ChatBubble> _messages = [];
+  bool _generateImages = true;
+  bool _loading = false;
+  String? _error;
+  String? _pendingPrompt;
+  bool _readyToBuild = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final l10n = StudioLocalizations.of(context);
+    _messages.add(
+      _ChatBubble(
+        role: 'assistant',
+        text: l10n.t('ai.pageWorkflowIntro'),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _inputCtrl.dispose();
+    _scrollCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _sendUserMessage([String? textOverride]) async {
+    final txt = (textOverride ?? _inputCtrl.text).trim();
+    if (txt.isEmpty || _loading) return;
+    if (textOverride == null) _inputCtrl.clear();
+
+    setState(() {
+      _messages.add(_ChatBubble(role: 'user', text: txt));
+      _loading = true;
+      _error = null;
+    });
+
+    try {
+      final history = _messages
+          .map((m) => AiChatMessage(role: m.role, content: m.text))
+          .toList();
+      final res = await widget.controller.chatWithAi(
+        messages: history,
+        workflowContext: {'skill': 'pageBuilder'},
+      );
+      if (!mounted) return;
+      setState(() {
+        _messages.add(
+          _ChatBubble(
+            role: 'assistant',
+            text: res.reply,
+            suggestedPrompt: res.suggestedPrompt,
+            readyToBuild: res.readyToBuild == true || res.suggestedPrompt != null,
+          ),
+        );
+        if (res.suggestedPrompt != null && res.suggestedPrompt!.isNotEmpty) {
+          _pendingPrompt = res.suggestedPrompt!;
+          _readyToBuild = true;
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _buildAndCreatePage([String? promptOverride]) async {
+    final prompt = (promptOverride ?? _pendingPrompt ?? _messages.last.text).trim();
+    if (prompt.isEmpty || _loading) return;
+
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+
+    try {
+      final history = _messages
+          .map((m) => AiChatMessage(role: m.role, content: m.text))
+          .toList();
+      final page = await widget.controller.createPageWithAi(
+        prompt: prompt,
+        generateImages: _generateImages,
+        chatHistory: history,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(page);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = e.toString();
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+
+    return AlertDialog(
+      title: Row(
+        children: [
+          Icon(Icons.auto_awesome_rounded, color: scheme.primary),
+          const SizedBox(width: StudioSpacing.sm),
+          Expanded(child: Text(l10n.t('ai.pageDialogTitle'))),
+        ],
+      ),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 580, maxHeight: 540),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              l10n.t('ai.pageDialogSubtitle'),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+            ),
+            const SizedBox(height: StudioSpacing.md),
+            Expanded(
+              child: Container(
+                padding: const EdgeInsets.all(StudioSpacing.md),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerLowest,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: scheme.outlineVariant),
+                ),
+                child: ListView.separated(
+                  controller: _scrollCtrl,
+                  itemCount: _messages.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: StudioSpacing.md),
+                  itemBuilder: (context, index) {
+                    final m = _messages[index];
+                    final isUser = m.role == 'user';
+                    return Align(
+                      alignment: isUser
+                          ? AlignmentDirectional.centerEnd
+                          : AlignmentDirectional.centerStart,
+                      child: Container(
+                        constraints: const BoxConstraints(maxWidth: 460),
+                        padding: const EdgeInsets.all(StudioSpacing.md),
+                        decoration: BoxDecoration(
+                          color: isUser
+                              ? scheme.primaryContainer
+                              : scheme.surfaceContainerHigh,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SelectableText(
+                              m.text,
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                            if (!isUser && (m.readyToBuild || m.suggestedPrompt != null)) ...[
+                              const SizedBox(height: StudioSpacing.sm),
+                              FilledButton.icon(
+                                key: const ValueKey('ai_page_build_from_chat'),
+                                onPressed: _loading
+                                    ? null
+                                    : () => _buildAndCreatePage(m.suggestedPrompt),
+                                icon: const Icon(Icons.auto_awesome_rounded, size: 16),
+                                label: Text(l10n.t('ai.buildPageAction')),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+            const SizedBox(height: StudioSpacing.sm),
+            CheckboxListTile(
+              value: _generateImages,
+              onChanged: _loading
+                  ? null
+                  : (v) => setState(() => _generateImages = v ?? false),
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                l10n.t('ai.pageGenerateImages'),
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ),
+            if (_error != null) ...[
+              Text(
+                _error!,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: scheme.error,
+                    ),
+              ),
+              const SizedBox(height: StudioSpacing.xs),
+            ],
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: const ValueKey('ai_page_chat_input'),
+                    controller: _inputCtrl,
+                    enabled: !_loading,
+                    decoration: InputDecoration(
+                      hintText: l10n.t('ai.pagePromptHint'),
+                    ),
+                    onSubmitted: (_) => _sendUserMessage(),
+                  ),
+                ),
+                const SizedBox(width: StudioSpacing.sm),
+                FilledButton.icon(
+                  key: const ValueKey('ai_page_chat_send'),
+                  onPressed: _loading ? null : () => _sendUserMessage(),
+                  icon: _loading
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.send_rounded, size: 17),
+                  label: Text(_loading ? l10n.t('ai.thinking') : l10n.t('ai.send')),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _loading ? null : () => Navigator.of(context).pop(),
+          child: Text(l10n.t('app.cancel')),
+        ),
+        if (_readyToBuild)
+          FilledButton.icon(
+            key: const ValueKey('ai_page_submit_btn'),
+            onPressed: _loading ? null : () => _buildAndCreatePage(),
+            icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+            label: Text(l10n.t('app.create')),
+          ),
+      ],
+    );
+  }
+}
+
+/// Feature 3: Role-Specialized Conversational AI Collection Architect Dialog (CollectionV2)
 Future<List<CollectionV2>?> showAiCollectionDialog(
   BuildContext context,
   StudioController controller, {
   String initialMode = 'create',
 }) async {
-  final l10n = context.l10n;
-  final promptCtrl = TextEditingController();
-  final rawCtrl = TextEditingController();
-  String mode = initialMode;
-  bool generateImages = false;
-  bool loading = false;
-  String? error;
+  if (!await ensureAiGoogleSignIn(context, controller)) return null;
+  if (!context.mounted) return null;
 
   return showDialog<List<CollectionV2>?>(
     context: context,
     barrierDismissible: false,
-    builder: (dialogContext) => StatefulBuilder(
-      builder: (context, setState) {
-        final scheme = Theme.of(context).colorScheme;
-        return AlertDialog(
-          title: Row(
-            children: [
-              Icon(Icons.auto_awesome_rounded, color: scheme.primary),
-              const SizedBox(width: StudioSpacing.sm),
-              Expanded(child: Text(l10n.t('ai.collectionDialogTitle'))),
-            ],
+    builder: (dialogContext) => _AiCollectionWorkflowDialog(
+      controller: controller,
+      initialMode: initialMode,
+    ),
+  );
+}
+
+class _AiCollectionWorkflowDialog extends StatefulWidget {
+  final StudioController controller;
+  final String initialMode;
+
+  const _AiCollectionWorkflowDialog({
+    required this.controller,
+    required this.initialMode,
+  });
+
+  @override
+  State<_AiCollectionWorkflowDialog> createState() =>
+      _AiCollectionWorkflowDialogState();
+}
+
+class _AiCollectionWorkflowDialogState
+    extends State<_AiCollectionWorkflowDialog> {
+  final _inputCtrl = TextEditingController();
+  final _rawCtrl = TextEditingController();
+  final _scrollCtrl = ScrollController();
+  final List<_ChatBubble> _messages = [];
+
+  late String _mode;
+  bool _generateImages = false;
+  bool _loading = false;
+  String? _error;
+  String? _pendingPrompt;
+  bool _readyToBuild = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _mode = widget.initialMode;
+    final l10n = StudioLocalizations.of(context);
+    _messages.add(
+      _ChatBubble(
+        role: 'assistant',
+        text: l10n.t('ai.collectionWorkflowIntro'),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _inputCtrl.dispose();
+    _rawCtrl.dispose();
+    _scrollCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _sendUserMessage([String? textOverride]) async {
+    final txt = (textOverride ?? _inputCtrl.text).trim();
+    if (txt.isEmpty && _rawCtrl.text.trim().isEmpty) return;
+    if (textOverride == null) _inputCtrl.clear();
+
+    final query = [txt, _rawCtrl.text.trim()].where((s) => s.isNotEmpty).join('\n\nRaw Data:\n');
+    setState(() {
+      _messages.add(_ChatBubble(role: 'user', text: query));
+      _loading = true;
+      _error = null;
+    });
+
+    try {
+      final history = _messages
+          .map((m) => AiChatMessage(role: m.role, content: m.text))
+          .toList();
+      final res = await widget.controller.chatWithAi(
+        messages: history,
+        workflowContext: {'skill': 'collectionBuilder'},
+      );
+      if (!mounted) return;
+      setState(() {
+        _messages.add(
+          _ChatBubble(
+            role: 'assistant',
+            text: res.reply,
+            suggestedPrompt: res.suggestedPrompt,
+            readyToBuild: res.readyToBuild == true || res.suggestedPrompt != null,
           ),
-          content: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SegmentedButton<String>(
-                    segments: [
-                      ButtonSegment<String>(
-                        value: 'create',
-                        label: Text(l10n.t('ai.collectionModeCreate')),
+        );
+        if (res.suggestedPrompt != null && res.suggestedPrompt!.isNotEmpty) {
+          _pendingPrompt = res.suggestedPrompt!;
+          _readyToBuild = true;
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _buildAndCreateCollections([String? promptOverride]) async {
+    final prompt = (promptOverride ?? _pendingPrompt ?? _messages.last.text).trim();
+    final rawInput = _rawCtrl.text.trim();
+    if (prompt.isEmpty && rawInput.isEmpty) return;
+
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+
+    try {
+      final history = _messages
+          .map((m) => AiChatMessage(role: m.role, content: m.text))
+          .toList();
+      final created = await widget.controller.createOrImportCollectionsWithAi(
+        mode: _mode,
+        prompt: prompt,
+        rawInput: rawInput,
+        generateImages: _generateImages,
+        chatHistory: history,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(created);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = e.toString();
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+
+    return AlertDialog(
+      title: Row(
+        children: [
+          Icon(Icons.auto_awesome_rounded, color: scheme.primary),
+          const SizedBox(width: StudioSpacing.sm),
+          Expanded(child: Text(l10n.t('ai.collectionDialogTitle'))),
+        ],
+      ),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 600, maxHeight: 580),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SegmentedButton<String>(
+              segments: [
+                ButtonSegment<String>(
+                  value: 'create',
+                  label: Text(l10n.t('ai.collectionModeCreate')),
+                ),
+                ButtonSegment<String>(
+                  value: 'import',
+                  label: Text(l10n.t('ai.collectionModeImport')),
+                ),
+              ],
+              selected: {_mode},
+              onSelectionChanged: _loading
+                  ? null
+                  : (sel) => setState(() => _mode = sel.first),
+            ),
+            const SizedBox(height: StudioSpacing.md),
+            Expanded(
+              child: Container(
+                padding: const EdgeInsets.all(StudioSpacing.md),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerLowest,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: scheme.outlineVariant),
+                ),
+                child: ListView.separated(
+                  controller: _scrollCtrl,
+                  itemCount: _messages.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: StudioSpacing.md),
+                  itemBuilder: (context, index) {
+                    final m = _messages[index];
+                    final isUser = m.role == 'user';
+                    return Align(
+                      alignment: isUser
+                          ? AlignmentDirectional.centerEnd
+                          : AlignmentDirectional.centerStart,
+                      child: Container(
+                        constraints: const BoxConstraints(maxWidth: 480),
+                        padding: const EdgeInsets.all(StudioSpacing.md),
+                        decoration: BoxDecoration(
+                          color: isUser
+                              ? scheme.primaryContainer
+                              : scheme.surfaceContainerHigh,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SelectableText(
+                              m.text,
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                            if (!isUser && (m.readyToBuild || m.suggestedPrompt != null)) ...[
+                              const SizedBox(height: StudioSpacing.sm),
+                              FilledButton.icon(
+                                key: const ValueKey('ai_collection_build_from_chat'),
+                                onPressed: _loading
+                                    ? null
+                                    : () => _buildAndCreateCollections(m.suggestedPrompt),
+                                icon: const Icon(Icons.auto_awesome_rounded, size: 16),
+                                label: Text(l10n.t('ai.buildCollectionAction')),
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
-                      ButtonSegment<String>(
-                        value: 'import',
-                        label: Text(l10n.t('ai.collectionModeImport')),
-                      ),
-                    ],
-                    selected: {mode},
-                    onSelectionChanged: loading
-                        ? null
-                        : (sel) => setState(() => mode = sel.first),
-                  ),
-                  const SizedBox(height: StudioSpacing.lg),
-                  TextField(
+                    );
+                  },
+                ),
+              ),
+            ),
+            const SizedBox(height: StudioSpacing.sm),
+            if (_mode == 'import') ...[
+              TextField(
+                key: const ValueKey('ai_collection_raw_input'),
+                controller: _rawCtrl,
+                enabled: !_loading,
+                maxLines: 4,
+                decoration: InputDecoration(
+                  hintText: l10n.t('ai.collectionImportHint'),
+                ),
+              ),
+              const SizedBox(height: StudioSpacing.sm),
+            ],
+            CheckboxListTile(
+              value: _generateImages,
+              onChanged: _loading
+                  ? null
+                  : (v) => setState(() => _generateImages = v ?? false),
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                l10n.t('ai.collectionGenerateImages'),
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ),
+            if (_error != null) ...[
+              Text(
+                _error!,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: scheme.error,
+                    ),
+              ),
+              const SizedBox(height: StudioSpacing.xs),
+            ],
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
                     key: const ValueKey('ai_collection_prompt_input'),
-                    controller: promptCtrl,
-                    enabled: !loading,
-                    maxLines: mode == 'create' ? 4 : 2,
+                    controller: _inputCtrl,
+                    enabled: !_loading,
                     decoration: InputDecoration(
                       hintText: l10n.t('ai.collectionPromptHint'),
                     ),
+                    onSubmitted: (_) => _sendUserMessage(),
                   ),
-                  if (mode == 'import') ...[
-                    const SizedBox(height: StudioSpacing.md),
-                    TextField(
-                      key: const ValueKey('ai_collection_raw_input'),
-                      controller: rawCtrl,
-                      enabled: !loading,
-                      maxLines: 7,
-                      decoration: InputDecoration(
-                        hintText: l10n.t('ai.collectionImportHint'),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: StudioSpacing.sm),
-                  CheckboxListTile(
-                    value: generateImages,
-                    onChanged: loading
-                        ? null
-                        : (v) => setState(() => generateImages = v ?? false),
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(
-                      l10n.t('ai.collectionGenerateImages'),
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                  ),
-                  if (loading) ...[
-                    const SizedBox(height: StudioSpacing.md),
-                    Row(
-                      children: [
-                        const SizedBox(
-                          width: 18,
-                          height: 18,
+                ),
+                const SizedBox(width: StudioSpacing.sm),
+                FilledButton.icon(
+                  key: const ValueKey('ai_collection_chat_send'),
+                  onPressed: _loading ? null : () => _sendUserMessage(),
+                  icon: _loading
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
                           child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                        const SizedBox(width: StudioSpacing.md),
-                        Expanded(child: Text(l10n.t('ai.collectionGenerating'))),
-                      ],
-                    ),
-                  ],
-                  if (error != null) ...[
-                    const SizedBox(height: StudioSpacing.md),
-                    Text(
-                      error!,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: scheme.error,
-                          ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: loading ? null : () => Navigator.of(dialogContext).pop(),
-              child: Text(l10n.t('app.cancel')),
-            ),
-            FilledButton.icon(
-              key: const ValueKey('ai_collection_submit_btn'),
-              onPressed: loading
-                  ? null
-                  : () async {
-                      final prompt = promptCtrl.text.trim();
-                      final rawInput = rawCtrl.text.trim();
-                      if (prompt.isEmpty && rawInput.isEmpty) return;
-                      setState(() {
-                        loading = true;
-                        error = null;
-                      });
-                      try {
-                        final created =
-                            await controller.createOrImportCollectionsWithAi(
-                          mode: mode,
-                          prompt: prompt,
-                          rawInput: rawInput,
-                          generateImages: generateImages,
-                        );
-                        if (dialogContext.mounted) {
-                          Navigator.of(dialogContext).pop(created);
-                        }
-                      } catch (e) {
-                        if (dialogContext.mounted) {
-                          setState(() {
-                            loading = false;
-                            error = e.toString();
-                          });
-                        }
-                      }
-                    },
-              icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-              label: Text(l10n.t('app.create')),
+                        )
+                      : const Icon(Icons.send_rounded, size: 17),
+                  label: Text(_loading ? l10n.t('ai.thinking') : l10n.t('ai.send')),
+                ),
+              ],
             ),
           ],
-        );
-      },
-    ),
-  );
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _loading ? null : () => Navigator.of(context).pop(),
+          child: Text(l10n.t('app.cancel')),
+        ),
+        if (_readyToBuild)
+          FilledButton.icon(
+            key: const ValueKey('ai_collection_submit_btn'),
+            onPressed: _loading ? null : () => _buildAndCreateCollections(),
+            icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+            label: Text(l10n.t('app.create')),
+          ),
+      ],
+    );
+  }
 }

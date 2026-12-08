@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import '../core/help/asan_studio_guide.dart';
 import '../core/i18n/studio_localizations.dart';
 import '../core/theme/studio_theme.dart';
 import '../services/ai_assistant_service.dart';
 import '../state/studio_controller.dart';
+import 'account_signin_dialog.dart';
 
 class HelpButton extends StatelessWidget {
   final String title;
@@ -26,6 +28,7 @@ class HelpButton extends StatelessWidget {
     required String description,
     StudioController? controller,
     String? routeContext,
+    bool showFullGuideByDefault = false,
   }) {
     return showDialog<void>(
       context: context,
@@ -35,6 +38,7 @@ class HelpButton extends StatelessWidget {
         description: description,
         controller: controller,
         routeContext: routeContext,
+        showFullGuideByDefault: showFullGuideByDefault,
       ),
     );
   }
@@ -62,7 +66,7 @@ class HelpButton extends StatelessWidget {
   }
 }
 
-/// AppBar button offering instant contextual help + interactive Gemini Q&A anywhere.
+/// AppBar button offering the complete Asan Studio guide + AI Q&A anywhere.
 class AiHelpAppBarButton extends StatelessWidget {
   final StudioController controller;
   final String? topicTitle;
@@ -90,6 +94,7 @@ class AiHelpAppBarButton extends StatelessWidget {
           description: description,
           controller: controller,
           routeContext: controller.currentRoute,
+          showFullGuideByDefault: true,
         ),
         icon: const Icon(Icons.help_outline_rounded),
       ),
@@ -102,12 +107,14 @@ class _HelpDialog extends StatefulWidget {
   final String description;
   final StudioController? controller;
   final String? routeContext;
+  final bool showFullGuideByDefault;
 
   const _HelpDialog({
     required this.title,
     required this.description,
     this.controller,
     this.routeContext,
+    this.showFullGuideByDefault = false,
   });
 
   @override
@@ -130,6 +137,11 @@ class _HelpDialogState extends State<_HelpDialog> {
     final ctrl = widget.controller;
     final question = _questionCtrl.text.trim();
     if (ctrl == null || question.isEmpty || _asking) return;
+
+    final signedIn = await ensureAiGoogleSignIn(context, ctrl);
+    if (!signedIn || !mounted) return;
+
+    final l10n = context.l10n;
     _questionCtrl.clear();
     setState(() {
       _history.add(AiChatMessage(role: 'user', content: question));
@@ -143,11 +155,17 @@ class _HelpDialogState extends State<_HelpDialog> {
           'topic': widget.title,
           'description': widget.description,
           'route': widget.routeContext ?? ctrl.currentRoute,
+          'guideContext': AsanStudioGuide.promptContext(l10n.code),
         },
       );
       if (!mounted) return;
+      final stepsText = result.steps.isNotEmpty
+          ? '\n\n${result.steps.asMap().entries.map((e) => '${e.key + 1}. ${e.value}').join('\n')}'
+          : '';
       setState(() {
-        _history.add(AiChatMessage(role: 'assistant', content: result.reply));
+        _history.add(
+          AiChatMessage(role: 'assistant', content: '${result.reply}$stepsText'),
+        );
       });
     } catch (e) {
       if (!mounted) return;
@@ -162,6 +180,7 @@ class _HelpDialogState extends State<_HelpDialog> {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final hasAi = widget.controller != null;
+    final guideSections = AsanStudioGuide.sectionsFor(l10n.code);
 
     return AlertDialog(
       icon: Icon(
@@ -172,8 +191,8 @@ class _HelpDialogState extends State<_HelpDialog> {
       title: Text(widget.title),
       content: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: hasAi ? 520 : 420,
-          maxHeight: 520,
+          maxWidth: hasAi ? 580 : 460,
+          maxHeight: 560,
         ),
         child: SizedBox(
           width: double.maxFinite,
@@ -183,6 +202,60 @@ class _HelpDialogState extends State<_HelpDialog> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(widget.description),
+                const SizedBox(height: StudioSpacing.md),
+                Container(
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surfaceContainerLow,
+                    borderRadius: StudioRadius.medium,
+                    border: Border.all(
+                      color: theme.colorScheme.outlineVariant,
+                    ),
+                  ),
+                  child: ExpansionTile(
+                    key: const ValueKey('complete_studio_guide_tile'),
+                    initiallyExpanded: widget.showFullGuideByDefault,
+                    shape: const Border(),
+                    collapsedShape: const Border(),
+                    leading: Icon(
+                      Icons.menu_book_outlined,
+                      size: StudioIconSize.md,
+                      color: theme.colorScheme.primary,
+                    ),
+                    title: Text(
+                      l10n.t('help.completeGuideTitle'),
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    childrenPadding: const EdgeInsets.fromLTRB(
+                      StudioSpacing.md,
+                      0,
+                      StudioSpacing.md,
+                      StudioSpacing.md,
+                    ),
+                    children: [
+                      for (final sec in guideSections) ...[
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text(
+                            sec.title,
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: theme.colorScheme.primary,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: StudioSpacing.xxs),
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: SelectableText(
+                            sec.body,
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ),
+                        const SizedBox(height: StudioSpacing.sm),
+                      ],
+                    ],
+                  ),
+                ),
                 if (hasAi) ...[
                   const SizedBox(height: StudioSpacing.lg),
                   const Divider(height: 1),

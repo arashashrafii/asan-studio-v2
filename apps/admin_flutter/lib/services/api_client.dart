@@ -337,6 +337,27 @@ List<InstalledTheme> _dedupeThemes(Iterable<InstalledTheme> themes) {
   return result;
 }
 
+String? _extractGitHubRepoFullName(String? raw) {
+  if (raw == null) return null;
+  var value = raw.trim();
+  if (value.isEmpty) return null;
+  if (value.startsWith('https://github.com/') ||
+      value.startsWith('http://github.com/')) {
+    final uri = Uri.tryParse(value);
+    if (uri != null && uri.pathSegments.length >= 2) {
+      value = '${uri.pathSegments[0]}/${uri.pathSegments[1]}';
+    }
+  }
+  value = value.replaceFirst(RegExp(r'\.git$'), '');
+  return _repoFullNamePattern.hasMatch(value) ? value : null;
+}
+
+bool _isLegacyDeletedTheme(InstalledTheme theme) {
+  final id = theme.id.trim().toLowerCase();
+  final repo = _extractGitHubRepoFullName(theme.repository)?.toLowerCase();
+  return id == 'corporate' || repo == 'arashashrafii/asan-theme-corporate';
+}
+
 Future<List<InstalledTheme>> _readCachedCatalog(OfflineStore store) async {
   final cached = await store.readThemeCatalog();
   if (cached == null || cached.trim().isEmpty) return const [];
@@ -344,7 +365,10 @@ Future<List<InstalledTheme>> _readCachedCatalog(OfflineStore store) async {
     final decoded = jsonDecode(cached);
     if (decoded is! List) return const [];
     return _dedupeThemes(
-      decoded.whereType<Map<String, dynamic>>().map(InstalledTheme.fromJson),
+      decoded
+          .whereType<Map<String, dynamic>>()
+          .map(InstalledTheme.fromJson)
+          .where((t) => !_isLegacyDeletedTheme(t)),
     );
   } catch (_) {
     return const [];
@@ -362,22 +386,70 @@ bool _isGitHubRateLimitResponse(http.Response response) {
   return false;
 }
 
-Future<ThemeCatalogResult> discoverThemeCatalogWithStatus({
+Future<ThemeCatalogResult> discoverThemeCatalogIncremental({
   http.Client? httpClient,
   OfflineStore? store,
   String? repository,
+  void Function(InstalledTheme theme)? onThemeDiscovered,
+  void Function(List<String> prunedThemeIds)? onPrunedIds,
 }) async {
   final offlineStore = store ?? OfflineStore();
   final ownsClient = httpClient == null;
   final client = httpClient ?? http.Client();
   try {
-    final repos = <({String fullName, String branch})>[];
+    final catalog = <InstalledTheme>[];
+    final seenIds = <String>{};
+    final liveRepoNames = <String>{};
+    const perPage = 100;
+    const maxConcurrent = 6;
+    var active = 0;
+    final pendingFetches = <Future<void>>[];
+
+    Future<void> fetchManifest(({String fullName, String branch}) repo) async {
+      while (active >= maxConcurrent) {
+        await Future<void>.delayed(const Duration(milliseconds: 12));
+      }
+      active++;
+      try {
+        final manifestUri = Uri.https(
+          'raw.githubusercontent.com',
+          '/${repo.fullName}/${repo.branch}/theme.json',
+        );
+        final raw = await client
+            .get(manifestUri)
+            .timeout(const Duration(seconds: 5));
+        if (_isGitHubRateLimitResponse(raw)) {
+          throw const _GitHubRateLimitException(
+            'محدودیت درخواست GitHub هنگام دریافت مانیفست رخ داد.',
+          );
+        }
+        if (raw.statusCode != 200) return;
+        final theme = parseValidatedGitHubThemeManifest(
+          utf8.decode(raw.bodyBytes),
+          fullName: repo.fullName,
+          branch: repo.branch,
+        );
+        if (theme != null &&
+            !_isLegacyDeletedTheme(theme) &&
+            seenIds.add(theme.id)) {
+          catalog.add(theme);
+          onThemeDiscovered?.call(theme);
+        }
+      } on _GitHubRateLimitException {
+        rethrow;
+      } catch (_) {
+        // Ignore individual broken/missing theme manifests without blocking others.
+      } finally {
+        active--;
+      }
+    }
+
     for (var page = 1; page <= 10; page++) {
       final uri = Uri.https('api.github.com', '/search/repositories', {
         'q': 'topic:$themeDiscoveryTopic is:public',
         'sort': 'updated',
         'order': 'desc',
-        'per_page': '100',
+        'per_page': '$perPage',
         'page': '$page',
       });
       final response = await client
@@ -405,62 +477,81 @@ Future<ThemeCatalogResult> discoverThemeCatalogWithStatus({
       if (items is! List) {
         throw const FormatException('Missing search items');
       }
+      var discoveredOnPage = 0;
       for (final item in items.whereType<Map<String, dynamic>>()) {
         if (item['private'] == true || item['disabled'] == true) continue;
         final fullName = (item['full_name'] as String?)?.trim() ?? '';
         if (!_repoFullNamePattern.hasMatch(fullName)) continue;
         final rawBranch = (item['default_branch'] as String?)?.trim() ?? '';
         final branch = rawBranch.isNotEmpty ? rawBranch : 'main';
-        repos.add((fullName: fullName, branch: branch));
+        discoveredOnPage++;
+        liveRepoNames.add(fullName.toLowerCase());
+        pendingFetches.add(fetchManifest((fullName: fullName, branch: branch)));
       }
       final totalCount = (body['total_count'] as num?)?.toInt() ?? items.length;
-      if (items.length < 100 || repos.length >= totalCount) break;
-    }
-
-    final catalog = <InstalledTheme>[];
-    final seenIds = <String>{};
-    const batchSize = 6;
-    for (var i = 0; i < repos.length; i += batchSize) {
-      final end = (i + batchSize) > repos.length ? repos.length : (i + batchSize);
-      final batch = repos.sublist(i, end);
-      final fetched = await Future.wait(
-        batch.map((repo) async {
-          try {
-            final manifestUri = Uri.https(
-              'raw.githubusercontent.com',
-              '/${repo.fullName}/${repo.branch}/theme.json',
-            );
-            final raw = await client
-                .get(manifestUri)
-                .timeout(const Duration(seconds: 5));
-            if (_isGitHubRateLimitResponse(raw)) {
-              throw const _GitHubRateLimitException(
-                'محدودیت درخواست GitHub هنگام دریافت مانیفست رخ داد.',
-              );
-            }
-            if (raw.statusCode != 200) return null;
-            return parseValidatedGitHubThemeManifest(
-              utf8.decode(raw.bodyBytes),
-              fullName: repo.fullName,
-              branch: repo.branch,
-            );
-          } on _GitHubRateLimitException {
-            rethrow;
-          } catch (_) {
-            return null;
-          }
-        }),
-      );
-      for (final theme in fetched) {
-        if (theme != null && seenIds.add(theme.id)) {
-          catalog.add(theme);
-        }
+      if (items.length < perPage ||
+          liveRepoNames.length >= totalCount ||
+          discoveredOnPage == 0) {
+        break;
       }
     }
 
+    await Future.wait(pendingFetches);
+
+    // Overwrite cached catalog with live GitHub repositories so deleted repos disappear.
     await offlineStore.writeThemeCatalog(
       jsonEncode(catalog.map((t) => t.toJson()).toList()),
     );
+
+    // Also prune any locally stored GitHub-linked custom/installed themes whose
+    // repository no longer exists on GitHub (HTTP 404 / 410).
+    final customThemes = await offlineStore.readCustomThemes();
+    if (customThemes.isNotEmpty) {
+      final keptCustom = <InstalledTheme>[];
+      final prunedIds = <String>[];
+      var customChanged = false;
+      for (final custom in customThemes) {
+        if (_isLegacyDeletedTheme(custom)) {
+          await offlineStore.removeInstalledThemeBundle(custom.id);
+          unregisterLocalThemeBundle(custom.id);
+          prunedIds.add(custom.id);
+          customChanged = true;
+          continue;
+        }
+        final repoFullName = _extractGitHubRepoFullName(custom.repository);
+        if (repoFullName != null &&
+            !liveRepoNames.contains(repoFullName.toLowerCase())) {
+          try {
+            final checkResp = await client
+                .get(
+                  Uri.https('api.github.com', '/repos/$repoFullName'),
+                  headers: const {
+                    'Accept': 'application/vnd.github+json',
+                    'X-GitHub-Api-Version': '2022-11-28',
+                  },
+                )
+                .timeout(const Duration(seconds: 5));
+            if (checkResp.statusCode == 404 || checkResp.statusCode == 410) {
+              await offlineStore.removeInstalledThemeBundle(custom.id);
+              unregisterLocalThemeBundle(custom.id);
+              prunedIds.add(custom.id);
+              customChanged = true;
+              continue;
+            }
+          } catch (_) {
+            // Preserve custom theme if GitHub cannot be reached right now.
+          }
+        }
+        keptCustom.add(custom);
+      }
+      if (customChanged) {
+        await offlineStore.writeCustomThemes(keptCustom);
+      }
+      if (prunedIds.isNotEmpty) {
+        onPrunedIds?.call(prunedIds);
+      }
+    }
+
     return ThemeCatalogResult(themes: catalog);
   } on _GitHubRateLimitException catch (e) {
     final cached = await _readCachedCatalog(offlineStore);
@@ -483,6 +574,16 @@ Future<ThemeCatalogResult> discoverThemeCatalogWithStatus({
     if (ownsClient) client.close();
   }
 }
+
+Future<ThemeCatalogResult> discoverThemeCatalogWithStatus({
+  http.Client? httpClient,
+  OfflineStore? store,
+  String? repository,
+}) => discoverThemeCatalogIncremental(
+  httpClient: httpClient,
+  store: store,
+  repository: repository,
+);
 
 Future<List<InstalledTheme>> discoverThemeCatalog({
   http.Client? httpClient,
@@ -934,7 +1035,7 @@ class StudioApiClient implements StudioApiGateway {
     }
     final customThemes = await _store.readCustomThemes();
     for (final custom in customThemes) {
-      if (byId.containsKey(custom.id)) continue;
+      if (_isLegacyDeletedTheme(custom) || byId.containsKey(custom.id)) continue;
       final saved = await _store.readInstalledThemeBundle(custom.id);
       if (saved != null && saved.isNotEmpty) {
         try {
@@ -956,6 +1057,37 @@ class StudioApiClient implements StudioApiGateway {
       byId[item.id] = item.copyWith(status: 'available');
     }
     return byId.values.toList();
+  }
+
+  /// Resolves an [InstalledTheme] against locally stored custom bundles so a
+  /// freshly discovered remote catalog entry keeps its 'installed' status when cached.
+  Future<InstalledTheme> resolveThemeStatus(InstalledTheme item) async {
+    final saved = await _store.readInstalledThemeBundle(item.id);
+    if (saved != null && saved.isNotEmpty) {
+      try {
+        registerLocalThemeBundle(item.id, base64Decode(saved));
+        return item.copyWith(status: 'installed');
+      } catch (_) {}
+    }
+    return item;
+  }
+
+  Future<ThemeStateInfo> getLocalAndCachedThemeState() =>
+      getThemeState(refreshRemote: false);
+
+  Future<ThemeCatalogResult> streamRemoteThemeCatalog({
+    void Function(InstalledTheme resolvedTheme)? onThemeDiscovered,
+    void Function(List<String> prunedThemeIds)? onPrunedIds,
+  }) async {
+    return discoverThemeCatalogIncremental(
+      httpClient: _http,
+      store: _store,
+      onThemeDiscovered: (rawTheme) async {
+        final resolved = await resolveThemeStatus(rawTheme);
+        onThemeDiscovered?.call(resolved);
+      },
+      onPrunedIds: onPrunedIds,
+    );
   }
 
   @override

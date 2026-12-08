@@ -12,12 +12,29 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 const FREE_GEMINI_MODEL = 'gemini-4-hydrogen';
 const MAX_JSON_BODY_BYTES = 32 * 1024 * 1024;
 
+function getGeminiApiKey() {
+  return (
+    process.env.GEMINI_API_KEY ||
+    process.env.GOOGLE_API_KEY ||
+    process.env.API_KEY ||
+    ''
+  ).trim();
+}
+
 function getAiClient() {
-  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  const apiKey = getGeminiApiKey();
   if (!apiKey) return null;
   return new GoogleGenAI({
     apiKey,
     httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+  });
+}
+
+function sendMissingGeminiKey(res) {
+  return sendJson(res, 422, {
+    code: 'GEMINI_KEY_MISSING',
+    error:
+      'GEMINI_API_KEY is not configured on the server. Add GEMINI_API_KEY in Settings > Secrets and restart the server.',
   });
 }
 
@@ -401,40 +418,174 @@ ${String(customCss || '').replace(/<\/style/gi, '')}
   return { themeManifest, files };
 }
 
+const ASAN_STUDIO_STANDARD_SPEC = `
+Asan Studio Strict Architecture & Data Standards (NEVER violate or invent unsupported features):
+1. Pages (PageV2):
+   - Top-level navigation pages have: title, ASCII lowercase kebab-case slug (^[a-z0-9]+(?:-[a-z0-9]+)*$), published (boolean), seoDescription (meta description), and blocks[].
+   - Allowed PageBlockV2 types ONLY:
+     a) richText: formatted prose with H2–H4 headings, small/normal/large paragraph sizes, start/center/end alignment, bold/italic spans, and inline image/gallery embeds.
+     b) image: single local image (/media/<uuid>.<ext>) with align ("start"|"center"|"end"), size ("small"|"medium"|"large"), alt, and title/caption.
+     c) gallery: multiple local images with layout ("grid"|"list"|"masonry").
+     d) collectionView: embeds items from an existing CollectionV2 (all items or 1 item; view "grid"|"list"|"masonry", sort "manual"|"newest"|"title", limit 1..100).
+   - NEVER invent unsupported block types (no HTML forms, iframes, embeds, videos, sliders, pricing tables, or external scripts) and NEVER invent external URLs like unsplash.com; media is stored offline under /media/.
+2. Collections (CollectionV2):
+   - kind="content" supports listLayout "grid" or "list" ONLY (NOT "masonry"). Ideal for blog posts, projects, case studies; includes cover image, auto/manual excerpt, and custom fields (text, rich text, gallery, category tags, link).
+   - kind="gallery" supports listLayout "grid" or "masonry" ONLY (NOT "list"). Ideal for artwork/photo series.
+   - All collection and item slugs MUST strictly match ^[a-z0-9]+(?:-[a-z0-9]+)*$.
+3. Themes (Theme Contract v1):
+   - Offline Hugo theme bundle with theme.json (studioContractVersion: "1", tokens.background/foreground/accent), hugo.json (baseURL: "/", disableKinds), and Hugo partials consuming resources.Get "studio.json". All CSS must be inline/local with no external CDN assets.
+4. Publishing & Accounts:
+   - Offline Hugo WASM/native preview & static .zip export require zero internet.
+   - GitHub connection uses the user's GitHub username (never instruct non-technical users to generate Personal Access Tokens). Google email sign-in is only required when using AI or quick server publishing.
+`.trim();
+
+const ASAN_STUDIO_GUIDE_SUMMARY = `
+Asan Studio User Workflow Guide:
+- Welcome & Themes: Set Site Name, Email, UI Language, and pick a bundled, community (lazy-loaded), GitHub-imported (public repo), .zip-imported, or AI-generated Theme Contract v1 theme.
+- Pages & Blocks: Create/edit pages under Pages, add Rich Text / Image / Gallery / Collection View blocks, configure URL slug & SEO description.
+- Collections & Items: Create Content (grid/list) or Gallery (grid/masonry) collections, define tags/fields, add items manually or bulk-import via AI.
+- Offline Preview & Export: Preview runs 100% offline via embedded Hugo; download static .zip or full backup .zip anytime.
+- Publishing: Quick Google publish (Cloudflare Pages / GitHub Pages), or connect Cloudflare Pages, GitHub Pages (via username), ArvanCloud S3, or FTP/FTPS.
+`.trim();
+
+const FIELD_SKILL_GUIDANCE = {
+  siteName:
+    'Skill: Site Brand Namer. Craft a memorable, concise website name (1–4 words) aligned with Asan Studio SiteConfig. Put ONLY the final clean site name in "suggestedText" (no quotes or explanation).',
+  siteTagline:
+    'Skill: Site Tagline Writer. Craft a crisp, welcoming subtitle (under 12 words) aligned with Asan Studio SiteConfig. Put ONLY the tagline in "suggestedText".',
+  pageTitle:
+    'Skill: Navigation & Page Titler. Suggest a clear, scannable PageV2 navigation title (1–5 words). Put ONLY the page title in "suggestedText".',
+  seoDescription:
+    'Skill: SEO Meta Description Specialist. Write a compelling plain-text PageV2 meta summary (110–160 characters) for search engines and link previews. Put ONLY the clean summary in "suggestedText".',
+  richText:
+    'Skill: PageV2 RichText Copywriter. Write well-paced multi-paragraph editorial prose ready to insert directly into an Asan Studio RichText block. Use plain clean paragraphs separated by blank lines with NO Markdown tokens (#, **, ```) and NO raw HTML. If the user asks for visual artwork, set a detailed offline SVG illustration prompt in "imagePrompt".',
+  imageAlt:
+    'Skill: Accessibility Alt Text Specialist. Write concise, descriptive alternative text (5–15 words) clearly describing the visual scene for screen readers and static HTML. Put ONLY the alt text in "suggestedText".',
+  imageCaption:
+    'Skill: Editorial Caption Writer. Write a brief, fitting caption/title (3–12 words) for an Asan Studio media image. Put ONLY the caption in "suggestedText".',
+  imageBlock:
+    'Skill: Offline Media Art Director. Plan cohesive artwork for an Asan Studio PageV2 ImageBlock stored under /media/. Put a detailed offline editorial SVG artwork description in "imagePrompt" (and suggested alt text in "suggestedText" if helpful). Never cite external stock photo URLs.',
+  coverImage:
+    'Skill: Collection Cover Art Director. Plan a focal cover artwork for an Asan Studio CollectionItemV2 stored under /media/. Put a detailed offline SVG illustration description in "imagePrompt".',
+  galleryBlock:
+    'Skill: Gallery Art Director. Curate consistent visual style and subjects for an Asan Studio Gallery image stored under /media/. Put a detailed offline SVG artwork description in "imagePrompt".',
+  collectionName:
+    'Skill: Collection Architect. Suggest a clear, concise plural CollectionV2 name (1–3 words) and note whether kind="content" (grid/list) or kind="gallery" (grid/masonry) fits best. Put ONLY the clean collection name in "suggestedText".',
+  itemTitle:
+    'Skill: Collection Item Titler. Suggest a crisp headline (2–8 words) for an item in a CollectionV2. Put ONLY the clean title in "suggestedText".',
+  itemExcerpt:
+    'Skill: Collection Excerpt Writer. Write a 1–2 sentence preview summary for listing cards (plain text, ~100–160 characters). Put ONLY the clean excerpt in "suggestedText".',
+  linkLabel:
+    'Skill: Action Link Copywriter. Suggest a clear, inviting CTA button/link label (2–4 words). Put ONLY the label text in "suggestedText".',
+  plainField:
+    'Skill: Concise Field Copywriter. Provide a clean, plain-text value tailored to the field label with no Markdown or extra quotes. Put ONLY the value in "suggestedText".',
+};
+
+const WORKFLOW_SKILL_GUIDANCE = {
+  themeBuilder: `
+Role: Asan Studio Theme Architect (Theme Contract v1).
+- Guide the user conversationally to design an offline Hugo theme compatible with Asan Studio Theme Contract v1.
+- Respect Theme Contract v1 strictly: background/foreground/accent 6-digit hex palette with strong WCAG contrast, fontPair ("serif" | "sans" | "mono"), headerLayout ("classic" | "centered" | "stacked"), optional heroEyebrow, inline CSS only (zero external fonts/CDNs/@import), and Asan Studio Hugo data consumption (resources.Get "studio.json").
+- In "reply", give helpful design recommendations (colors, typography mood, header style) tailored to the user's industry/goal and invite tweaks OR building now.
+- Whenever the conversation contains a clear theme direction (even on the first message!), populate "suggestedPrompt" with a concise, complete self-contained prompt capturing all agreed visual tokens, fonts, and layout choices, and set "readyToBuild": true.
+`.trim(),
+  pageBuilder: `
+Role: Asan Studio Page Architect (PageV2).
+- Guide the user conversationally to structure a complete Asan Studio PageV2 page.
+- Respect PageV2 strictly: ONLY supported PageBlockV2 types are richText, image (/media/ SVG/PNG), gallery (grid/list/masonry), and collectionView (referencing ONLY existing collections from siteContext). Never propose HTML forms, iframes, embeds, sliders, or external URLs.
+- In "reply", propose the section outline, SEO focus, and how existing collections/visuals fit in.
+- Whenever the conversation has enough clarity to build the page, populate "suggestedPrompt" with a complete actionable specification for /api/ai/generate-page and set "readyToBuild": true.
+`.trim(),
+  collectionBuilder: `
+Role: Asan Studio Collection Architect (CollectionV2).
+- Guide the user conversationally to design or structure one or more CollectionV2 collections and items.
+- Respect CollectionV2 strictly: kind="content" supports listLayout "grid" or "list" ONLY (never "masonry"); kind="gallery" supports listLayout "grid" or "masonry" ONLY (never "list"); all slugs MUST be ASCII lowercase kebab-case; tags & custom fields follow Asan Studio schema.
+- In "reply", recommend collection kind, layout, tags, and sample item structure (or confirm how raw pasted CSV/JSON/text will map cleanly).
+- Whenever the user has described the topic or data, populate "suggestedPrompt" with the complete structured specification and set "readyToBuild": true.
+`.trim(),
+};
+
 async function handleAiChat(req, res) {
   const ai = getAiClient();
   if (!ai) {
-    return sendJson(res, 503, {
-      error: 'GEMINI_API_KEY is not configured on the server.',
-    });
+    return sendMissingGeminiKey(res);
   }
   const body = await readJsonBody(req);
   const messages = Array.isArray(body.messages) ? body.messages : [];
   const fieldContext = body.fieldContext || null;
+  const workflowContext = body.workflowContext || null;
   const helpContext = body.helpContext || null;
   const siteContext = body.siteContext || null;
   const locale = String(body.locale || 'en').trim().toLowerCase();
   const userEmail = String(body.userEmail || req.headers['x-studio-user'] || '').trim();
 
   const historyLines = messages
-    .slice(-12)
+    .slice(-14)
     .map((m) => `${m.role === 'assistant' ? 'Assistant' : 'User'}: ${String(m.content || '')}`)
     .join('\n');
 
   const isFieldMode = Boolean(fieldContext);
+  const workflowSkill = String(workflowContext?.skill || '').trim();
+  const workflowGuidance = WORKFLOW_SKILL_GUIDANCE[workflowSkill] || '';
+  const fieldSkillKey = String(fieldContext?.fieldSkill || '').trim();
+  const fieldGuidance =
+    FIELD_SKILL_GUIDANCE[fieldSkillKey] ||
+    'Follow the exact Asan Studio rules for this fieldKind ("text" | "richText" | "image" | "gallery"). Output clean ready-to-apply prose without markdown syntax or conversational wrapping in "suggestedText", and detailed offline vector prompt in "imagePrompt" when artwork is requested.';
+
+  const helpGuideText = helpContext?.guideContext
+    ? String(helpContext.guideContext).slice(0, 6000)
+    : ASAN_STUDIO_GUIDE_SUMMARY;
+
   const systemInstruction = [
-    'You are the built-in AI creative and editorial assistant inside Asan Studio (an offline-first static site builder & CMS).',
+    'You are a specialized AI assistant built inside Asan Studio (an offline-first Hugo static site builder & CMS).',
+    'STRICTLY adhere to Asan Studio standards and never suggest unsupported plugins, raw HTML injection, external CDNs, unsupported layouts, or GitHub Personal Access Tokens.',
+    ASAN_STUDIO_STANDARD_SPEC,
+    ASAN_STUDIO_GUIDE_SUMMARY,
     localeInstruction(locale),
-    userEmail ? `Signed-in user identity: ${userEmail}.` : '',
+    userEmail ? `Signed-in user: ${userEmail}.` : '',
     siteContext ? `Current site context: ${JSON.stringify(siteContext)}` : '',
-    fieldContext
-      ? `The user clicked AI chat next to a CMS field: ${JSON.stringify(fieldContext)}. Help them write, translate, improve, or brainstorm content for this exact field. When appropriate, put the clean ready-to-paste field text inside "suggestedText" (without markdown fences or conversational fluff). If the user asks for an image/illustration, put a detailed visual prompt in "imagePrompt".`
-      : helpContext
-        ? `The user requested contextual help for screen/topic: ${JSON.stringify(helpContext)}. Provide practical, accurate step-by-step guidance specific to Asan Studio (pages, collections, themes, offline preview, ZIP export, Cloudflare/GitHub/Arvan/FTP publishing).`
-        : 'Answer concisely and helpfully about Asan Studio.',
+    workflowGuidance
+      ? `${workflowGuidance}\nWorkflow Context: ${JSON.stringify(workflowContext)}`
+      : fieldContext
+        ? `Target CMS Field Context: ${JSON.stringify(fieldContext)}\n${fieldGuidance}`
+        : helpContext
+          ? `The user opened Help for: ${JSON.stringify({ topic: helpContext.topic, route: helpContext.route, description: helpContext.description })}.\nComplete Studio Guide Reference:\n${helpGuideText}\nAnswer accurately using the guide and Asan Studio rules, returning practical numbered steps in "steps" when helpful.`
+          : 'Answer concisely and accurately according to Asan Studio standards.',
   ]
     .filter(Boolean)
-    .join('\n');
+    .join('\n\n');
+
+  const responseSchema = workflowGuidance
+    ? {
+        type: Type.OBJECT,
+        properties: {
+          reply: { type: Type.STRING },
+          suggestedPrompt: { type: Type.STRING },
+          readyToBuild: { type: Type.BOOLEAN },
+        },
+        required: ['reply'],
+      }
+    : isFieldMode
+      ? {
+          type: Type.OBJECT,
+          properties: {
+            reply: { type: Type.STRING },
+            suggestedText: { type: Type.STRING },
+            imagePrompt: { type: Type.STRING },
+          },
+          required: ['reply'],
+        }
+      : {
+          type: Type.OBJECT,
+          properties: {
+            reply: { type: Type.STRING },
+            steps: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+            },
+          },
+          required: ['reply'],
+        };
 
   const response = await ai.models.generateContent({
     model: FREE_GEMINI_MODEL,
@@ -442,27 +593,7 @@ async function handleAiChat(req, res) {
     config: {
       systemInstruction,
       responseMimeType: 'application/json',
-      responseSchema: isFieldMode
-        ? {
-            type: Type.OBJECT,
-            properties: {
-              reply: { type: Type.STRING },
-              suggestedText: { type: Type.STRING },
-              imagePrompt: { type: Type.STRING },
-            },
-            required: ['reply'],
-          }
-        : {
-            type: Type.OBJECT,
-            properties: {
-              reply: { type: Type.STRING },
-              steps: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-              },
-            },
-            required: ['reply'],
-          },
+      responseSchema,
     },
   });
 
@@ -471,6 +602,8 @@ async function handleAiChat(req, res) {
     reply: String(parsed.reply || ''),
     suggestedText: parsed.suggestedText ? String(parsed.suggestedText) : null,
     imagePrompt: parsed.imagePrompt ? String(parsed.imagePrompt) : null,
+    suggestedPrompt: parsed.suggestedPrompt ? String(parsed.suggestedPrompt) : null,
+    readyToBuild: typeof parsed.readyToBuild === 'boolean' ? parsed.readyToBuild : null,
     steps: Array.isArray(parsed.steps) ? parsed.steps.map(String) : [],
   });
 }
@@ -478,9 +611,7 @@ async function handleAiChat(req, res) {
 async function handleAiGenerateImage(req, res) {
   const ai = getAiClient();
   if (!ai) {
-    return sendJson(res, 503, {
-      error: 'GEMINI_API_KEY is not configured on the server.',
-    });
+    return sendMissingGeminiKey(res);
   }
   const body = await readJsonBody(req);
   const prompt = String(body.prompt || '').trim();
@@ -492,10 +623,10 @@ async function handleAiGenerateImage(req, res) {
 
   const response = await ai.models.generateContent({
     model: FREE_GEMINI_MODEL,
-    contents: `Create a rich, layered, high-craft SVG artwork (viewBox="0 0 800 600", width="800", height="600") for: "${prompt}". Visual style: ${style}. Use refined harmonious gradients (<defs><linearGradient>...), geometric/organic vector shapes, crisp composition, depth, shadows, and zero external image/font URLs. Also return concise alt text and a short title in ${locale}.`,
+    contents: `Create a rich, layered, high-craft SVG artwork (viewBox="0 0 800 600", width="800", height="600") for: "${prompt}". Visual style: ${style}. Use refined harmonious gradients (<defs><linearGradient>...), geometric/organic vector shapes, crisp composition, depth, shadows, and ZERO external image or font URLs (Asan Studio renders 100% offline). Also return concise alt text and a short title in ${locale}.`,
     config: {
       systemInstruction:
-        'You are an editorial illustrator and SVG designer. Return ONLY valid JSON matching the schema. The svg field must be a self-contained <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">...</svg> with rich artwork and NO <script> tags or external URLs.',
+        'You are an editorial illustrator and SVG designer for Asan Studio (an offline-first CMS where assets live locally in /media/). Return ONLY valid JSON matching the schema. The svg field must be a self-contained <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">...</svg> with rich artwork and NO <script> tags, <foreignObject>, or external URLs.',
       responseMimeType: 'application/json',
       responseSchema: {
         type: Type.OBJECT,
@@ -512,7 +643,7 @@ async function handleAiGenerateImage(req, res) {
   const parsed = parseAiJson(response.text);
   const svg = sanitizeSvg(parsed.svg, parsed.title || prompt);
   if (!svg) {
-    return sendJson(res, 502, {
+    return sendJson(res, 500, {
       error: 'Generated artwork was not valid SVG. Please refine your prompt and try again.',
     });
   }
@@ -525,26 +656,39 @@ async function handleAiGenerateImage(req, res) {
   });
 }
 
+function formatConversationTranscript(chatHistory) {
+  if (!Array.isArray(chatHistory) || chatHistory.length === 0) return '';
+  return chatHistory
+    .slice(-12)
+    .map((m) => `${m.role === 'assistant' ? 'Assistant' : 'User'}: ${String(m.content || '')}`)
+    .join('\n');
+}
+
 async function handleAiGenerateTheme(req, res) {
   const ai = getAiClient();
   if (!ai) {
-    return sendJson(res, 503, {
-      error: 'GEMINI_API_KEY is not configured on the server.',
-    });
+    return sendMissingGeminiKey(res);
   }
   const body = await readJsonBody(req);
   const prompt = String(body.prompt || '').trim();
+  const transcript = formatConversationTranscript(body.chatHistory);
   const locale = resolveLocaleName(body.locale);
-  if (!prompt) {
+  if (!prompt && !transcript) {
     return sendJson(res, 400, { error: 'Theme prompt is required.' });
   }
 
   const response = await ai.models.generateContent({
     model: FREE_GEMINI_MODEL,
-    contents: `Design a new Asan Studio Theme Contract v1 website theme based on: "${prompt}". Provide valid 6-digit hex colors with accessible foreground/background contrast, a kebab-case slug id (lowercase a-z, digits, hyphens), display name, short description (${locale}), fontPair ("serif" | "sans" | "mono"), headerLayout ("classic" | "centered" | "stacked"), optional customCss rules (only standard CSS, no HTML tags), and an optional short heroEyebrow.`,
+    contents: [
+      prompt ? `Primary design brief: "${prompt}"` : '',
+      transcript ? `Conversation context:\n${transcript}` : '',
+      `Design a new Asan Studio Theme Contract v1 website theme fulfilling the brief and conversation above. Provide valid 6-digit hex colors with accessible foreground/background contrast, a kebab-case slug id (lowercase a-z, digits, hyphens), display name, short description (${locale}), fontPair ("serif" | "sans" | "mono"), headerLayout ("classic" | "centered" | "stacked"), optional customCss rules (only standard offline CSS — never use @import url(...) or external assets), and an optional short heroEyebrow.`,
+    ]
+      .filter(Boolean)
+      .join('\n\n'),
     config: {
       systemInstruction:
-        'You are a senior web theme designer creating Asan Studio Theme Contract v1 themes. Always ensure strong WCAG contrast between background and foreground hex colors.',
+        `You are a senior web theme designer creating Asan Studio Theme Contract v1 themes.\n${ASAN_STUDIO_STANDARD_SPEC}\nAlways ensure strong WCAG contrast between background and foreground hex colors, valid CSS tokens, and 100% offline compatibility.`,
       responseMimeType: 'application/json',
       responseSchema: {
         type: Type.OBJECT,
@@ -588,26 +732,31 @@ async function handleAiGenerateTheme(req, res) {
 async function handleAiGeneratePage(req, res) {
   const ai = getAiClient();
   if (!ai) {
-    return sendJson(res, 503, {
-      error: 'GEMINI_API_KEY is not configured on the server.',
-    });
+    return sendMissingGeminiKey(res);
   }
   const body = await readJsonBody(req);
   const prompt = String(body.prompt || '').trim();
+  const transcript = formatConversationTranscript(body.chatHistory);
   const locale = resolveLocaleName(body.locale);
   const existingCollections = Array.isArray(body.existingCollections)
     ? body.existingCollections
     : [];
-  if (!prompt) {
+  if (!prompt && !transcript) {
     return sendJson(res, 400, { error: 'Page description prompt is required.' });
   }
 
   const response = await ai.models.generateContent({
     model: FREE_GEMINI_MODEL,
-    contents: `Create a complete static web page for: "${prompt}". Available collections: ${JSON.stringify(existingCollections)}. Language for page title, SEO description, and text content: ${locale}. Slug must be lowercase ASCII kebab-case (e.g. "services", "about-studio").`,
+    contents: [
+      prompt ? `Page brief: "${prompt}"` : '',
+      transcript ? `Conversation context:\n${transcript}` : '',
+      `Create a complete static web page strictly following Asan Studio PageV2 standards. Available collections: ${JSON.stringify(existingCollections)}. Language for page title, SEO description, and text content: ${locale}. Slug must be lowercase ASCII kebab-case (e.g. "services", "about-studio"). Allowed section kinds ONLY: "heading", "paragraph", "image", "collectionView" (and collectionView may only reference an existing slug from Available collections).`,
+    ]
+      .filter(Boolean)
+      .join('\n\n'),
     config: {
       systemInstruction:
-        'You are an editorial web architect building ContentV2 pages for Asan Studio. Produce cohesive, realistic page sections (richText paragraphs/headings, optional image prompts, optional collectionView linking to an existing collectionSlug if relevant).',
+        `You are an editorial web architect building ContentV2 pages strictly compliant with Asan Studio.\n${ASAN_STUDIO_STANDARD_SPEC}\nOnly emit sections with kind in {"heading", "paragraph", "image", "collectionView"}. Never output raw HTML or Markdown syntax in heading/body text.`,
       responseMimeType: 'application/json',
       responseSchema: {
         type: Type.OBJECT,
@@ -638,29 +787,42 @@ async function handleAiGeneratePage(req, res) {
   });
 
   const parsed = parseAiJson(response.text);
+  const validCollectionSlugs = new Set(
+    existingCollections
+      .map((c) => String(c?.slug || '').trim())
+      .filter(Boolean),
+  );
+  const allowedKinds = new Set(['heading', 'paragraph', 'image', 'collectionView']);
+  const sections = (Array.isArray(parsed.sections) ? parsed.sections : [])
+    .filter((s) => s && allowedKinds.has(String(s.kind || '')))
+    .filter((s) => {
+      if (s.kind !== 'collectionView') return true;
+      const slug = String(s.collectionSlug || '').trim();
+      return slug.length > 0 && (validCollectionSlugs.size === 0 || validCollectionSlugs.has(slug));
+    });
+
   return sendJson(res, 200, {
     title: String(parsed.title || 'New Page').trim(),
     slug: slugify(parsed.slug || parsed.title, 'new-page'),
     seoDescription: String(parsed.seoDescription || '').trim(),
     published: parsed.published !== false,
-    sections: Array.isArray(parsed.sections) ? parsed.sections : [],
+    sections,
   });
 }
 
 async function handleAiGenerateCollections(req, res) {
   const ai = getAiClient();
   if (!ai) {
-    return sendJson(res, 503, {
-      error: 'GEMINI_API_KEY is not configured on the server.',
-    });
+    return sendMissingGeminiKey(res);
   }
   const body = await readJsonBody(req);
   const mode = body.mode === 'import' ? 'import' : 'create';
   const prompt = String(body.prompt || '').trim();
+  const transcript = formatConversationTranscript(body.chatHistory);
   const rawInput = String(body.rawInput || '').trim();
   const locale = resolveLocaleName(body.locale);
 
-  if (!prompt && !rawInput) {
+  if (!prompt && !rawInput && !transcript) {
     return sendJson(res, 400, {
       error: 'Please enter a prompt or paste data to import.',
     });
@@ -668,15 +830,15 @@ async function handleAiGenerateCollections(req, res) {
 
   const contents =
     mode === 'import'
-      ? `Parse and structure the following raw content (JSON, CSV, Markdown, or free text) into one or more Asan Studio ContentV2 collections and items. User note: "${prompt}". Raw input:\n${rawInput.slice(0, 30000)}`
-      : `Create one or more rich Asan Studio ContentV2 collections with sample items for: "${prompt}". Write copy in ${locale} with ASCII lowercase kebab-case slugs.`;
+      ? `Parse and structure the following raw content (JSON, CSV, Markdown, or free text) into one or more Asan Studio ContentV2 collections and items. User note: "${prompt}". ${transcript ? `Conversation:\n${transcript}\n` : ''}Raw input:\n${rawInput.slice(0, 30000)}`
+      : `Create one or more rich Asan Studio ContentV2 collections with sample items for: "${prompt}". ${transcript ? `\nConversation context:\n${transcript}\n` : ''}Write copy in ${locale} with ASCII lowercase kebab-case slugs.`;
 
   const response = await ai.models.generateContent({
     model: FREE_GEMINI_MODEL,
     contents,
     config: {
       systemInstruction:
-        'You are a CMS data architect for Asan Studio. Rules: kind="content" supports listLayout "grid" or "list" (NOT "masonry"). kind="gallery" supports listLayout "grid" or "masonry" (NOT "list"). Slugs must strictly match ^[a-z0-9]+(?:-[a-z0-9]+)*$. Generate helpful tags and realistic items (3 to 8 items per collection unless importing more).',
+        `You are a CMS data architect strictly compliant with Asan Studio CollectionV2 standards.\n${ASAN_STUDIO_STANDARD_SPEC}\nRules: kind="content" supports listLayout "grid" or "list" ONLY (NOT "masonry"). kind="gallery" supports listLayout "grid" or "masonry" ONLY (NOT "list"). Slugs MUST strictly match ^[a-z0-9]+(?:-[a-z0-9]+)*$. Generate helpful tags and realistic items (3 to 8 items per collection unless importing more).`,
       responseMimeType: 'application/json',
       responseSchema: {
         type: Type.OBJECT,
@@ -902,28 +1064,17 @@ async function handleFallbackCloudflarePublish(req, res) {
   });
 }
 
-async function handleFallbackGitHubPublish(req, res) {
-  const token = (process.env.GITHUB_FALLBACK_TOKEN || '').trim();
-  if (!token) {
-    return sendJson(res, 501, {
-      code: 'FALLBACK_NOT_CONFIGURED',
-      error:
-        'Server-side managed GitHub Pages publishing is not configured (GITHUB_FALLBACK_TOKEN missing). Please connect your own GitHub token or ask the server administrator to configure GITHUB_FALLBACK_TOKEN.',
-    });
-  }
-
-  const body = await readJsonBody(req);
-  const googleEmail = String(body.googleEmail || '').trim();
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(googleEmail)) {
-    return sendJson(res, 400, { error: 'A valid Google email address is required.' });
-  }
-  const files = Array.isArray(body.files) ? body.files : [];
-  if (files.length === 0) {
-    return sendJson(res, 400, { error: 'No static build files supplied.' });
-  }
-  const repoName = deriveUserScopedSlug(googleEmail, body.siteName || 'site', 'asan');
-  const branch = String(body.branch || 'gh-pages').trim() || 'gh-pages';
-
+async function deployFilesToGitHubWithServerToken({
+  token,
+  identityLabel,
+  repoName,
+  branch,
+  files,
+  enablePages,
+  rewriteRootLinks,
+  description,
+  commitMessage,
+}) {
   const ghFetch = async (urlPath, opts = {}) => {
     const resp = await fetch(`https://api.github.com${urlPath}`, {
       ...opts,
@@ -958,19 +1109,17 @@ async function handleFallbackGitHubPublish(req, res) {
         name: repoName,
         private: false,
         auto_init: true,
-        description: `Asan Studio static site for ${googleEmail}`,
+        description,
       }),
     });
   }
 
-  // Create blobs & commit tree on branch
   const treeItems = [];
   for (const f of files) {
     const filePath = String(f.path || '').replace(/^\/+/, '');
     if (!filePath || filePath.includes('..')) continue;
     let contentBase64 = String(f.contentBase64 || '');
-    // Rewrite root-relative links for project subpath /<repoName> on html/css
-    if (filePath.endsWith('.html') || filePath.endsWith('.css')) {
+    if (rewriteRootLinks && (filePath.endsWith('.html') || filePath.endsWith('.css'))) {
       const rawText = Buffer.from(contentBase64, 'base64').toString('utf8');
       const rewritten = rawText.replace(/(href|src|action)="\/(?!\/)/g, `$1="/${repoName}/`);
       contentBase64 = Buffer.from(rewritten, 'utf8').toString('base64');
@@ -982,12 +1131,14 @@ async function handleFallbackGitHubPublish(req, res) {
     });
     treeItems.push({ path: filePath, mode: '100644', type: 'blob', sha: blob.sha });
   }
-  const nojekyllBlob = await ghFetch(`/repos/${owner}/${repoName}/git/blobs`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ content: '', encoding: 'utf-8' }),
-  });
-  treeItems.push({ path: '.nojekyll', mode: '100644', type: 'blob', sha: nojekyllBlob.sha });
+  if (enablePages) {
+    const nojekyllBlob = await ghFetch(`/repos/${owner}/${repoName}/git/blobs`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content: '', encoding: 'utf-8' }),
+    });
+    treeItems.push({ path: '.nojekyll', mode: '100644', type: 'blob', sha: nojekyllBlob.sha });
+  }
 
   let parentSha = null;
   try {
@@ -1006,7 +1157,7 @@ async function handleFallbackGitHubPublish(req, res) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      message: `Deploy Asan Studio site (${googleEmail})`,
+      message: commitMessage,
       tree: tree.sha,
       ...(parentSha ? { parents: [parentSha] } : {}),
     }),
@@ -1025,26 +1176,114 @@ async function handleFallbackGitHubPublish(req, res) {
     });
   }
 
-  try {
-    await ghFetch(`/repos/${owner}/${repoName}/pages`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ source: { branch, path: '/' } }),
-    });
-  } catch {
-    // Pages may already be enabled
+  if (enablePages) {
+    try {
+      await ghFetch(`/repos/${owner}/${repoName}/pages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ source: { branch, path: '/' } }),
+      });
+    } catch {
+      // Pages may already be enabled
+    }
   }
 
-  const url = `https://${owner.toLowerCase()}.github.io/${repoName}/`;
-  return sendJson(res, 200, {
+  const url = enablePages
+    ? `https://${owner.toLowerCase()}.github.io/${repoName}/`
+    : `https://github.com/${owner}/${repoName}`;
+  return {
     url,
     projectName: repoName,
     totalFiles: files.length,
     uploadedFiles: treeItems.length,
     verified: true,
     providerId: 'github-pages',
-    message: `Published via Google account (${googleEmail}) to ${url}`,
+    message: enablePages
+      ? `Published (${identityLabel}) to ${url}`
+      : `Backed up (${identityLabel}) to ${url}`,
+  };
+}
+
+async function handleFallbackGitHubPublish(req, res) {
+  const token = (process.env.GITHUB_FALLBACK_TOKEN || '').trim();
+  if (!token) {
+    return sendJson(res, 501, {
+      code: 'FALLBACK_NOT_CONFIGURED',
+      error:
+        'Automatic GitHub publishing is unavailable right now. You can export the static ZIP package anytime.',
+    });
+  }
+
+  const body = await readJsonBody(req);
+  const googleEmail = String(body.googleEmail || '').trim();
+  const githubUsername = String(body.githubUsername || '').trim().replace(/^@+/, '');
+  const hasEmail = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(googleEmail);
+  const hasUsername = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/.test(githubUsername);
+  if (!hasEmail && !hasUsername) {
+    return sendJson(res, 400, { error: 'Please enter a GitHub username or sign in with Google first.' });
+  }
+  const files = Array.isArray(body.files) ? body.files : [];
+  if (files.length === 0) {
+    return sendJson(res, 400, { error: 'No static build files supplied.' });
+  }
+  const identity = hasUsername ? githubUsername : googleEmail;
+  const customRepo = String(body.repoName || '').trim().toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
+  const repoName = customRepo || deriveUserScopedSlug(identity, body.siteName || 'site', 'asan');
+  const branch = String(body.branch || 'gh-pages').trim() || 'gh-pages';
+
+  const result = await deployFilesToGitHubWithServerToken({
+    token,
+    identityLabel: hasUsername ? `@${githubUsername}` : googleEmail,
+    repoName,
+    branch,
+    files,
+    enablePages: true,
+    rewriteRootLinks: true,
+    description: `Asan Studio static site for ${identity}`,
+    commitMessage: `Deploy Asan Studio site (${identity})`,
   });
+  return sendJson(res, 200, result);
+}
+
+async function handleFallbackGitHubBackup(req, res) {
+  const token = (process.env.GITHUB_FALLBACK_TOKEN || '').trim();
+  if (!token) {
+    return sendJson(res, 501, {
+      code: 'FALLBACK_NOT_CONFIGURED',
+      error:
+        'Automatic GitHub backup is unavailable right now. You can download your theme source and site backup ZIP directly.',
+    });
+  }
+
+  const body = await readJsonBody(req);
+  const googleEmail = String(body.googleEmail || '').trim();
+  const githubUsername = String(body.githubUsername || '').trim().replace(/^@+/, '');
+  const hasEmail = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(googleEmail);
+  const hasUsername = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/.test(githubUsername);
+  if (!hasEmail && !hasUsername) {
+    return sendJson(res, 400, { error: 'Please enter a GitHub username or sign in with Google first.' });
+  }
+  const files = Array.isArray(body.files) ? body.files : [];
+  if (files.length === 0) {
+    return sendJson(res, 400, { error: 'No backup files supplied.' });
+  }
+  const identity = hasUsername ? githubUsername : googleEmail;
+  const customRepo = String(body.repoName || '').trim().toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
+  const repoName = customRepo || deriveUserScopedSlug(identity, `${body.siteName || 'site'}-backup`, 'asan');
+  const branch = String(body.branch || 'main').trim() || 'main';
+
+  const result = await deployFilesToGitHubWithServerToken({
+    token,
+    identityLabel: hasUsername ? `@${githubUsername}` : googleEmail,
+    repoName,
+    branch,
+    files,
+    enablePages: false,
+    rewriteRootLinks: false,
+    description: `Asan Studio site, theme source & backup for ${identity}`,
+    commitMessage: `Back up Asan Studio theme & content (${identity})`,
+  });
+  return sendJson(res, 200, result);
 }
 
 function proxyToGo(req, res, goPort) {
@@ -1061,13 +1300,15 @@ function proxyToGo(req, res, goPort) {
       headers,
     },
     (proxyRes) => {
-      res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
+      const code = proxyRes.statusCode || 500;
+      const safeCode = [403, 502, 503, 504].includes(code) ? 500 : code;
+      res.writeHead(safeCode, proxyRes.headers);
       proxyRes.pipe(res, { end: true });
     },
   );
   proxyReq.on('error', (err) => {
     if (!res.headersSent) {
-      sendJson(res, 502, { error: `Upstream Go relay unavailable: ${err.message}` });
+      sendJson(res, 500, { error: `Upstream Go relay unavailable: ${err.message}` });
     } else {
       res.end();
     }
@@ -1075,9 +1316,28 @@ function proxyToGo(req, res, goPort) {
   req.pipe(proxyReq, { end: true });
 }
 
+function serveFirebaseConfig(res) {
+  const cfgPath = path.join(ROOT_DIR, 'firebase-applet-config.json');
+  if (!fs.existsSync(cfgPath)) {
+    return sendJson(res, 404, { error: 'Firebase client config not found.' });
+  }
+  const raw = fs.readFileSync(cfgPath, 'utf8');
+  res.writeHead(200, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+  });
+  res.end(raw);
+}
+
 export function createAiGatewayHandler({ goPort }) {
   return async (req, res) => {
     const pathname = new URL(req.url || '/', 'http://127.0.0.1').pathname;
+    if (
+      (req.method === 'GET' || req.method === 'HEAD') &&
+      (pathname === '/firebase-applet-config.json' || pathname === '/api/auth/config')
+    ) {
+      return serveFirebaseConfig(res);
+    }
     const isNodeRoute =
       pathname.startsWith('/api/ai/') || pathname.startsWith('/api/fallback-publish/');
 
@@ -1086,13 +1346,13 @@ export function createAiGatewayHandler({ goPort }) {
     }
 
     if (!isOriginAllowed(req)) {
-      return sendJson(res, 403, { error: 'Request origin is not allowed.' });
+      return sendJson(res, 400, { error: 'Request origin is not allowed.' });
     }
 
     try {
       if (req.method === 'GET' && pathname === '/api/ai/status') {
         return sendJson(res, 200, {
-          available: Boolean((process.env.GEMINI_API_KEY || '').trim()),
+          available: Boolean(getGeminiApiKey()),
           model: FREE_GEMINI_MODEL,
           fallbackPublish: {
             cloudflare: Boolean(
@@ -1124,9 +1384,13 @@ export function createAiGatewayHandler({ goPort }) {
       if (req.method === 'POST' && pathname === '/api/fallback-publish/github') {
         return await handleFallbackGitHubPublish(req, res);
       }
+      if (req.method === 'POST' && pathname === '/api/fallback-publish/github-backup') {
+        return await handleFallbackGitHubBackup(req, res);
+      }
       return sendJson(res, 404, { error: 'Requested API route not found.' });
     } catch (err) {
-      const status = err?.statusCode || 500;
+      const rawStatus = err?.statusCode || 500;
+      const status = [403, 502, 503, 504].includes(rawStatus) ? 500 : rawStatus;
       return sendJson(res, status, { error: formatAiError(err) });
     }
   };

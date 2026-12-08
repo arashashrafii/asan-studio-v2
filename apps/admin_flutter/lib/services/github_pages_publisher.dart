@@ -70,6 +70,7 @@ class GitHubPagesPublisher {
   static const _prefRepoKey = 'studio-github-repo-v1';
   static const _prefBranchKey = 'studio-github-branch-v1';
   static const _prefUserKey = 'studio-github-user-v1';
+  static const _prefAuthModeKey = 'studio-github-auth-mode-v1';
 
   final http.Client _http;
   final HostSecretStore _secrets;
@@ -85,6 +86,25 @@ class GitHubPagesPublisher {
     HostSecretStore? secretStore,
   }) : _http = httpClient ?? http.Client(),
        _secrets = secretStore ?? PlatformHostSecretStore();
+
+  bool get hasToken => _cachedToken != null && _cachedToken!.isNotEmpty;
+
+  static String normalizeUsername(String raw) {
+    var clean = raw.trim().replaceFirst(RegExp(r'^@+'), '');
+    if (clean.startsWith('http://') || clean.startsWith('https://')) {
+      final uri = Uri.tryParse(clean);
+      if (uri != null &&
+          (uri.host.toLowerCase() == 'github.com' ||
+              uri.host.toLowerCase() == 'www.github.com') &&
+          uri.pathSegments.isNotEmpty) {
+        clean = uri.pathSegments.first.trim();
+      }
+    }
+    if (clean.contains('/')) {
+      clean = clean.split('/').first.trim();
+    }
+    return clean;
+  }
 
   static String normalizeRepoName(String raw, {String? username}) {
     final trimmed = raw.trim();
@@ -108,30 +128,102 @@ class GitHubPagesPublisher {
     _repoName = prefs.getString(_prefRepoKey);
     _branch = prefs.getString(_prefBranchKey) ?? 'gh-pages';
     _cachedToken = await _secrets.readSecret(_tokenKey);
-    if (_cachedToken == null || _cachedToken!.isEmpty) {
-      _username = null;
-      _repositories = const [];
-      return GitHubPagesStatus(
-        connected: false,
-        repoName: _repoName,
-        branch: _branch,
-      );
-    }
     _username = prefs.getString(_prefUserKey);
-    if (_username == null || _username!.isEmpty) {
-      try {
-        await _fetchUserAndRepos(_cachedToken!);
-      } on ApiException catch (e) {
-        if (e.statusCode == 401) {
-          await disconnect();
-          return GitHubPagesStatus(
-            connected: false,
-            repoName: _repoName,
-            branch: _branch,
-          );
+    final authMode = prefs.getString(_prefAuthModeKey);
+
+    if (_cachedToken != null && _cachedToken!.isNotEmpty) {
+      if (_username == null || _username!.isEmpty) {
+        try {
+          await _fetchUserAndRepos(_cachedToken!);
+        } on ApiException catch (e) {
+          if (e.statusCode == 401) {
+            await disconnect();
+            return GitHubPagesStatus(
+              connected: false,
+              repoName: _repoName,
+              branch: _branch,
+            );
+          }
         }
       }
+      return GitHubPagesStatus(
+        connected: true,
+        username: _username,
+        repoName: _repoName,
+        branch: _branch,
+        repositories: _repositories,
+      );
     }
+
+    if (authMode == 'username' && _username != null && _username!.isNotEmpty) {
+      return GitHubPagesStatus(
+        connected: true,
+        username: _username,
+        repoName: _repoName,
+        branch: _branch,
+        repositories: _repositories,
+      );
+    }
+
+    _username = null;
+    _repositories = const [];
+    return GitHubPagesStatus(
+      connected: false,
+      repoName: _repoName,
+      branch: _branch,
+    );
+  }
+
+  Future<GitHubPagesStatus> connectWithUsername({
+    required String username,
+    String? repoName,
+    String? branch,
+  }) async {
+    final clean = normalizeUsername(username);
+    if (!RegExp(r'^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$')
+        .hasMatch(clean)) {
+      throw const ApiException('Please enter a valid GitHub username.');
+    }
+
+    final userJson = await _requestJson(
+      'GET',
+      '/users/${Uri.encodeComponent(clean)}',
+    );
+    final login = (userJson['login'] as String?)?.trim() ?? '';
+    if (login.isEmpty) {
+      throw const ApiException('Could not find that GitHub username.');
+    }
+
+    _cachedToken = null;
+    await _secrets.deleteSecret(_tokenKey);
+    _username = login;
+
+    try {
+      final reposList = await _requestList(
+        'GET',
+        '/users/${Uri.encodeComponent(login)}/repos?per_page=100&sort=updated',
+      );
+      _repositories = reposList
+          .whereType<Map<String, dynamic>>()
+          .map((item) => (item['full_name'] as String?) ?? (item['name'] as String?))
+          .whereType<String>()
+          .toList();
+    } catch (_) {
+      _repositories = const [];
+    }
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefUserKey, _username!);
+    await prefs.setString(_prefAuthModeKey, 'username');
+    if (repoName != null && repoName.trim().isNotEmpty) {
+      _repoName = normalizeRepoName(repoName, username: _username);
+      await prefs.setString(_prefRepoKey, _repoName!);
+    }
+    if (branch != null && branch.trim().isNotEmpty) {
+      _branch = branch.trim();
+      await prefs.setString(_prefBranchKey, _branch);
+    }
+
     return GitHubPagesStatus(
       connected: true,
       username: _username,
@@ -156,6 +248,7 @@ class GitHubPagesPublisher {
 
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_prefUserKey, _username!);
+    await prefs.setString(_prefAuthModeKey, 'token');
     if (repoName != null && repoName.trim().isNotEmpty) {
       _repoName = normalizeRepoName(repoName, username: _username);
       await prefs.setString(_prefRepoKey, _repoName!);
@@ -181,6 +274,7 @@ class GitHubPagesPublisher {
     await _secrets.deleteSecret(_tokenKey);
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_prefUserKey);
+    await prefs.remove(_prefAuthModeKey);
   }
 
   Future<void> _fetchUserAndRepos(String token) async {
@@ -238,16 +332,34 @@ class GitHubPagesPublisher {
     return input;
   }
 
-  /// Lists repositories accessible to the connected GitHub account, including private repos.
+  /// Lists repositories accessible to the connected GitHub account or public repos for username.
   Future<List<GitHubRepoSummary>> listUserRepositories() async {
     final token = _cachedToken ?? await _secrets.readSecret(_tokenKey);
-    if (token == null || token.isEmpty) {
-      throw const ApiException('Connect your GitHub account first to browse private repositories.');
+    if (token != null && token.isNotEmpty) {
+      final reposList = await _requestList(
+        'GET',
+        '/user/repos?per_page=100&sort=updated&visibility=all&affiliation=owner,collaborator,organization_member',
+        token: token,
+      );
+      return reposList
+          .whereType<Map<String, dynamic>>()
+          .map(GitHubRepoSummary.fromJson)
+          .where((r) => r.fullName.isNotEmpty)
+          .toList();
     }
+    final user = _username;
+    if (user == null || user.isEmpty) {
+      throw const ApiException('Enter your GitHub username first.');
+    }
+    return listRepositoriesForUser(user);
+  }
+
+  Future<List<GitHubRepoSummary>> listRepositoriesForUser(String username) async {
+    final clean = normalizeUsername(username);
+    if (clean.isEmpty) return const [];
     final reposList = await _requestList(
       'GET',
-      '/user/repos?per_page=100&sort=updated&visibility=all&affiliation=owner,collaborator,organization_member',
-      token: token,
+      '/users/${Uri.encodeComponent(clean)}/repos?per_page=100&sort=updated',
     );
     return reposList
         .whereType<Map<String, dynamic>>()
