@@ -66,6 +66,70 @@ class GitHubRepoSummary {
   }
 }
 
+class GitHubRepoSyncStatus {
+  final String repoFullName;
+  final String branch;
+  final bool repoExists;
+  final bool branchExists;
+  final bool isPrivate;
+  final String htmlUrl;
+  final String? headCommitSha;
+  final String? lastCommitMessage;
+  final String? lastCommitDateIso;
+  final bool hasBackupContent;
+  final bool hasThemeFiles;
+  final String? remoteThemeId;
+  final int remoteFileCount;
+  final int localChangedCount;
+  final int localUnchangedCount;
+  final int remoteThemeFileCount;
+
+  const GitHubRepoSyncStatus({
+    required this.repoFullName,
+    required this.branch,
+    required this.repoExists,
+    required this.branchExists,
+    this.isPrivate = false,
+    this.htmlUrl = '',
+    this.headCommitSha,
+    this.lastCommitMessage,
+    this.lastCommitDateIso,
+    this.hasBackupContent = false,
+    this.hasThemeFiles = false,
+    this.remoteThemeId,
+    this.remoteFileCount = 0,
+    this.localChangedCount = 0,
+    this.localUnchangedCount = 0,
+    this.remoteThemeFileCount = 0,
+  });
+
+  bool get hasLocalChanges => localChangedCount > 0;
+  int get changedCount => localChangedCount;
+  int get unchangedCount => localUnchangedCount;
+}
+
+class GitHubPullResult {
+  final String repoFullName;
+  final String branch;
+  final String commitSha;
+  final String? commitMessage;
+  final Map<String, dynamic>? contentBundle;
+  final Map<String, dynamic>? backupManifest;
+  final Map<String, Map<String, Uint8List>> themeBundles;
+  final int pulledFileCount;
+
+  const GitHubPullResult({
+    required this.repoFullName,
+    required this.branch,
+    required this.commitSha,
+    this.commitMessage,
+    this.contentBundle,
+    this.backupManifest,
+    this.themeBundles = const {},
+    this.pulledFileCount = 0,
+  });
+}
+
 class GitHubPagesPublisher {
   static const _apiRoot = 'https://api.github.com';
   static const _tokenKey = 'github.pages.token';
@@ -909,7 +973,389 @@ class GitHubPagesPublisher {
     );
   }
 
-  /// Incrementally backs up theme source files and CMS data to a repository branch
+  static bool _isSafeRepoRelPath(String rawPath) {
+    final normalized = rawPath.replaceAll('\\', '/').trim();
+    if (normalized.isEmpty || normalized.startsWith('/')) return false;
+    final segments = normalized.split('/');
+    for (final seg in segments) {
+      if (seg.isEmpty || seg == '.' || seg == '..') return false;
+    }
+    return true;
+  }
+
+  /// Inspects remote repository/branch state and optionally compares against local files.
+  Future<GitHubRepoSyncStatus> inspectRepoSyncStatus({
+    required String derivedRepoSlug,
+    String? repoNameOverride,
+    String branch = 'main',
+    Map<String, Uint8List>? localFiles,
+  }) async {
+    final token = _cachedToken ?? await _secrets.readSecret(_tokenKey);
+    final rawTarget = (repoNameOverride?.trim().isNotEmpty ?? false)
+        ? repoNameOverride!.trim()
+        : (_repoName ?? '');
+    if (rawTarget.isEmpty && (_username == null || _username!.isEmpty)) {
+      throw const ApiException('Connect your GitHub account first.');
+    }
+    final resolved = resolveTargetOwnerAndRepo(
+      rawTarget,
+      defaultOwner: (_username != null && _username!.isNotEmpty)
+          ? _username!
+          : (rawTarget.contains('/') ? rawTarget.split('/').first : ''),
+      fallbackSlug: derivedRepoSlug,
+    );
+    if (resolved.owner.isEmpty) {
+      throw const ApiException('Connect your GitHub account first.');
+    }
+    final owner = resolved.owner;
+    final repo = resolved.repo;
+    final fullName = '$owner/$repo';
+    final targetBranch = branch.trim().isNotEmpty ? branch.trim() : 'main';
+    final localPrepared = localFiles != null
+        ? IncrementalPublishHelper.validateBuildFiles(localFiles)
+        : const <String, Uint8List>{};
+
+    Map<String, dynamic> repoMeta;
+    try {
+      repoMeta = await _requestJson('GET', '/repos/$fullName', token: token);
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) {
+        return GitHubRepoSyncStatus(
+          repoFullName: fullName,
+          branch: targetBranch,
+          repoExists: false,
+          branchExists: false,
+          htmlUrl: 'https://github.com/$fullName',
+          localChangedCount: localPrepared.length,
+        );
+      }
+      rethrow;
+    }
+
+    final isPrivate = repoMeta['private'] == true;
+    final htmlUrl =
+        (repoMeta['html_url'] as String?)?.trim().isNotEmpty == true
+            ? (repoMeta['html_url'] as String).trim()
+            : 'https://github.com/$fullName';
+
+    String? headCommitSha;
+    try {
+      final refJson = await _requestJson(
+        'GET',
+        '/repos/$fullName/git/ref/heads/${Uri.encodeComponent(targetBranch)}',
+        token: token,
+      );
+      headCommitSha =
+          (refJson['object'] as Map<String, dynamic>?)?['sha'] as String?;
+    } on ApiException catch (e) {
+      if (e.statusCode != 404 && e.statusCode != 409) rethrow;
+    }
+
+    if (headCommitSha == null || headCommitSha.isEmpty) {
+      return GitHubRepoSyncStatus(
+        repoFullName: fullName,
+        branch: targetBranch,
+        repoExists: true,
+        branchExists: false,
+        isPrivate: isPrivate,
+        htmlUrl: htmlUrl,
+        localChangedCount: localPrepared.length,
+      );
+    }
+
+    final commitJson = await _requestJson(
+      'GET',
+      '/repos/$fullName/git/commits/$headCommitSha',
+      token: token,
+    );
+    final commitMessage = (commitJson['message'] as String?)?.trim();
+    final authorMap = commitJson['author'];
+    final committerMap = commitJson['committer'];
+    final commitDate = (authorMap is Map
+            ? authorMap['date'] as String?
+            : null) ??
+        (committerMap is Map ? committerMap['date'] as String? : null);
+    final treeSha =
+        (commitJson['tree'] as Map<String, dynamic>?)?['sha'] as String?;
+
+    final remoteBlobs = <String, String>{};
+    if (treeSha != null && treeSha.isNotEmpty) {
+      final treeJson = await _requestJson(
+        'GET',
+        '/repos/$fullName/git/trees/$treeSha?recursive=1',
+        token: token,
+      );
+      final entries = treeJson['tree'] as List<dynamic>? ?? const [];
+      for (final entry in entries.whereType<Map<String, dynamic>>()) {
+        if (entry['type'] == 'blob' &&
+            entry['path'] is String &&
+            entry['sha'] is String) {
+          remoteBlobs[entry['path'] as String] = entry['sha'] as String;
+        }
+      }
+    }
+
+    final hasBackupContent =
+        remoteBlobs.containsKey('backup/studio-content.json') ||
+            remoteBlobs.containsKey('studio-content.json');
+    String? remoteThemeId;
+    var themeFileCount = 0;
+    for (final path in remoteBlobs.keys) {
+      if (path.startsWith('themes/')) {
+        final rest = path.substring('themes/'.length);
+        final slash = rest.indexOf('/');
+        if (slash > 0) {
+          remoteThemeId ??= rest.substring(0, slash);
+          themeFileCount++;
+        }
+      }
+    }
+    if (themeFileCount == 0 && remoteBlobs.containsKey('theme.json')) {
+      themeFileCount = remoteBlobs.keys
+          .where((p) => !p.startsWith('backup/') && p != 'asan-studio-backup.json')
+          .length;
+    }
+
+    var localChanged = 0;
+    var localUnchanged = 0;
+    if (localPrepared.isNotEmpty) {
+      for (final entry in localPrepared.entries) {
+        final localSha =
+            IncrementalPublishHelper.computeGitBlobSha1(entry.value);
+        if (remoteBlobs[entry.key] == localSha) {
+          localUnchanged++;
+        } else {
+          localChanged++;
+        }
+      }
+    }
+
+    return GitHubRepoSyncStatus(
+      repoFullName: fullName,
+      branch: targetBranch,
+      repoExists: true,
+      branchExists: true,
+      isPrivate: isPrivate,
+      htmlUrl: htmlUrl,
+      headCommitSha: headCommitSha,
+      lastCommitMessage: commitMessage,
+      lastCommitDateIso: commitDate?.trim(),
+      hasBackupContent: hasBackupContent,
+      hasThemeFiles: themeFileCount > 0,
+      remoteThemeId: remoteThemeId,
+      remoteFileCount: remoteBlobs.length,
+      localChangedCount: localChanged,
+      localUnchangedCount: localUnchanged,
+      remoteThemeFileCount: themeFileCount,
+    );
+  }
+
+  /// Pulls theme source files and CMS data (`backup/studio-content.json`) from a GitHub repository branch.
+  Future<GitHubPullResult> pullSourceAndData({
+    required String repoFullName,
+    String? branch,
+    void Function(String message)? onProgress,
+  }) async {
+    final token = _cachedToken ?? await _secrets.readSecret(_tokenKey);
+    final normalizedRepo = normalizeRepoReference(
+      repoFullName,
+      defaultOwner: _username,
+    );
+    onProgress?.call('Inspecting GitHub repository ($normalizedRepo)...');
+    final repoMeta = await _requestJson(
+      'GET',
+      '/repos/$normalizedRepo',
+      token: token,
+    );
+    final defaultBranch =
+        (repoMeta['default_branch'] as String?)?.trim().isNotEmpty == true
+            ? (repoMeta['default_branch'] as String).trim()
+            : 'main';
+    final targetBranch =
+        (branch != null && branch.trim().isNotEmpty) ? branch.trim() : defaultBranch;
+
+    final refJson = await _requestJson(
+      'GET',
+      '/repos/$normalizedRepo/git/ref/heads/${Uri.encodeComponent(targetBranch)}',
+      token: token,
+    );
+    final commitSha =
+        (refJson['object'] as Map<String, dynamic>?)?['sha'] as String? ?? '';
+    if (commitSha.isEmpty) {
+      throw ApiException(
+        'Branch "$targetBranch" was not found in $normalizedRepo.',
+      );
+    }
+
+    final commitJson = await _requestJson(
+      'GET',
+      '/repos/$normalizedRepo/git/commits/$commitSha',
+      token: token,
+    );
+    final commitMessage = (commitJson['message'] as String?)?.trim();
+    final treeSha =
+        (commitJson['tree'] as Map<String, dynamic>?)?['sha'] as String?;
+    if (treeSha == null || treeSha.isEmpty) {
+      throw const ApiException('GitHub commit does not contain a valid tree.');
+    }
+
+    final treeJson = await _requestJson(
+      'GET',
+      '/repos/$normalizedRepo/git/trees/$treeSha?recursive=1',
+      token: token,
+    );
+    final entries = (treeJson['tree'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .where((e) => e['type'] == 'blob')
+        .toList();
+
+    final hasThemesFolder = entries.any(
+      (e) => (e['path'] as String? ?? '').startsWith('themes/'),
+    );
+    final hasRootThemeManifest = entries.any(
+      (e) => (e['path'] as String? ?? '') == 'theme.json',
+    );
+
+    final targets = <({String path, String sha})>[];
+    var totalBytes = 0;
+    const maxSingleBytes = 15 * 1024 * 1024;
+    const maxTotalBytes = 64 * 1024 * 1024;
+
+    for (final entry in entries) {
+      final path = (entry['path'] as String? ?? '').trim();
+      final sha = (entry['sha'] as String? ?? '').trim();
+      final size = (entry['size'] as num?)?.toInt() ?? 0;
+      if (!_isSafeRepoRelPath(path) || sha.isEmpty) continue;
+      if (path.startsWith('.git/') ||
+          path.startsWith('node_modules/') ||
+          path.startsWith('.dart_tool/')) {
+        continue;
+      }
+      final isBackupFile = path == 'backup/studio-content.json' ||
+          path == 'studio-content.json' ||
+          path == 'asan-studio-backup.json';
+      final isThemeFile = path.startsWith('themes/') ||
+          (!hasThemesFolder &&
+              hasRootThemeManifest &&
+              !path.startsWith('backup/') &&
+              path != '.gitkeep' &&
+              path != '.nojekyll');
+      if (!isBackupFile && !isThemeFile) continue;
+      if (size > maxSingleBytes) continue;
+      totalBytes += size;
+      if (totalBytes > maxTotalBytes) {
+        throw const ApiException(
+          'Pulled repository data exceeds the 64 MiB safety limit.',
+        );
+      }
+      targets.add((path: path, sha: sha));
+    }
+
+    if (targets.isEmpty) {
+      throw ApiException(
+        'No Asan Studio theme or backup data found in $normalizedRepo ($targetBranch).',
+      );
+    }
+
+    final downloaded = <String, Uint8List>{};
+    const batchSize = 6;
+    for (var i = 0; i < targets.length; i += batchSize) {
+      final end =
+          (i + batchSize) > targets.length ? targets.length : (i + batchSize);
+      final batch = targets.sublist(i, end);
+      onProgress?.call(
+        'Pulling files from GitHub ($end / ${targets.length})...',
+      );
+      await Future.wait(
+        batch.map((item) async {
+          final blob = await _requestJson(
+            'GET',
+            '/repos/$normalizedRepo/git/blobs/${item.sha}',
+            token: token,
+          );
+          final encoding = (blob['encoding'] as String? ?? '').toLowerCase();
+          final content = blob['content'] as String? ?? '';
+          if (encoding == 'base64') {
+            final cleanB64 = content.replaceAll(RegExp(r'\s+'), '');
+            downloaded[item.path] = Uint8List.fromList(base64Decode(cleanB64));
+          } else {
+            downloaded[item.path] = Uint8List.fromList(utf8.encode(content));
+          }
+        }),
+      );
+    }
+
+    Map<String, dynamic>? contentBundle;
+    final contentBytes = downloaded['backup/studio-content.json'] ??
+        downloaded['studio-content.json'];
+    if (contentBytes != null && contentBytes.isNotEmpty) {
+      final parsed = jsonDecode(utf8.decode(contentBytes));
+      if (parsed is Map<String, dynamic>) {
+        contentBundle = parsed;
+      }
+    }
+
+    Map<String, dynamic>? backupManifest;
+    final manifestBytes = downloaded['asan-studio-backup.json'];
+    if (manifestBytes != null && manifestBytes.isNotEmpty) {
+      final parsed = jsonDecode(utf8.decode(manifestBytes));
+      if (parsed is Map<String, dynamic>) {
+        backupManifest = parsed;
+      }
+    }
+
+    final themeBundles = <String, Map<String, Uint8List>>{};
+    if (hasThemesFolder) {
+      downloaded.forEach((path, bytes) {
+        if (!path.startsWith('themes/')) return;
+        final remainder = path.substring('themes/'.length);
+        final slash = remainder.indexOf('/');
+        if (slash <= 0 || slash >= remainder.length - 1) return;
+        final themeId = remainder.substring(0, slash).trim();
+        final relPath = remainder.substring(slash + 1);
+        if (themeId.isEmpty || relPath.isEmpty) return;
+        themeBundles.putIfAbsent(themeId, () => <String, Uint8List>{})[relPath] =
+            bytes;
+      });
+    } else if (hasRootThemeManifest && downloaded['theme.json'] != null) {
+      try {
+        final parsed = jsonDecode(utf8.decode(downloaded['theme.json']!));
+        if (parsed is Map<String, dynamic>) {
+          final themeId = (parsed['id'] as String? ?? '').trim().toLowerCase();
+          if (themeId.isNotEmpty) {
+            final bundle = <String, Uint8List>{};
+            downloaded.forEach((path, bytes) {
+              if (!path.startsWith('backup/') &&
+                  path != 'studio-content.json' &&
+                  path != 'asan-studio-backup.json') {
+                bundle[path] = bytes;
+              }
+            });
+            if (bundle.isNotEmpty) {
+              themeBundles[themeId] = bundle;
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    final prefs = await SharedPreferences.getInstance();
+    _repoName = normalizedRepo;
+    await prefs.setString(_prefRepoKey, _repoName!);
+
+    return GitHubPullResult(
+      repoFullName: normalizedRepo,
+      branch: targetBranch,
+      commitSha: commitSha,
+      commitMessage: commitMessage,
+      contentBundle: contentBundle,
+      backupManifest: backupManifest,
+      themeBundles: themeBundles,
+      pulledFileCount: downloaded.length,
+    );
+  }
+
+  /// Incrementally pushes/updates theme source files and CMS data to a repository branch
   /// (default `main`) while preserving any existing unrelated files in that branch.
   Future<CloudflarePublishResult> backupSourceAndData({
     required Map<String, Uint8List> files,
@@ -917,6 +1363,8 @@ class GitHubPagesPublisher {
     String? repoNameOverride,
     String branch = 'main',
     String commitMessage = 'Back up theme source & CMS data via Asan Studio',
+    bool createPrivate = false,
+    String? pruneThemePrefix,
     void Function(String message)? onProgress,
   }) async {
     final token = _cachedToken ?? await _secrets.readSecret(_tokenKey);
@@ -957,8 +1405,17 @@ class GitHubPagesPublisher {
         owner: owner,
         repo: repo,
         token: token,
+        isPrivate: createPrivate,
         description: 'Asan Studio site, theme source & backups',
       );
+      final createdSummary = GitHubRepoSummary.fromJson({
+        ...repoMeta,
+        if (!repoMeta.containsKey('full_name')) 'full_name': '$owner/$repo',
+      });
+      _repositories = [
+        createdSummary.fullName,
+        ..._repositories.where((r) => r != createdSummary.fullName),
+      ];
     }
 
     final defaultBranch = (repoMeta['default_branch'] as String?) ?? 'main';
@@ -999,7 +1456,7 @@ class GitHubPagesPublisher {
           '/repos/$owner/$repo/contents/.gitkeep',
           token: token,
           body: {
-            'message': 'Initialize Asan Studio backup branch',
+            'message': 'Initialize Asan Studio repository branch',
             'content': '',
             'branch': targetBranch,
           },
@@ -1055,9 +1512,22 @@ class GitHubPagesPublisher {
       }
     }
 
+    final normalizedPrunePrefix =
+        (pruneThemePrefix != null && pruneThemePrefix.trim().isNotEmpty)
+            ? '${pruneThemePrefix.trim().replaceAll(RegExp(r'^/+|/+$'), '')}/'
+            : null;
+    final deletedPaths = normalizedPrunePrefix == null
+        ? const <String>[]
+        : (remoteBlobs.keys
+            .where((p) =>
+                p.startsWith(normalizedPrunePrefix) &&
+                !preparedFiles.containsKey(p))
+            .toList()
+          ..sort());
+
     final repoTreeUrl = 'https://github.com/$owner/$repo/tree/$targetBranch';
     final pathsToUpload = [...addedPaths, ...modifiedPaths];
-    if (pathsToUpload.isEmpty && branchExists) {
+    if (pathsToUpload.isEmpty && deletedPaths.isEmpty && branchExists) {
       return CloudflarePublishResult(
         url: repoTreeUrl,
         verified: true,
@@ -1069,14 +1539,14 @@ class GitHubPagesPublisher {
         modifiedFiles: 0,
         unchangedFiles: unchangedPaths.length,
         deletedFiles: 0,
-        message: 'GitHub backup is already up to date ($owner/$repo).',
+        message: 'GitHub repository is already up to date ($owner/$repo).',
       );
     }
 
     final uploadedBlobShas = <String, String>{};
     for (var i = 0; i < pathsToUpload.length; i++) {
       final path = pathsToUpload[i];
-      onProgress?.call('Backing up to GitHub (${i + 1} / ${pathsToUpload.length})...');
+      onProgress?.call('Pushing changes to GitHub (${i + 1} / ${pathsToUpload.length})...');
       final blobResp = await _requestJson(
         'POST',
         '/repos/$owner/$repo/git/blobs',
@@ -1093,7 +1563,16 @@ class GitHubPagesPublisher {
       uploadedBlobShas[path] = sha;
     }
 
-    final mergedPaths = <String>{...remoteBlobs.keys, ...sortedNewPaths}.toList()..sort();
+    final preservedRemotePaths = remoteBlobs.keys.where((p) {
+      if (normalizedPrunePrefix != null &&
+          p.startsWith(normalizedPrunePrefix) &&
+          !preparedFiles.containsKey(p)) {
+        return false;
+      }
+      return true;
+    });
+    final mergedPaths = <String>{...preservedRemotePaths, ...sortedNewPaths}.toList()
+      ..sort();
     final treeEntries = <Map<String, String>>[
       for (final path in mergedPaths)
         {
@@ -1112,12 +1591,15 @@ class GitHubPagesPublisher {
     );
     final newTreeSha = newTreeResp['sha'] as String;
 
+    final effectiveMsg = commitMessage.trim().isNotEmpty
+        ? commitMessage.trim()
+        : 'Update theme source & site data via Asan Studio';
     final newCommitResp = await _requestJson(
       'POST',
       '/repos/$owner/$repo/git/commits',
       token: token,
       body: {
-        'message': commitMessage,
+        'message': effectiveMsg,
         'tree': newTreeSha,
         if (headCommitSha != null) 'parents': [headCommitSha],
       },
@@ -1150,8 +1632,9 @@ class GitHubPagesPublisher {
       uploadedFiles: pathsToUpload.length,
       modifiedFiles: modifiedPaths.length,
       unchangedFiles: unchangedPaths.length,
-      deletedFiles: 0,
-      message: 'Backed up ${pathsToUpload.length} file(s) to $owner/$repo ($targetBranch).',
+      deletedFiles: deletedPaths.length,
+      message:
+          'Pushed ${pathsToUpload.length} file(s) to $owner/$repo ($targetBranch).',
     );
   }
 

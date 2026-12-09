@@ -23,7 +23,7 @@ class SetupScreen extends StatefulWidget {
 
 class _SetupScreenState extends State<SetupScreen> {
   InstalledTheme? _selectedTheme;
-  final _nameController = TextEditingController(text: 'My Studio');
+  final _nameController = TextEditingController();
   final ScrollController _themeScroll = ScrollController();
   final ScrollController _mainScroll = ScrollController();
   String _query = '';
@@ -357,7 +357,7 @@ class _SetupScreenState extends State<SetupScreen> {
                       controller: _nameController,
                       decoration: InputDecoration(
                         labelText: l10n.t('setup.siteNameLabel'),
-                        hintText: l10n.t('setup.siteNameHint'),
+                        hintText: _selectedTheme?.name ?? l10n.t('setup.siteNameHint'),
                       ),
                     ),
                     const SizedBox(height: StudioSpacing.lg),
@@ -366,22 +366,13 @@ class _SetupScreenState extends State<SetupScreen> {
                           ? null
                           : () => controller.initializeSite(
                               'sample',
+                              siteName: _nameController.text.trim().isEmpty
+                                  ? null
+                                  : _nameController.text.trim(),
                               themeId: _selectedTheme!.id,
                             ),
-                      icon: const Icon(Icons.play_lesson_outlined),
-                      label: Text(l10n.t('setup.createSample')),
-                    ),
-                    const SizedBox(height: StudioSpacing.sm),
-                    OutlinedButton.icon(
-                      onPressed: !canStart
-                          ? null
-                          : () => controller.initializeSite(
-                              'new-site',
-                              siteName: _nameController.text,
-                              themeId: _selectedTheme!.id,
-                            ),
-                      icon: const Icon(Icons.add_circle_outline_rounded),
-                      label: Text(l10n.t('setup.createEmpty')),
+                      icon: const Icon(Icons.rocket_launch_outlined),
+                      label: Text(l10n.t('setup.startWithTheme')),
                     ),
                   ],
                 ),

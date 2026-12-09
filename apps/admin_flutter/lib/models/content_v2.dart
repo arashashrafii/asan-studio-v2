@@ -7,7 +7,9 @@ String newUuid() => _uuid.v4();
 
 final _slugRegExp = RegExp(r'^[a-z0-9]+(?:-[a-z0-9]+)*$');
 final _reservedSlugs = {'api', 'admin', 'media'};
-final _mediaSrcRegExp = RegExp(r'^/media/[a-f0-9-]+\.(webp|png|jpe?g)$');
+final _mediaSrcRegExp = RegExp(
+  r'^/(?:media/[a-f0-9-]+|(?:images|assets)/[a-zA-Z0-9._/-]+)\.(?:webp|png|jpe?g|svg)$',
+);
 final _emailRegExp = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
 String slugify(String value) {
@@ -1157,7 +1159,9 @@ List<ContentValidationIssue> validateContentV2(ContentV2 content) {
         ));
       }
     }
-    if (item.coverImage != null && !_mediaSrcRegExp.hasMatch(item.coverImage!.src)) {
+    if (item.coverImage != null &&
+        (item.coverImage!.src.contains('..') ||
+            !_mediaSrcRegExp.hasMatch(item.coverImage!.src))) {
       issues.add(ContentValidationIssue('items.$i.coverImage', l10n.t('val.coverInvalid')));
     }
     addPath('/${collection.routeBase}/${item.slug}/', 'items.$i.slug', item.title ?? item.slug);

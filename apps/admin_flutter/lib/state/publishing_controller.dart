@@ -119,6 +119,7 @@ class PublishingController {
   CloudflareStatus? cloudflareStatus;
   GitHubPagesStatus? gitHubStatus;
   GitHubOAuthStatus? gitHubOAuthStatus;
+  GitHubRepoSyncStatus? gitHubSyncStatus;
   ArvanCloudStatus? arvanStatus;
   FtpStatus? ftpStatus;
   List<CloudflareProject> cloudflareProjects = const [];
@@ -130,6 +131,7 @@ class PublishingController {
   String? lastError;
   String? lastFailedAction;
   bool hasPendingCloudflareAuth = false;
+  bool hasPendingGitHubAuth = false;
   bool _hasBuildFiles = false;
 
   PublishingController({
@@ -166,6 +168,8 @@ class PublishingController {
 
   Stream<String> get cloudflareIncomingCallbacks =>
       api.cloudflareIncomingCallbacks;
+  Stream<String> get gitHubIncomingCallbacks =>
+      gitHubOAuth.incomingCallbacks;
 
   String? publishedUrlFor(String providerId) =>
       publishedUrlsByProvider[providerId];
@@ -258,13 +262,22 @@ class PublishingController {
     }
   }
 
+  Future<void> _refreshPendingGitHubAuthFlag() async {
+    if (isGitHubConnected) {
+      hasPendingGitHubAuth = false;
+      return;
+    }
+    try {
+      hasPendingGitHubAuth = await gitHubOAuth.hasPendingAuthorization();
+    } catch (_) {
+      hasPendingGitHubAuth = false;
+    }
+  }
+
   Future<void> loadAllHostStates() async {
     await _loadPersistedPublishedUrls();
     try {
-      gitHubOAuthStatus = await gitHubOAuth.getStatus();
-    } catch (_) {}
-    try {
-      gitHubStatus = await gitHub.loadStatus();
+      await loadGitHubState();
     } catch (_) {}
     try {
       arvanStatus = await arvan.loadStatus();
@@ -275,10 +288,37 @@ class PublishingController {
     await loadCloudflareState();
   }
 
+  Future<void> loadGitHubState() async {
+    try {
+      gitHubOAuthStatus = await gitHubOAuth.getStatus();
+    } catch (_) {}
+    try {
+      gitHubStatus = await gitHub.loadStatus();
+      if (gitHubStatus?.connected != true) {
+        final completed = await gitHubOAuth.completePendingAuthorization();
+        if (completed != null) {
+          gitHubStatus = await gitHub.connect(
+            token: completed.accessToken,
+            authMode: 'oauth',
+          );
+          hasPendingGitHubAuth = false;
+          return;
+        }
+        await _refreshPendingGitHubAuthFlag();
+      } else {
+        hasPendingGitHubAuth = false;
+      }
+    } catch (e) {
+      await _refreshPendingGitHubAuthFlag();
+      rethrow;
+    }
+  }
+
   Future<void> loadGitHubOAuthStatus() async {
     try {
       gitHubOAuthStatus = await gitHubOAuth.getStatus();
     } catch (_) {}
+    await _refreshPendingGitHubAuthFlag();
   }
 
   Future<void> loadCloudflareState() async {
@@ -578,23 +618,59 @@ class PublishingController {
     String? branch,
   }) async {
     clearError();
-    progressMessage = 'Opening GitHub authorization popup...';
+    progressMessage = 'Opening GitHub sign-in...';
     try {
-      final result = await gitHubOAuth.connectWithPopup();
+      final result = await gitHubOAuth.connect();
       gitHubStatus = await gitHub.connect(
         token: result.accessToken,
         repoName: repoName,
         branch: branch,
         authMode: 'oauth',
       );
+      hasPendingGitHubAuth = false;
       return gitHubStatus!;
     } catch (e) {
       lastError = e.toString();
       lastFailedAction = 'connect_github_oauth';
+      await _refreshPendingGitHubAuthFlag();
       rethrow;
     } finally {
       progressMessage = null;
     }
+  }
+
+  Future<GitHubPagesStatus> completeGitHubCallback(
+    String callbackUrl, {
+    String? repoName,
+    String? branch,
+  }) async {
+    clearError();
+    progressMessage = 'Completing GitHub verification...';
+    try {
+      final result =
+          await gitHubOAuth.completeAuthorizationWithCallback(callbackUrl);
+      gitHubStatus = await gitHub.connect(
+        token: result.accessToken,
+        repoName: repoName,
+        branch: branch,
+        authMode: 'oauth',
+      );
+      hasPendingGitHubAuth = false;
+      return gitHubStatus!;
+    } catch (e) {
+      lastError = e.toString();
+      lastFailedAction = 'connect_github_oauth';
+      await _refreshPendingGitHubAuthFlag();
+      rethrow;
+    } finally {
+      progressMessage = null;
+    }
+  }
+
+  Future<void> cancelPendingGitHubAuth() async {
+    await gitHubOAuth.cancelPendingAuthorization();
+    hasPendingGitHubAuth = false;
+    clearError();
   }
 
   Future<GitHubPagesStatus> selectGitHubRepository(String repoName) async {
@@ -677,7 +753,10 @@ class PublishingController {
     progressMessage = 'Disconnecting GitHub account...';
     try {
       await gitHub.disconnect();
+      await gitHubOAuth.cancelPendingAuthorization();
+      hasPendingGitHubAuth = false;
       gitHubStatus = await gitHub.loadStatus();
+      gitHubSyncStatus = null;
       if (lastPublishResult?.providerId == 'github-pages') {
         lastPublishResult = null;
       }
@@ -724,21 +803,49 @@ class PublishingController {
     }
   }
 
+  Future<GitHubRepoSyncStatus> inspectGitHubSyncStatus({
+    required String derivedRepoSlug,
+    String? repoNameOverride,
+    String branch = 'main',
+    Map<String, Uint8List>? localFiles,
+  }) async {
+    clearError();
+    try {
+      gitHubSyncStatus = await gitHub.inspectRepoSyncStatus(
+        derivedRepoSlug: derivedRepoSlug,
+        repoNameOverride: repoNameOverride,
+        branch: branch,
+        localFiles: localFiles,
+      );
+      return gitHubSyncStatus!;
+    } catch (e) {
+      lastError = e.toString();
+      lastFailedAction = 'inspect_github_sync';
+      rethrow;
+    }
+  }
+
   Future<CloudflarePublishResult> backupGitHub({
     required Map<String, Uint8List> files,
     required String derivedRepoSlug,
     String? repoNameOverride,
     String branch = 'main',
+    String commitMessage = 'Back up theme source & CMS data via Asan Studio',
+    bool createPrivate = false,
+    String? pruneThemePrefix,
     void Function()? onProgress,
   }) async {
     clearError();
-    progressMessage = 'Backing up theme source and data to GitHub...';
+    progressMessage = 'Pushing theme source and data to GitHub...';
     try {
       final result = await gitHub.backupSourceAndData(
         files: files,
         derivedRepoSlug: derivedRepoSlug,
         repoNameOverride: repoNameOverride,
         branch: branch,
+        commitMessage: commitMessage,
+        createPrivate: createPrivate,
+        pruneThemePrefix: pruneThemePrefix,
         onProgress: (message) {
           progressMessage = message;
           onProgress?.call();
@@ -749,6 +856,33 @@ class PublishingController {
     } catch (e) {
       lastError = e.toString();
       lastFailedAction = 'backup_github';
+      rethrow;
+    } finally {
+      progressMessage = null;
+    }
+  }
+
+  Future<GitHubPullResult> pullGitHub({
+    required String repoFullName,
+    String? branch,
+    void Function()? onProgress,
+  }) async {
+    clearError();
+    progressMessage = 'Pulling theme source and site data from GitHub...';
+    try {
+      final result = await gitHub.pullSourceAndData(
+        repoFullName: repoFullName,
+        branch: branch,
+        onProgress: (message) {
+          progressMessage = message;
+          onProgress?.call();
+        },
+      );
+      gitHubStatus = await gitHub.loadStatus();
+      return result;
+    } catch (e) {
+      lastError = e.toString();
+      lastFailedAction = 'pull_github';
       rethrow;
     } finally {
       progressMessage = null;

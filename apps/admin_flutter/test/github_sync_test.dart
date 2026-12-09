@@ -1,0 +1,703 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:asan_studio/main.dart';
+import 'package:asan_studio/services/api_client.dart';
+import 'package:asan_studio/services/github_oauth_service.dart';
+import 'package:asan_studio/services/github_pages_publisher.dart';
+import 'package:asan_studio/services/host_secret_store.dart';
+import 'package:asan_studio/services/incremental_publish.dart';
+import 'package:asan_studio/services/offline_media_service.dart';
+import 'package:asan_studio/services/offline_store.dart';
+import 'package:asan_studio/services/pure_dart_zip.dart';
+import 'package:asan_studio/state/publishing_controller.dart';
+import 'package:asan_studio/state/studio_controller.dart';
+
+class _FakeGitHubOAuthBridge implements GitHubOAuthBridge {
+  final HostSecretStore _secrets = _MemorySecretStore();
+  final StreamController<String> _incoming = StreamController<String>.broadcast();
+  Future<String> Function(String authUrl, String expectedState)? onLaunch;
+  String? queuedPendingCallback;
+  int prepareCount = 0;
+
+  @override
+  void prepareAuthorization() {
+    prepareCount++;
+  }
+
+  @override
+  Future<String?> readPending() => _secrets.readSecret('github.oauth.pending');
+
+  @override
+  Future<void> writePending(String value) =>
+      _secrets.writeSecret('github.oauth.pending', value);
+
+  @override
+  Future<void> deletePending() =>
+      _secrets.deleteSecret('github.oauth.pending');
+
+  @override
+  Future<String> launchAuthorization({
+    required String authUrl,
+    required String expectedState,
+  }) async {
+    if (onLaunch != null) {
+      return onLaunch!(authUrl, expectedState);
+    }
+    return 'asanstudio://github-oauth/callback?sessionCode=sess_test_123&state=$expectedState';
+  }
+
+  @override
+  Future<String?> takePendingCallback() async {
+    final next = queuedPendingCallback;
+    queuedPendingCallback = null;
+    return next;
+  }
+
+  void emitIncoming(String url) => _incoming.add(url);
+
+  @override
+  Stream<String> get incomingCallbacks => _incoming.stream;
+}
+
+class _MemorySecretStore implements HostSecretStore {
+  final Map<String, String> values = {};
+
+  @override
+  Future<String?> readSecret(String key) async => values[key];
+
+  @override
+  Future<void> writeSecret(String key, String value) async {
+    values[key] = value;
+  }
+
+  @override
+  Future<void> deleteSecret(String key) async {
+    values.remove(key);
+  }
+}
+
+class _FakeGitHubRepoServer {
+  final String owner = 'arash';
+  final String repo = 'my-studio';
+  final String branch = 'main';
+  final Map<String, Uint8List> blobsByPath = {};
+  final Map<String, Uint8List> blobsBySha = {};
+  bool repoExists = true;
+  bool isPrivate = true;
+  String commitSha = 'commit-initial';
+  String commitMessage = 'Initial Asan Studio commit';
+  String treeSha = 'tree-initial';
+  int commitSeq = 1;
+
+  _FakeGitHubRepoServer();
+
+  void seedFiles(Map<String, Uint8List> files) {
+    blobsByPath.clear();
+    files.forEach((path, bytes) {
+      final sha = IncrementalPublishHelper.computeGitBlobSha1(bytes);
+      blobsByPath[path] = bytes;
+      blobsBySha[sha] = bytes;
+    });
+  }
+
+  MockClient createClient() {
+    return MockClient((req) async {
+      final path = req.url.path;
+      final method = req.method.toUpperCase();
+
+      if (method == 'GET' && path == '/user') {
+        return http.Response(jsonEncode({'login': owner}), 200);
+      }
+      if (method == 'GET' && path == '/user/repos') {
+        if (!repoExists) return http.Response('[]', 200);
+        return http.Response(
+          jsonEncode([
+            {
+              'full_name': '$owner/$repo',
+              'name': repo,
+              'private': isPrivate,
+              'default_branch': branch,
+              'html_url': 'https://github.com/$owner/$repo',
+              'owner': {'login': owner},
+            },
+          ]),
+          200,
+        );
+      }
+      if (method == 'GET' && path == '/repos/$owner/$repo') {
+        if (!repoExists) {
+          return http.Response(jsonEncode({'message': 'Not Found'}), 404);
+        }
+        return http.Response(
+          jsonEncode({
+            'full_name': '$owner/$repo',
+            'name': repo,
+            'private': isPrivate,
+            'default_branch': branch,
+            'html_url': 'https://github.com/$owner/$repo',
+          }),
+          200,
+        );
+      }
+      if (method == 'POST' && (path == '/user/repos' || path == '/orgs/$owner/repos')) {
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        repoExists = true;
+        isPrivate = body['private'] == true;
+        return http.Response(
+          jsonEncode({
+            'full_name': '$owner/${body['name']}',
+            'name': body['name'],
+            'private': isPrivate,
+            'default_branch': branch,
+            'html_url': 'https://github.com/$owner/${body['name']}',
+          }),
+          201,
+        );
+      }
+      if (method == 'GET' && path == '/repos/$owner/$repo/git/ref/heads/$branch') {
+        if (!repoExists || blobsByPath.isEmpty) {
+          return http.Response(jsonEncode({'message': 'Not Found'}), 404);
+        }
+        return http.Response(
+          jsonEncode({
+            'ref': 'refs/heads/$branch',
+            'object': {'sha': commitSha},
+          }),
+          200,
+        );
+      }
+      if (method == 'GET' && path.startsWith('/repos/$owner/$repo/git/commits/')) {
+        return http.Response(
+          jsonEncode({
+            'sha': commitSha,
+            'message': commitMessage,
+            'tree': {'sha': treeSha},
+            'committer': {'date': '2026-12-09T04:00:00Z'},
+          }),
+          200,
+        );
+      }
+      if (method == 'GET' && path.startsWith('/repos/$owner/$repo/git/trees/')) {
+        return http.Response(
+          jsonEncode({
+            'sha': treeSha,
+            'tree': [
+              for (final entry in blobsByPath.entries)
+                {
+                  'path': entry.key,
+                  'type': 'blob',
+                  'size': entry.value.length,
+                  'sha': IncrementalPublishHelper.computeGitBlobSha1(entry.value),
+                },
+            ],
+          }),
+          200,
+        );
+      }
+      if (method == 'GET' && path.startsWith('/repos/$owner/$repo/git/blobs/')) {
+        final sha = path.split('/').last;
+        final bytes = blobsBySha[sha];
+        if (bytes == null) {
+          return http.Response(jsonEncode({'message': 'Blob not found'}), 404);
+        }
+        return http.Response(
+          jsonEncode({
+            'sha': sha,
+            'encoding': 'base64',
+            'content': base64Encode(bytes),
+          }),
+          200,
+        );
+      }
+      if (method == 'PUT' && path.startsWith('/repos/$owner/$repo/contents/')) {
+        commitSha = 'commit-init-${commitSeq++}';
+        return http.Response(
+          jsonEncode({
+            'commit': {'sha': commitSha},
+          }),
+          201,
+        );
+      }
+      if (method == 'POST' && path == '/repos/$owner/$repo/git/blobs') {
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        final bytes = Uint8List.fromList(base64Decode(body['content'] as String));
+        final sha = IncrementalPublishHelper.computeGitBlobSha1(bytes);
+        blobsBySha[sha] = bytes;
+        return http.Response(jsonEncode({'sha': sha}), 201);
+      }
+      if (method == 'POST' && path == '/repos/$owner/$repo/git/trees') {
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        final items = (body['tree'] as List<dynamic>).cast<Map<String, dynamic>>();
+        blobsByPath.clear();
+        for (final item in items) {
+          final itemPath = item['path'] as String;
+          final itemSha = item['sha'] as String;
+          final bytes = blobsBySha[itemSha];
+          if (bytes != null) blobsByPath[itemPath] = bytes;
+        }
+        treeSha = 'tree-${commitSeq++}';
+        return http.Response(jsonEncode({'sha': treeSha}), 201);
+      }
+      if (method == 'POST' && path == '/repos/$owner/$repo/git/commits') {
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        commitMessage = body['message'] as String? ?? commitMessage;
+        commitSha = 'commit-${commitSeq++}';
+        return http.Response(jsonEncode({'sha': commitSha}), 201);
+      }
+      if (method == 'PATCH' && path == '/repos/$owner/$repo/git/refs/heads/$branch') {
+        return http.Response(jsonEncode({'object': {'sha': commitSha}}), 200);
+      }
+      if (method == 'POST' && path == '/repos/$owner/$repo/git/refs') {
+        return http.Response(jsonEncode({'object': {'sha': commitSha}}), 201);
+      }
+      if (path == '/api/github-oauth/status') {
+        return http.Response(
+          jsonEncode({
+            'configured': true,
+            'callbackUrl': 'https://studio.example/api/github-oauth/callback',
+          }),
+          200,
+        );
+      }
+      if (method == 'GET' && path == '/api/github-oauth/url') {
+        return http.Response(
+          jsonEncode({
+            'url': 'https://github.com/login/oauth/authorize?client_id=cid&state=state_xyz',
+            'state': 'state_xyz',
+            'callbackUrl': 'https://studio.example/api/github-oauth/callback',
+            'platform': req.url.queryParameters['platform'] ?? 'web',
+          }),
+          200,
+        );
+      }
+      if (method == 'POST' && path == '/api/github-oauth/exchange') {
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        final sessionCode = body['sessionCode'] as String? ?? '';
+        if (sessionCode.isEmpty) {
+          return http.Response(jsonEncode({'error': 'Missing sessionCode'}), 400);
+        }
+        return http.Response(
+          jsonEncode({
+            'accessToken': 'gho_oauth_token_123',
+            'username': owner,
+          }),
+          200,
+        );
+      }
+
+      return http.Response(jsonEncode({'message': 'Unhandled: $method $path'}), 404);
+    });
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('GitHub Sync Status, Push/Update, and Pull', () {
+    test('inspectRepoSyncStatus detects new repo, exact sync, and local modifications', () async {
+      SharedPreferences.setMockInitialValues({});
+      final server = _FakeGitHubRepoServer()..repoExists = false;
+      final publisher = GitHubPagesPublisher(
+        httpClient: server.createClient(),
+        secretStore: _MemorySecretStore(),
+      );
+      await publisher.connect(token: 'ghp_test_token', repoName: 'arash/my-studio');
+
+      final localFiles = <String, Uint8List>{
+        'themes/custom-a/theme.json': Uint8List.fromList(utf8.encode('{"id":"custom-a"}')),
+        'backup/studio-content.json': Uint8List.fromList(utf8.encode('{"version":2}')),
+      };
+
+      final missingStatus = await publisher.inspectRepoSyncStatus(
+        derivedRepoSlug: 'my-studio',
+        repoNameOverride: 'arash/my-studio',
+        branch: 'main',
+        localFiles: localFiles,
+      );
+      expect(missingStatus.repoExists, isFalse);
+      expect(missingStatus.localChangedCount, 2);
+
+      // Push initial state with custom commit message & private flag.
+      final pushRes = await publisher.backupSourceAndData(
+        files: localFiles,
+        derivedRepoSlug: 'my-studio',
+        repoNameOverride: 'arash/my-studio',
+        branch: 'main',
+        commitMessage: 'First commit from Asan Studio',
+        createPrivate: true,
+      );
+      expect(pushRes.uploadedFiles, 2);
+      expect(server.isPrivate, isTrue);
+      expect(server.commitMessage, 'First commit from Asan Studio');
+
+      final syncedStatus = await publisher.inspectRepoSyncStatus(
+        derivedRepoSlug: 'my-studio',
+        repoNameOverride: 'arash/my-studio',
+        branch: 'main',
+        localFiles: localFiles,
+      );
+      expect(syncedStatus.repoExists, isTrue);
+      expect(syncedStatus.branchExists, isTrue);
+      expect(syncedStatus.localChangedCount, 0);
+      expect(syncedStatus.localUnchangedCount, 2);
+      expect(syncedStatus.lastCommitMessage, 'First commit from Asan Studio');
+
+      // Modify 1 local file and add 1 file -> changedCount == 2, unchangedCount == 1
+      final updatedLocal = <String, Uint8List>{
+        'themes/custom-a/theme.json': Uint8List.fromList(utf8.encode('{"id":"custom-a"}')),
+        'backup/studio-content.json': Uint8List.fromList(utf8.encode('{"version":2,"edited":true}')),
+        'themes/custom-a/layouts/index.html': Uint8List.fromList(utf8.encode('<h1>Hi</h1>')),
+      };
+      final dirtyStatus = await publisher.inspectRepoSyncStatus(
+        derivedRepoSlug: 'my-studio',
+        repoNameOverride: 'arash/my-studio',
+        branch: 'main',
+        localFiles: updatedLocal,
+      );
+      expect(dirtyStatus.localChangedCount, 2);
+      expect(dirtyStatus.localUnchangedCount, 1);
+    });
+
+    test('pullSourceAndData restores content + theme bundles and skips unsafe traversal paths', () async {
+      SharedPreferences.setMockInitialValues({});
+      final server = _FakeGitHubRepoServer();
+      server.seedFiles({
+        'themes/editorial/theme.json': Uint8List.fromList(utf8.encode('{"id":"editorial","name":"Editorial"}')),
+        'themes/editorial/layouts/index.html': Uint8List.fromList(utf8.encode('<html>Home</html>')),
+        'backup/studio-content.json': Uint8List.fromList(
+          utf8.encode('{"version":2,"content":{"schemaVersion":2,"site":{"name":"Remote Site"},"pages":[],"collections":[],"items":[]}}'),
+        ),
+        '../evil.txt': Uint8List.fromList(utf8.encode('nope')),
+        '.git/HEAD': Uint8List.fromList(utf8.encode('ref: refs/heads/main')),
+      });
+
+      final publisher = GitHubPagesPublisher(
+        httpClient: server.createClient(),
+        secretStore: _MemorySecretStore(),
+      );
+      await publisher.connect(token: 'ghp_test_token', repoName: 'arash/my-studio');
+
+      final pulled = await publisher.pullSourceAndData(
+        repoFullName: 'arash/my-studio',
+        branch: 'main',
+      );
+      expect(pulled.contentBundle?['content']?['site']?['name'], 'Remote Site');
+      expect(pulled.themeBundles.containsKey('editorial'), isTrue);
+      expect(
+        utf8.decode(pulled.themeBundles['editorial']!['layouts/index.html']!),
+        '<html>Home</html>',
+      );
+      expect(pulled.pulledFileCount, 3);
+    });
+
+    test('StudioController push and pull round-trips custom theme and edited content', () async {
+      SharedPreferences.setMockInitialValues({});
+      final server = _FakeGitHubRepoServer();
+      final httpClient = server.createClient();
+      final secrets = _MemorySecretStore();
+      final store1 = OfflineStore();
+      final pub1 = GitHubPagesPublisher(httpClient: httpClient, secretStore: secrets);
+      final ctrl1 = StudioController(
+        store: store1,
+        mediaService: OfflineMediaService(store1),
+        api: StudioApiClient(httpClient: httpClient, store: store1),
+        publishing: PublishingController(
+          api: StudioApiClient(httpClient: httpClient, store: store1),
+          gitHub: pub1,
+        ),
+      );
+      await ctrl1.init();
+      await ctrl1.initializeSite('new-site', siteName: 'GitHub Sync Studio');
+      ctrl1.createPage(title: 'Synced Page', slug: 'synced-page');
+      await ctrl1.saveContent();
+
+      final themeZip = PureDartZip.encode({
+        'theme.json': Uint8List.fromList(
+          utf8.encode(
+            jsonEncode({
+              'id': 'remote-minimal',
+              'name': 'Remote Minimal',
+              'version': '1.2.0',
+              'studioContractVersion': '1',
+            }),
+          ),
+        ),
+        'hugo.toml': Uint8List.fromList(utf8.encode("baseURL = '/'\n")),
+        'layouts/index.html': Uint8List.fromList(utf8.encode('<html>Remote Minimal</html>')),
+      });
+      await ctrl1.importThemeFromZipBytes(themeZip);
+      await ctrl1.connectGitHub(token: 'ghp_test_token', repoName: 'arash/my-studio');
+      final pushRes = await ctrl1.backupThemeAndDataToGitHub(
+        repoName: 'arash/my-studio',
+        branch: 'main',
+        commitMessage: 'Push custom theme & pages',
+      );
+      expect(pushRes.verified, isTrue);
+      expect(ctrl1.gitHubSyncStatus?.localChangedCount, 0);
+
+      // Fresh second instance pulls cleanly from GitHub.
+      SharedPreferences.setMockInitialValues({});
+      final store2 = OfflineStore();
+      final pub2 = GitHubPagesPublisher(httpClient: httpClient, secretStore: _MemorySecretStore());
+      final ctrl2 = StudioController(
+        store: store2,
+        mediaService: OfflineMediaService(store2),
+        api: StudioApiClient(httpClient: httpClient, store: store2),
+        publishing: PublishingController(
+          api: StudioApiClient(httpClient: httpClient, store: store2),
+          gitHub: pub2,
+        ),
+      );
+      await ctrl2.init();
+      await ctrl2.connectGitHub(token: 'ghp_test_token', repoName: 'arash/my-studio');
+      await ctrl2.pullThemeAndDataFromGitHub(
+        repoFullName: 'arash/my-studio',
+        branch: 'main',
+      );
+
+      expect(ctrl2.content?.site.name, 'GitHub Sync Studio');
+      expect(ctrl2.content?.pages.any((p) => p.slug == 'synced-page'), isTrue);
+      expect(ctrl2.selectedTheme.id, 'remote-minimal');
+      final restoredThemeFiles = await ctrl2.readInstalledThemeFiles('remote-minimal');
+      expect(utf8.decode(restoredThemeFiles['layouts/index.html']!), '<html>Remote Minimal</html>');
+    });
+
+    test('GitHubOAuthService handles mobile deep-link callback, pending state, and rejects state mismatch', () async {
+      final server = _FakeGitHubRepoServer();
+      final bridge = _FakeGitHubOAuthBridge();
+      final oauth = GitHubOAuthService(
+        httpClient: server.createClient(),
+        baseUri: Uri.parse('https://studio.example/'),
+        bridge: bridge,
+      );
+
+      // 1. State mismatch is rejected cleanly and clears pending state.
+      bridge.onLaunch = (authUrl, expectedState) async =>
+          'asanstudio://github-oauth/callback?sessionCode=sess_bad&state=wrong_state';
+      await expectLater(
+        oauth.connect(),
+        throwsA(isA<ApiException>()),
+      );
+      expect(await oauth.hasPendingAuthorization(), isFalse);
+
+      // 2. If native launch returns without immediate callback, pending state persists
+      //    and completes when user returns or pastes asanstudio:// callback URL.
+      bridge.onLaunch = (authUrl, expectedState) async =>
+          throw const ApiException('Waiting for browser return');
+      await expectLater(
+        oauth.connect(),
+        throwsA(isA<ApiException>()),
+      );
+      expect(await oauth.hasPendingAuthorization(), isTrue);
+
+      final result = await oauth.completeAuthorizationWithCallback(
+        'asanstudio://github-oauth/callback?sessionCode=sess_mobile_ok&state=state_xyz',
+      );
+      expect(result.username, 'arash');
+      expect(result.accessToken, 'gho_oauth_token_123');
+      expect(await oauth.hasPendingAuthorization(), isFalse);
+    });
+
+    test('GitHubOAuthService skips opening popup when status reports OAuth unconfigured', () async {
+      final unconfiguredClient = MockClient((req) async {
+        if (req.url.path == '/api/github-oauth/status') {
+          return http.Response(
+            jsonEncode({
+              'configured': false,
+              'callbackUrl': 'https://studio.example/api/github-oauth/callback',
+            }),
+            200,
+          );
+        }
+        return http.Response(jsonEncode({'error': 'not configured'}), 501);
+      });
+      final bridge = _FakeGitHubOAuthBridge();
+      final oauth = GitHubOAuthService(
+        httpClient: unconfiguredClient,
+        baseUri: Uri.parse('https://studio.example/'),
+        bridge: bridge,
+      );
+
+      final status = await oauth.getStatus();
+      expect(status.configured, isFalse);
+      await expectLater(oauth.connect(), throwsA(isA<ApiException>()));
+      expect(bridge.prepareCount, 0);
+    });
+
+    testWidgets('PublishScreen connects GitHub via 1-click OAuth, pre-fills site repo name, creates repo, pushes & pulls', (tester) async {
+      tester.view.physicalSize = const Size(1280, 960);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      SharedPreferences.setMockInitialValues({});
+      final server = _FakeGitHubRepoServer();
+      server.seedFiles({
+        'themes/asan-starter/theme.json': Uint8List.fromList(utf8.encode('{"id":"asan-starter","name":"AsanStarter"}')),
+        'backup/studio-content.json': Uint8List.fromList(
+          utf8.encode('{"version":2,"content":{"schemaVersion":2,"site":{"name":"Pulled Site Name"},"pages":[],"collections":[],"items":[]}}'),
+        ),
+      });
+
+      final httpClient = server.createClient();
+      final store = OfflineStore();
+      final api = StudioApiClient(httpClient: httpClient, store: store);
+      final oauthBridge = _FakeGitHubOAuthBridge();
+      final oauth = GitHubOAuthService(
+        httpClient: httpClient,
+        baseUri: Uri.parse('https://studio.example/'),
+        bridge: oauthBridge,
+      );
+      final pub = GitHubPagesPublisher(httpClient: httpClient, secretStore: _MemorySecretStore());
+      final controller = StudioController(
+        store: store,
+        mediaService: OfflineMediaService(store),
+        api: api,
+        publishing: PublishingController(api: api, gitHub: pub, gitHubOAuth: oauth),
+      );
+      await controller.init();
+      await controller.initializeSite('new-site', siteName: 'Local Site Name');
+
+      await tester.pumpWidget(StudioAdminApp(controller: controller));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Publish').first);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.widgetWithText(ChoiceChip, 'GitHub Pages'));
+      await tester.pumpAndSettle();
+
+      // Disconnected UI matches minimal 1-click AI Studio layout (no PAT/username chips).
+      expect(find.byKey(const ValueKey('gh_oauth_signin_btn')), findsOneWidget);
+      expect(find.widgetWithText(ChoiceChip, 'Access Token'), findsNothing);
+      expect(find.widgetWithText(ChoiceChip, 'Public Username'), findsNothing);
+
+      // 1-click OAuth sign-in.
+      await tester.tap(find.byKey(const ValueKey('gh_oauth_signin_btn')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('gh_account_pill')), findsOneWidget);
+      expect(find.text('arash'), findsWidgets);
+      expect(find.byKey(const ValueKey('gh_repo_dropdown')), findsOneWidget);
+      expect(find.byKey(const ValueKey('gh_source_sync_box')), findsOneWidget);
+
+      // New repository field is pre-filled with the derived site slug.
+      final newRepoField = tester.widget<TextField>(
+        find.byKey(const ValueKey('gh_new_repo_name_input')),
+      );
+      expect(newRepoField.controller?.text, 'local-site-name');
+
+      // Select existing repo arash/my-studio and verify push + pull.
+      await tester.ensureVisible(find.byKey(const ValueKey('gh_repo_dropdown')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('gh_repo_dropdown')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('arash/my-studio').last);
+      await tester.pumpAndSettle();
+
+      final pushBtn = find.byKey(const ValueKey('gh_push_sync_btn'));
+      await tester.ensureVisible(pushBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(pushBtn);
+      await tester.pumpAndSettle();
+      expect(server.commitMessage, contains('Asan Studio'));
+
+      // Create a new repo from the pre-filled website name button.
+      final createRepoBtn = find.byKey(const ValueKey('gh_create_repo_btn'));
+      await tester.ensureVisible(createRepoBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(createRepoBtn);
+      await tester.pumpAndSettle();
+      expect(find.text('arash/local-site-name'), findsWidgets);
+
+      // Re-select arash/my-studio with seeded remote update and test Pull confirmation dialog.
+      await tester.ensureVisible(find.byKey(const ValueKey('gh_repo_dropdown')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('gh_repo_dropdown')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('arash/my-studio').last);
+      await tester.pumpAndSettle();
+
+      server.seedFiles({
+        'themes/asan-starter/theme.json': Uint8List.fromList(utf8.encode('{"id":"asan-starter","name":"AsanStarter"}')),
+        'backup/studio-content.json': Uint8List.fromList(
+          utf8.encode('{"version":2,"content":{"schemaVersion":2,"site":{"name":"Updated From GitHub"},"pages":[],"collections":[],"items":[]}}'),
+        ),
+      });
+      final pullBtn = find.byKey(const ValueKey('gh_pull_sync_btn'));
+      await tester.ensureVisible(pullBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(pullBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Pull Changes from GitHub?'), findsOneWidget);
+      await tester.tap(find.text('Pull & Apply'));
+      await tester.pumpAndSettle();
+
+      expect(controller.content?.site.name, 'Updated From GitHub');
+    });
+
+    testWidgets('PublishScreen displays mobile manual callback fallback when GitHub OAuth is pending and completes sign-in', (tester) async {
+      tester.view.physicalSize = const Size(1280, 960);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      SharedPreferences.setMockInitialValues({});
+      final server = _FakeGitHubRepoServer();
+      final httpClient = server.createClient();
+      final store = OfflineStore();
+      final api = StudioApiClient(httpClient: httpClient, store: store);
+      final oauthBridge = _FakeGitHubOAuthBridge()
+        ..onLaunch = (authUrl, expectedState) async =>
+            throw const ApiException('Returned from browser without deep link');
+      final oauth = GitHubOAuthService(
+        httpClient: httpClient,
+        baseUri: Uri.parse('https://studio.example/'),
+        bridge: oauthBridge,
+      );
+      final pub = GitHubPagesPublisher(httpClient: httpClient, secretStore: _MemorySecretStore());
+      final controller = StudioController(
+        store: store,
+        mediaService: OfflineMediaService(store),
+        api: api,
+        publishing: PublishingController(api: api, gitHub: pub, gitHubOAuth: oauth),
+      );
+      await controller.init();
+      await controller.initializeSite('new-site', siteName: 'Mobile Sync');
+
+      await tester.pumpWidget(StudioAdminApp(controller: controller));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Publish').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ChoiceChip, 'GitHub Pages'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('gh_oauth_signin_btn')));
+      await tester.pumpAndSettle();
+
+      expect(controller.hasPendingGitHubAuth, isTrue);
+      expect(find.byKey(const ValueKey('gh_manual_callback_box')), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('gh_manual_callback_input')),
+        'asanstudio://github-oauth/callback?sessionCode=sess_paste_ok&state=state_xyz',
+      );
+      await tester.ensureVisible(find.byKey(const ValueKey('gh_manual_callback_submit_btn')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('gh_manual_callback_submit_btn')));
+      await tester.pumpAndSettle();
+
+      expect(controller.isGitHubConnected, isTrue);
+      expect(controller.hasPendingGitHubAuth, isFalse);
+      expect(find.byKey(const ValueKey('gh_account_pill')), findsOneWidget);
+    });
+  });
+}

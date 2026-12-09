@@ -1,12 +1,16 @@
+import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
 
 import 'api_client.dart';
 import 'github_oauth_web_stub.dart'
     if (dart.library.js_interop) 'github_oauth_web.dart'
     as gh_web;
+import 'host_secret_store.dart';
 
 class GitHubOAuthStatus {
   final bool configured;
@@ -35,15 +39,211 @@ class GitHubOAuthResult {
   });
 }
 
+abstract interface class GitHubOAuthBridge {
+  void prepareAuthorization();
+  Future<String?> readPending();
+  Future<void> writePending(String value);
+  Future<void> deletePending();
+  Future<String> launchAuthorization({
+    required String authUrl,
+    required String expectedState,
+  });
+  Future<String?> takePendingCallback();
+  Stream<String> get incomingCallbacks;
+}
+
+const _ghPendingKey = 'github.oauth.pending';
+
+class MethodChannelGitHubOAuthBridge implements GitHubOAuthBridge {
+  static const _channel = MethodChannel('com.asanstudio/github_oauth');
+  final HostSecretStore _secrets;
+  final StreamController<String> _incomingController =
+      StreamController<String>.broadcast();
+  bool _handlerBound = false;
+
+  MethodChannelGitHubOAuthBridge({HostSecretStore? secretStore})
+      : _secrets = secretStore ?? PlatformHostSecretStore() {
+    _ensureHandlerBound();
+  }
+
+  void _ensureHandlerBound() {
+    if (_handlerBound) return;
+    _handlerBound = true;
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'oauth.onCallback' && call.arguments is String) {
+        final url = (call.arguments as String).trim();
+        if (url.isNotEmpty) {
+          _incomingController.add(url);
+        }
+      }
+    });
+  }
+
+  @override
+  Stream<String> get incomingCallbacks => _incomingController.stream;
+
+  @override
+  void prepareAuthorization() {}
+
+  @override
+  Future<String?> readPending() => _secrets.readSecret(_ghPendingKey);
+
+  @override
+  Future<void> writePending(String value) =>
+      _secrets.writeSecret(_ghPendingKey, value);
+
+  @override
+  Future<void> deletePending() => _secrets.deleteSecret(_ghPendingKey);
+
+  @override
+  Future<String> launchAuthorization({
+    required String authUrl,
+    required String expectedState,
+  }) async {
+    late final String? callback;
+    try {
+      callback = await _channel
+          .invokeMethod<String>('oauth.launch', {'url': authUrl})
+          .timeout(const Duration(minutes: 5));
+    } on MissingPluginException {
+      final launched = await launchUrl(
+        Uri.parse(authUrl),
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched) {
+        throw const ApiException('Could not launch browser for GitHub sign-in.');
+      }
+      throw const ApiException(
+        'GitHub sign-in opened in browser. Approve access and return to Asan Studio, or paste the callback link below.',
+      );
+    } on TimeoutException {
+      try {
+        await _channel.invokeMethod<void>('oauth.cancel');
+      } catch (_) {}
+      throw const ApiException(
+        'GitHub sign-in did not return automatically. Paste the callback link below or try again.',
+      );
+    }
+    if (callback == null || callback.trim().isEmpty) {
+      throw const ApiException(
+        'GitHub sign-in closed before returning. If you approved access, paste the callback link below or try again.',
+      );
+    }
+    return callback.trim();
+  }
+
+  @override
+  Future<String?> takePendingCallback() async {
+    try {
+      return await _channel.invokeMethod<String>('oauth.takeCallback');
+    } on MissingPluginException {
+      return null;
+    }
+  }
+}
+
+class LocalNativeGitHubOAuthBridge implements GitHubOAuthBridge {
+  final HostSecretStore _secrets;
+
+  LocalNativeGitHubOAuthBridge({HostSecretStore? secretStore})
+      : _secrets = secretStore ?? PlatformHostSecretStore();
+
+  @override
+  Stream<String> get incomingCallbacks => const Stream.empty();
+
+  @override
+  void prepareAuthorization() {}
+
+  @override
+  Future<String?> readPending() => _secrets.readSecret(_ghPendingKey);
+
+  @override
+  Future<void> writePending(String value) =>
+      _secrets.writeSecret(_ghPendingKey, value);
+
+  @override
+  Future<void> deletePending() => _secrets.deleteSecret(_ghPendingKey);
+
+  @override
+  Future<String> launchAuthorization({
+    required String authUrl,
+    required String expectedState,
+  }) async {
+    final launched = await launchUrl(
+      Uri.parse(authUrl),
+      mode: LaunchMode.externalApplication,
+    );
+    if (!launched) {
+      throw const ApiException('Could not open browser for GitHub sign-in.');
+    }
+    throw const ApiException(
+      'GitHub sign-in opened in your browser. After approving access, paste the callback link below.',
+    );
+  }
+
+  @override
+  Future<String?> takePendingCallback() async => null;
+}
+
+class WebGitHubOAuthBridge implements GitHubOAuthBridge {
+  @override
+  Stream<String> get incomingCallbacks => const Stream.empty();
+
+  @override
+  void prepareAuthorization() => gh_web.prepareGitHubAuthorization();
+
+  @override
+  Future<String?> readPending() =>
+      gh_web.readPendingGitHubSecret(_ghPendingKey);
+
+  @override
+  Future<void> writePending(String value) =>
+      gh_web.writePendingGitHubSecret(_ghPendingKey, value);
+
+  @override
+  Future<void> deletePending() =>
+      gh_web.deletePendingGitHubSecret(_ghPendingKey);
+
+  @override
+  Future<String> launchAuthorization({
+    required String authUrl,
+    required String expectedState,
+  }) =>
+      gh_web.launchGitHubAuthorization(
+        authUrl: authUrl,
+        expectedState: expectedState,
+      );
+
+  @override
+  Future<String?> takePendingCallback() async => null;
+}
+
+GitHubOAuthBridge _defaultGitHubOAuthBridge() {
+  if (kIsWeb) return WebGitHubOAuthBridge();
+  if (defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS) {
+    return MethodChannelGitHubOAuthBridge();
+  }
+  return LocalNativeGitHubOAuthBridge();
+}
+
 class GitHubOAuthService {
   final http.Client _http;
   final Uri _baseUri;
+  final GitHubOAuthBridge _bridge;
+  GitHubOAuthStatus? _lastStatus;
 
-  GitHubOAuthService({http.Client? httpClient, Uri? baseUri})
-      : _http = httpClient ?? http.Client(),
-        _baseUri = baseUri ?? Uri.base;
+  GitHubOAuthService({
+    http.Client? httpClient,
+    Uri? baseUri,
+    GitHubOAuthBridge? bridge,
+  })  : _http = httpClient ?? http.Client(),
+        _baseUri = baseUri ?? Uri.base,
+        _bridge = bridge ?? _defaultGitHubOAuthBridge();
 
   Uri _endpoint(String path) => _baseUri.resolve(path);
+
+  Stream<String> get incomingCallbacks => _bridge.incomingCallbacks;
 
   Future<GitHubOAuthStatus> getStatus() async {
     try {
@@ -56,90 +256,211 @@ class GitHubOAuthService {
       if (resp.statusCode >= 200 && resp.statusCode < 300) {
         final decoded = jsonDecode(utf8.decode(resp.bodyBytes));
         if (decoded is Map<String, dynamic>) {
-          return GitHubOAuthStatus.fromJson(decoded);
+          final status = GitHubOAuthStatus.fromJson(decoded);
+          _lastStatus = status;
+          return status;
         }
       }
     } catch (_) {}
     return const GitHubOAuthStatus(configured: false);
   }
 
-  Future<GitHubOAuthResult> connectWithPopup() async {
-    if (!kIsWeb) {
-      throw const ApiException(
-        'Browser GitHub OAuth sign-in is only supported on Web.',
-      );
-    }
+  Future<bool> hasPendingAuthorization() async {
+    final pending = await _bridge.readPending();
+    return pending != null && pending.trim().isNotEmpty;
+  }
 
-    // Open blank popup synchronously during user click gesture so browsers allow it.
-    gh_web.prepareGitHubAuthorization();
-    try {
-      final urlResp = await _http
-          .get(
-            _endpoint('/api/github-oauth/url'),
-            headers: const {'Accept': 'application/json'},
-          )
-          .timeout(const Duration(seconds: 15));
-      final urlBody = jsonDecode(utf8.decode(urlResp.bodyBytes));
-      if (urlResp.statusCode < 200 || urlResp.statusCode >= 300) {
-        final err = urlBody is Map<String, dynamic>
-            ? (urlBody['error'] as String?)
-            : null;
-        throw ApiException(
-          err ?? 'GitHub OAuth is not available (HTTP ${urlResp.statusCode}).',
-          statusCode: urlResp.statusCode,
-        );
-      }
-      if (urlBody is! Map<String, dynamic>) {
-        throw const ApiException('Invalid GitHub OAuth URL response.');
-      }
-      final authUrl = (urlBody['url'] as String? ?? '').trim();
-      final state = (urlBody['state'] as String? ?? '').trim();
-      if (authUrl.isEmpty || state.isEmpty) {
-        throw const ApiException('Incomplete GitHub OAuth authorization URL.');
-      }
-
-      final sessionCode = await gh_web.launchGitHubAuthorization(
-        authUrl: authUrl,
-        expectedState: state,
-      );
-
-      final exchangeResp = await _http
-          .post(
-            _endpoint('/api/github-oauth/exchange'),
-            headers: const {
-              'Content-Type': 'application/json',
-              'Accept': 'application/json',
-            },
-            body: jsonEncode({
-              'sessionCode': sessionCode,
-              'state': state,
-            }),
-          )
-          .timeout(const Duration(seconds: 20));
-      final exchangeBody = jsonDecode(utf8.decode(exchangeResp.bodyBytes));
-      if (exchangeResp.statusCode < 200 || exchangeResp.statusCode >= 300) {
-        final err = exchangeBody is Map<String, dynamic>
-            ? (exchangeBody['error'] as String?)
-            : null;
-        throw ApiException(
-          err ?? 'Failed to complete GitHub sign-in.',
-          statusCode: exchangeResp.statusCode,
-        );
-      }
-      if (exchangeBody is! Map<String, dynamic>) {
-        throw const ApiException('Invalid GitHub OAuth exchange response.');
-      }
-      final accessToken = (exchangeBody['accessToken'] as String? ?? '').trim();
-      final username = (exchangeBody['username'] as String? ?? '').trim();
-      if (accessToken.isEmpty || username.isEmpty) {
-        throw const ApiException(
-          'GitHub OAuth succeeded without returning an account token.',
-        );
-      }
-      return GitHubOAuthResult(accessToken: accessToken, username: username);
-    } catch (_) {
+  Future<void> cancelPendingAuthorization() async {
+    await _bridge.deletePending();
+    if (kIsWeb) {
       gh_web.cancelGitHubAuthorization();
-      rethrow;
     }
+  }
+
+  Future<GitHubOAuthResult> connect() async {
+    if (_lastStatus != null && !_lastStatus!.configured) {
+      final fresh = await getStatus();
+      if (!fresh.configured) {
+        final cb = (fresh.callbackUrl ?? '').trim();
+        throw ApiException(
+          cb.isNotEmpty
+              ? 'GitHub OAuth is not configured on the server yet. Set GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET with callback URL: $cb'
+              : 'GitHub OAuth is not configured on the server yet. Set GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET.',
+          statusCode: 501,
+        );
+      }
+    }
+    // Open blank popup synchronously during user click gesture on Web.
+    _bridge.prepareAuthorization();
+    final platform = kIsWeb ? 'web' : 'mobile';
+    final urlResp = await _http
+        .get(
+          _endpoint('/api/github-oauth/url?platform=$platform'),
+          headers: const {'Accept': 'application/json'},
+        )
+        .timeout(const Duration(seconds: 15));
+    final urlBody = jsonDecode(utf8.decode(urlResp.bodyBytes));
+    if (urlResp.statusCode < 200 || urlResp.statusCode >= 300) {
+      if (kIsWeb) gh_web.cancelGitHubAuthorization();
+      if (urlResp.statusCode == 501 && urlBody is Map<String, dynamic>) {
+        _lastStatus = GitHubOAuthStatus(
+          configured: false,
+          callbackUrl: (urlBody['callbackUrl'] as String?)?.trim(),
+        );
+      }
+      final err = urlBody is Map<String, dynamic>
+          ? (urlBody['error'] as String?)
+          : null;
+      throw ApiException(
+        err ?? 'GitHub OAuth is not available (HTTP ${urlResp.statusCode}).',
+        statusCode: urlResp.statusCode,
+      );
+    }
+    if (urlBody is! Map<String, dynamic>) {
+      if (kIsWeb) gh_web.cancelGitHubAuthorization();
+      throw const ApiException('Invalid GitHub OAuth URL response.');
+    }
+    final authUrl = (urlBody['url'] as String? ?? '').trim();
+    final state = (urlBody['state'] as String? ?? '').trim();
+    if (authUrl.isEmpty || state.isEmpty) {
+      if (kIsWeb) gh_web.cancelGitHubAuthorization();
+      throw const ApiException('Incomplete GitHub OAuth authorization URL.');
+    }
+
+    await _bridge.writePending(jsonEncode({'state': state}));
+
+    // Preserve pending state if launchAuthorization does not immediately return
+    // a callback so mobile users can complete via deep link or manual paste.
+    final rawCallback = await _bridge.launchAuthorization(
+      authUrl: authUrl,
+      expectedState: state,
+    );
+    return _completeWithCallbackAndState(rawCallback, state);
+  }
+
+  Future<GitHubOAuthResult> connectWithPopup() => connect();
+
+  Future<GitHubOAuthResult?> completePendingAuthorization() async {
+    final pending = await _bridge.readPending();
+    if (pending == null || pending.trim().isEmpty) return null;
+    final callback = await _bridge.takePendingCallback();
+    if (callback == null || callback.trim().isEmpty) return null;
+    final state = _extractExpectedState(pending);
+    return _completeWithCallbackAndState(callback, state);
+  }
+
+  Future<GitHubOAuthResult> completeAuthorizationWithCallback(
+    String rawCallbackOrCode,
+  ) async {
+    final pending = await _bridge.readPending();
+    if (pending == null || pending.trim().isEmpty) {
+      throw const ApiException(
+        'No pending GitHub sign-in found. Click Sign in to GitHub first.',
+      );
+    }
+    final expectedState = _extractExpectedState(pending);
+    return _completeWithCallbackAndState(
+      rawCallbackOrCode.trim(),
+      expectedState,
+    );
+  }
+
+  String _extractExpectedState(String pendingJson) {
+    try {
+      final decoded = jsonDecode(pendingJson);
+      if (decoded is Map<String, dynamic>) {
+        final state = (decoded['state'] as String? ?? '').trim();
+        if (state.isNotEmpty) return state;
+      }
+    } catch (_) {}
+    throw const ApiException('Invalid pending GitHub OAuth state.');
+  }
+
+  Future<GitHubOAuthResult> _completeWithCallbackAndState(
+    String rawCallback,
+    String expectedState,
+  ) async {
+    String sessionCode = '';
+    String callbackState = expectedState;
+    String? providerError;
+
+    final trimmed = rawCallback.trim();
+    if (trimmed.isEmpty) {
+      throw const ApiException('Empty GitHub callback link.');
+    }
+
+    final parsed = Uri.tryParse(trimmed);
+    if (parsed != null && (parsed.hasScheme || parsed.queryParameters.isNotEmpty)) {
+      if (parsed.hasScheme &&
+          parsed.scheme.toLowerCase() == 'asanstudio' &&
+          (parsed.host.toLowerCase() != 'github-oauth' ||
+              (parsed.path != '/callback' && parsed.path != '/callback/'))) {
+        await _bridge.deletePending();
+        throw const ApiException('Invalid GitHub OAuth callback URL.');
+      }
+      final params = parsed.queryParameters;
+      final incomingState = (params['state'] ?? '').trim();
+      if (incomingState.isNotEmpty && incomingState != expectedState) {
+        await _bridge.deletePending();
+        throw const ApiException('GitHub OAuth state mismatch. Please try again.');
+      }
+      if (incomingState.isNotEmpty) {
+        callbackState = incomingState;
+      }
+      providerError = (params['error'] ?? params['error_description'])?.trim();
+      sessionCode = (params['sessionCode'] ?? params['code'] ?? '').trim();
+    } else {
+      // Allow pasting bare sessionCode directly if user copied just the code.
+      sessionCode = trimmed;
+    }
+
+    if (providerError != null && providerError.isNotEmpty) {
+      await _bridge.deletePending();
+      throw ApiException(providerError);
+    }
+    if (sessionCode.isEmpty) {
+      throw const ApiException(
+        'Callback does not contain a GitHub authorization session code.',
+      );
+    }
+
+    final exchangeResp = await _http
+        .post(
+          _endpoint('/api/github-oauth/exchange'),
+          headers: const {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode({
+            'sessionCode': sessionCode,
+            'state': callbackState,
+          }),
+        )
+        .timeout(const Duration(seconds: 20));
+    final exchangeBody = jsonDecode(utf8.decode(exchangeResp.bodyBytes));
+    if (exchangeResp.statusCode < 200 || exchangeResp.statusCode >= 300) {
+      await _bridge.deletePending();
+      final err = exchangeBody is Map<String, dynamic>
+          ? (exchangeBody['error'] as String?)
+          : null;
+      throw ApiException(
+        err ?? 'Failed to complete GitHub sign-in.',
+        statusCode: exchangeResp.statusCode,
+      );
+    }
+    if (exchangeBody is! Map<String, dynamic>) {
+      await _bridge.deletePending();
+      throw const ApiException('Invalid GitHub OAuth exchange response.');
+    }
+    final accessToken = (exchangeBody['accessToken'] as String? ?? '').trim();
+    final username = (exchangeBody['username'] as String? ?? '').trim();
+    if (accessToken.isEmpty || username.isEmpty) {
+      await _bridge.deletePending();
+      throw const ApiException(
+        'GitHub OAuth succeeded without returning an account token.',
+      );
+    }
+    await _bridge.deletePending();
+    return GitHubOAuthResult(accessToken: accessToken, username: username);
   }
 }

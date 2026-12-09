@@ -30,7 +30,6 @@ Future<String?> showGoogleAccountSignInDialog(
   String? subtitleOverride,
 }) async {
   final l10n = context.l10n;
-  final emailCtrl = TextEditingController(text: controller.accountEmail ?? '');
   bool loading = false;
   String? errorText;
 
@@ -169,32 +168,6 @@ Future<String?> showGoogleAccountSignInDialog(
                               ),
                             ],
                           ),
-                  ),
-                ),
-                const SizedBox(height: StudioSpacing.md),
-                TextField(
-                  key: const ValueKey('google_account_email_input'),
-                  controller: emailCtrl,
-                  decoration: InputDecoration(
-                    labelText: l10n.t('account.emailLabel'),
-                    hintText: 'user@gmail.com',
-                  ),
-                ),
-                const SizedBox(height: StudioSpacing.xs),
-                Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: TextButton(
-                    key: const ValueKey('google_account_save_button'),
-                    onPressed: () async {
-                      final email = emailCtrl.text.trim();
-                      if (email.isNotEmpty) {
-                        await controller.setAccountEmail(email);
-                        if (dialogContext.mounted) {
-                          Navigator.of(dialogContext).pop(email);
-                        }
-                      }
-                    },
-                    child: Text(l10n.t('app.apply')),
                   ),
                 ),
                 if (errorText != null) ...[

@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:asan_studio/services/theme_sample_service.dart';
@@ -15,9 +14,9 @@ void main() {
       expect(content.site.direction, 'ltr');
 
       // Pages
-      expect(content.pages.length, greaterThanOrEqualTo(3));
+      expect(content.pages.length, greaterThanOrEqualTo(2));
       final pageSlugs = content.pages.map((p) => p.slug).toList();
-      expect(pageSlugs, containsAll(['home', 'about', 'contact']));
+      expect(pageSlugs, containsAll(['about', 'contact']));
 
       // Collections
       expect(content.collections.length, 1);
@@ -42,9 +41,9 @@ void main() {
       expect(content.site.direction, 'rtl');
 
       // Pages
-      expect(content.pages.length, greaterThanOrEqualTo(3));
+      expect(content.pages.length, greaterThanOrEqualTo(2));
       final pageSlugs = content.pages.map((p) => p.slug).toList();
-      expect(pageSlugs, containsAll(['home', 'about', 'contact']));
+      expect(pageSlugs, containsAll(['about', 'contact']));
 
       // Collections
       expect(content.collections.length, 1);

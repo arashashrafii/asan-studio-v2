@@ -1341,31 +1341,58 @@ function getGitHubOAuthCallbackUrl(req) {
   return `${proto}://${host}/api/github-oauth/callback`;
 }
 
-function renderGitHubOAuthCallbackHtml({ ok, title, message, payload }) {
+function renderGitHubOAuthCallbackHtml({
+  ok,
+  title,
+  message,
+  payload,
+  appCallbackUrl = '',
+  isMobile = false,
+}) {
   const safePayloadJson = JSON.stringify(payload || {}).replace(/</g, '\\u003c');
+  const safeDeepLinkJson = JSON.stringify(String(appCallbackUrl || '')).replace(/</g, '\\u003c');
+  const hasDeepLink = Boolean(appCallbackUrl);
   return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${escapeHtmlText(title)}</title>
   <style>
-    body { font-family: system-ui, -apple-system, sans-serif; padding: 2rem; max-width: 480px; margin: 2rem auto; color: #1f2328; background: #f6f8fa; line-height: 1.5; }
-    .card { background: #fff; border: 1px solid #d0d7de; border-radius: 12px; padding: 1.5rem; }
+    body { font-family: system-ui, -apple-system, sans-serif; padding: 1.5rem; max-width: 480px; margin: 2rem auto; color: #1f2328; background: #f6f8fa; line-height: 1.5; }
+    .card { background: #fff; border: 1px solid #d0d7de; border-radius: 14px; padding: 1.5rem; box-shadow: 0 4px 16px rgba(31,35,40,0.06); }
     h1 { font-size: 1.125rem; margin: 0 0 0.5rem; color: ${ok ? '#1a7f37' : '#cf222e'}; }
     p { margin: 0; font-size: 0.95rem; color: #57606a; }
+    .actions { margin-top: 1rem; display: flex; flex-direction: column; gap: 0.65rem; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; padding: 0.65rem 1rem; border-radius: 999px; font-size: 0.9rem; font-weight: 600; text-decoration: none; cursor: pointer; border: 1px solid #d0d7de; background: #1f2328; color: #fff; }
+    .btn-secondary { background: #f6f8fa; color: #1f2328; }
+    .code-box { margin-top: 0.85rem; padding: 0.6rem 0.75rem; background: #f6f8fa; border: 1px solid #d0d7de; border-radius: 8px; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.78rem; word-break: break-all; color: #1f2328; }
   </style>
 </head>
 <body>
   <div class="card">
     <h1>${escapeHtmlText(title)}</h1>
-    <p>${escapeHtmlText(message)}</p>
+    <p>${escapeHtmlText(message)}</p>${
+      hasDeepLink
+        ? `
+    <div class="actions" id="mobile-return" style="display:${isMobile ? 'flex' : 'none'}">
+      <a class="btn" href="${escapeHtmlText(appCallbackUrl)}">Return to Asan Studio</a>
+      <button class="btn btn-secondary" type="button" id="copy-link-btn">Copy Callback Link</button>
+      <div class="code-box" id="callback-link-box">${escapeHtmlText(appCallbackUrl)}</div>
+    </div>`
+        : ''
+    }
   </div>
   <script>
     (function () {
       var payload = ${safePayloadJson};
+      var deepLink = ${safeDeepLinkJson};
+      var isMobile = ${isMobile ? 'true' : 'false'};
+      var deliveredToWebOpener = false;
       try {
         if (window.opener && !window.opener.closed) {
-          window.opener.postMessage(JSON.stringify(payload), '*');
+          window.opener.postMessage(JSON.stringify(payload), window.location.origin);
+          deliveredToWebOpener = true;
         }
       } catch (e) {}
       try {
@@ -1375,11 +1402,42 @@ function renderGitHubOAuthCallbackHtml({ ok, title, message, payload }) {
           setTimeout(function () { ch.close(); }, 1000);
         }
       } catch (e) {}
-      setTimeout(function () { window.close(); }, 600);
+      var copyBtn = document.getElementById('copy-link-btn');
+      if (copyBtn && deepLink) {
+        copyBtn.addEventListener('click', function () {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(deepLink).then(function () {
+              copyBtn.textContent = 'Copied';
+            }).catch(function () {});
+          }
+        });
+      }
+      if (deliveredToWebOpener) {
+        setTimeout(function () { window.close(); }, 600);
+      } else if (deepLink && (isMobile || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || ''))) {
+        var box = document.getElementById('mobile-return');
+        if (box) box.style.display = 'flex';
+        setTimeout(function () {
+          try { window.location.replace(deepLink); } catch (e) {}
+        }, 120);
+      } else {
+        setTimeout(function () { window.close(); }, 600);
+      }
     })();
   </script>
 </body>
 </html>`;
+}
+
+function buildGitHubAppDeepLink({ sessionCode, state, error }) {
+  const params = new URLSearchParams();
+  if (state) params.set('state', state);
+  if (error) {
+    params.set('error', error);
+  } else if (sessionCode) {
+    params.set('sessionCode', sessionCode);
+  }
+  return `asanstudio://github-oauth/callback?${params.toString()}`;
 }
 
 async function handleGitHubOAuthStatus(req, res) {
@@ -1398,13 +1456,18 @@ async function handleGitHubOAuthUrl(req, res) {
       code: 'GITHUB_OAUTH_NOT_CONFIGURED',
       callbackUrl,
       error:
-        'GitHub OAuth is not configured on the server yet. Set GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET or use a Personal Access Token.',
+        'GitHub OAuth is not configured on the server yet. Set GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET.',
     });
   }
+  const parsedReqUrl = new URL(req.url || '/', 'http://127.0.0.1');
+  const platform = (parsedReqUrl.searchParams.get('platform') || 'web').trim().toLowerCase() === 'mobile'
+    ? 'mobile'
+    : 'web';
   pruneExpiringMap(githubOAuthStates);
   const state = crypto.randomBytes(24).toString('base64url');
   githubOAuthStates.set(state, {
     redirectUri: callbackUrl,
+    platform,
     expiresAt: Date.now() + 10 * 60 * 1000,
   });
   const params = new URLSearchParams({
@@ -1434,40 +1497,50 @@ async function handleGitHubOAuthCallback(req, res) {
     res.end(renderGitHubOAuthCallbackHtml(opts));
   };
 
+  pruneExpiringMap(githubOAuthStates);
+  const savedState = state ? githubOAuthStates.get(state) : null;
+  const isMobile = savedState?.platform === 'mobile';
+
   if (oauthError) {
     return sendHtml(400, {
       ok: false,
       title: 'GitHub sign-in cancelled',
       message: oauthError,
+      isMobile,
+      appCallbackUrl: buildGitHubAppDeepLink({ state, error: oauthError }),
       payload: { type: 'asan-github-oauth-callback', state, error: oauthError },
     });
   }
 
-  pruneExpiringMap(githubOAuthStates);
-  const savedState = state ? githubOAuthStates.get(state) : null;
   if (!savedState || savedState.expiresAt <= Date.now()) {
+    const msg = 'Invalid or expired GitHub OAuth state. Please try again.';
     return sendHtml(400, {
       ok: false,
       title: 'Invalid or expired OAuth state',
       message: 'Please close this window and click Sign in with GitHub again.',
+      isMobile,
+      appCallbackUrl: buildGitHubAppDeepLink({ state, error: msg }),
       payload: {
         type: 'asan-github-oauth-callback',
         state,
-        error: 'Invalid or expired GitHub OAuth state. Please try again.',
+        error: msg,
       },
     });
   }
   githubOAuthStates.delete(state);
 
   if (!code) {
+    const msg = 'Missing GitHub authorization code.';
     return sendHtml(400, {
       ok: false,
       title: 'Missing authorization code',
       message: 'GitHub did not return an authorization code.',
+      isMobile,
+      appCallbackUrl: buildGitHubAppDeepLink({ state, error: msg }),
       payload: {
         type: 'asan-github-oauth-callback',
         state,
-        error: 'Missing GitHub authorization code.',
+        error: msg,
       },
     });
   }
@@ -1534,6 +1607,8 @@ async function handleGitHubOAuthCallback(req, res) {
       ok: true,
       title: `Connected as @${username}`,
       message: 'You can close this window and return to Asan Studio.',
+      isMobile,
+      appCallbackUrl: buildGitHubAppDeepLink({ sessionCode, state }),
       payload: {
         type: 'asan-github-oauth-callback',
         sessionCode,
@@ -1541,10 +1616,13 @@ async function handleGitHubOAuthCallback(req, res) {
       },
     });
   } catch (err) {
+    const errMsg = String(err?.message || err || 'Token exchange failed');
     return sendHtml(500, {
       ok: false,
       title: 'GitHub connection failed',
-      message: String(err?.message || err || 'Token exchange failed'),
+      message: errMsg,
+      isMobile,
+      appCallbackUrl: buildGitHubAppDeepLink({ state, error: errMsg }),
       payload: {
         type: 'asan-github-oauth-callback',
         state,

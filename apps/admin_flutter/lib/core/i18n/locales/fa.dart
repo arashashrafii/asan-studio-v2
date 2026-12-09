@@ -68,6 +68,7 @@ const Map<String, String> faStrings = {
       'یک قالب انتخاب کنید، از گیت‌هاب یا فایل .zip وارد کنید یا با هوش مصنوعی بسازید.',
   'setup.createEmpty': 'سایت خالی',
   'setup.createSample': 'داده نمونه',
+  'setup.startWithTheme': 'شروع با این قالب',
   'setup.siteInitActivity': 'راه‌اندازی اولیه سایت',
   'setup.siteCreatedMessage': 'سایت به‌صورت آفلاین ساخته شد.',
   'setup.noThemesHint': 'از قالب پیش‌فرض AsanStarter استفاده می‌شود.',
@@ -720,7 +721,72 @@ const Map<String, String> faStrings = {
   'publish.ghCreateRepoPrivateLabel': 'مخزن خصوصی',
   'publish.ghCreateRepoSubmit': 'ساخت و انتخاب',
   'publish.ghOAuthNotConfiguredHint':
-      'احراز هویت OAuth گیت‌هاب هنوز روی سرور تنظیم نشده است. می‌توانید با توکن دسترسی یا نام کاربری متصل شوید، یا GITHUB_OAUTH_CLIENT_ID و GITHUB_OAUTH_CLIENT_SECRET را با این نشانی بازگشت تنظیم کنید:',
+      'برای فعال‌سازی ورود یک‌کلیکی گیت‌هاب روی این سرور، متغیرهای GITHUB_OAUTH_CLIENT_ID و GITHUB_OAUTH_CLIENT_SECRET را با این نشانی Callback تنظیم کنید:',
   'publish.ghPublicUsernameReadOnlyNote':
       'اتصال فقط با نام کاربری عمومی است — مخازن عمومی قابل مشاهده‌اند. برای دسترسی به مخازن خصوصی و انتشار مستقیم، با GitHub وارد شوید یا توکن وارد کنید.',
+
+  // AI Workflow Chat Intros & Actions
+  'ai.themeWorkflowIntro':
+      'سبک بصری، رنگ‌ها، تایپوگرافی و حال‌وهوای قالب سایت را توضیح دهید تا پیش از ساخت با هم نهایی کنیم.',
+  'ai.buildThemeAction': 'ساخت و اعمال قالب',
+  'ai.pageWorkflowIntro':
+      'هدف این صفحه و بخش‌های موردنیاز آن را بنویسید تا ساختار و بلوک‌ها را با هم آماده کنیم.',
+  'ai.buildPageAction': 'ساخت صفحه',
+  'ai.collectionWorkflowIntro':
+      'مجموعه‌های موردنظر (مانند پروژه‌ها، مقاله‌ها یا گالری) را توضیح دهید یا در حالت وارد کردن داده، JSON/CSV/یادداشت خود را بچسبانید.',
+  'ai.buildCollectionAction': 'ساخت مجموعه‌ها',
+
+  // AI-Studio-Style GitHub Connection & Push/Update/Pull Sync
+  'github.syncSectionTitle': 'همگام‌سازی سورس قالب و داده‌ها در گیت‌هاب',
+  'github.syncSectionSubtitle':
+      'سورس قالب و داده‌های سایت را در گیت‌هاب ذخیره، به‌روزرسانی یا تغییرات را از مخزن دریافت (Pull) کنید.',
+  'github.syncBranchLabel': 'شاخهٔ سورس و داده‌ها',
+  'github.commitMsgLabel': 'پیام تغییر (Commit Message - اختیاری)',
+  'github.commitMsgHint': 'به‌روزرسانی سورس قالب و داده‌های سایت',
+  'github.pushUpdateBtn': 'ارسال / به‌روزرسانی به گیت‌هاب',
+  'github.pullBtn': 'دریافت تغییرات (Pull)',
+  'github.checkSyncBtn': 'بررسی وضعیت همگام‌سازی',
+  'github.statusUpToDate': 'همگام با گیت‌هاب ({count} فایل بدون تغییر)',
+  'github.statusChangesReady': '{count} تغییر محلی آمادهٔ ارسال به گیت‌هاب',
+  'github.statusNewRepo': 'مخزن «{repo}» در اولین ارسال ساخته می‌شود',
+  'github.statusNewBranch': 'شاخهٔ «{branch}» در اولین ارسال ایجاد می‌شود',
+  'github.lastCommitInfo': 'آخرین کامیت در {branch}: {msg}',
+  'github.createPrivateRepoOnPush': 'در صورت جدید بودن، مخزن خصوصی ساخته شود',
+  'github.pullConfirmTitle': 'دریافت تغییرات از گیت‌هاب؟',
+  'github.pullConfirmDesc':
+      'آخرین سورس قالب و داده‌های سایت از {repo} (شاخه: {branch}) دریافت و جایگزین نسخهٔ فعلی استودیو می‌شود.',
+  'github.pullConfirmAction': 'دریافت و اعمال',
+  'github.pullSuccess':
+      'آخرین سورس قالب و داده‌های سایت از {repo} ({branch}) دریافت و اعمال شد.',
+  'github.pullEmptyError':
+      'دادهٔ پشتیبان یا قالب استاندارد آسان استادیو در این شاخه پیدا نشد.',
+  'github.createTokenLink': 'ساخت توکن در گیت‌هاب (با دسترسی آماده)',
+  'github.copyCallbackUrl': 'کپی نشانی بازگشت',
+  'github.callbackCopied': 'نشانی بازگشت کپی شد.',
+  'github.openRepoLink': 'مشاهده در گیت‌هاب',
+  'github.syncPushPullHint':
+      'برای ارسال تغییرات، دریافت به‌روزرسانی‌ها (Pull) و انتشار مخازن عمومی یا خصوصی، با GitHub وارد شوید یا توکن متصل کنید.',
+  'github.includesBothHint':
+      'شامل قالب فعال ({theme}) + صفحه‌ها، مجموعه‌ها و رسانه‌ها.',
+  'github.tabPush': 'ارسال / به‌روزرسانی',
+  'github.tabPull': 'دریافت (Pull)',
+  'github.panelTitle': 'همگام‌سازی گیت‌هاب',
+  'github.signInHeading': 'ورود به گیت‌هاب',
+  'github.signInBody':
+      'با ورود به گیت‌هاب می‌توانید سورس قالب و داده‌های سایت را به‌صورت منظم ذخیره و همگام‌سازی کنید و سایت را روی GitHub Pages منتشر نمایید.',
+  'github.signInContinueBtn': 'ورود با گیت‌هاب برای ادامه',
+  'github.accountLabel': 'حساب گیت‌هاب',
+  'github.switchAccount': 'تغییر حساب',
+  'github.repositoriesLabel': 'مخزن',
+  'github.newRepoNameLabel': 'نام مخزن جدید',
+  'github.createRepoBtn': 'ساخت مخزن جدید',
+  'github.syncHeading': 'همگام‌سازی با گیت‌هاب',
+  'github.bidirectionalNote':
+      'تغییرات سورس قالب و داده‌های آسان استادیو به‌صورت دوطرفه با گیت‌هاب همگام می‌شوند.',
+  'github.manualOAuthTitle': 'تکمیل ورود به گیت‌هاب',
+  'github.manualOAuthDesc':
+      'اگر مجوز گیت‌هاب را در مرورگر تأیید کرده‌اید اما به‌صورت خودکار به برنامه برنگشتید، نشانی بازگشت را اینجا وارد کنید:',
+  'github.manualOAuthLabel': 'نشانی بازگشت گیت‌هاب',
+  'github.manualOAuthBtn': 'تکمیل ورود',
+  'github.repoCreatedMsg': 'مخزن «{repo}» ساخته و انتخاب شد.',
 };

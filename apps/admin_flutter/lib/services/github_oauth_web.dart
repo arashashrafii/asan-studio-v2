@@ -9,6 +9,7 @@ import 'api_client.dart';
 @JS('Object.is')
 external bool _sameWindow(JSAny? source, web.Window popup);
 
+final Map<String, String> _pendingSecrets = {};
 web.Window? _ghAuthPopup;
 
 void prepareGitHubAuthorization() {
@@ -24,6 +25,17 @@ void prepareGitHubAuthorization() {
       'GitHub sign-in popup was blocked. Please allow popups for this site and try again.',
     );
   }
+}
+
+Future<String?> readPendingGitHubSecret(String key) async =>
+    _pendingSecrets[key];
+
+Future<void> writePendingGitHubSecret(String key, String value) async {
+  _pendingSecrets[key] = value;
+}
+
+Future<void> deletePendingGitHubSecret(String key) async {
+  _pendingSecrets.remove(key);
 }
 
 void cancelGitHubAuthorization() {
@@ -66,7 +78,13 @@ Future<String> launchGitHubAuthorization({
   }
 
   final completer = Completer<String>();
-  final currentOrigin = web.window.location.origin;
+  final redirectParam = Uri.tryParse(authUrl)?.queryParameters['redirect_uri'];
+  final redirectUri = Uri.tryParse((redirectParam ?? '').trim());
+  final expectedOrigin = (redirectUri != null &&
+          (redirectUri.scheme == 'http' || redirectUri.scheme == 'https') &&
+          redirectUri.host.isNotEmpty)
+      ? redirectUri.origin
+      : web.window.location.origin;
 
   void handleParsed(
     ({String? sessionCode, String? state, String? error}) parsed,
@@ -84,14 +102,20 @@ Future<String> launchGitHubAuthorization({
     }
     final code = parsed.sessionCode?.trim();
     if (code != null && code.isNotEmpty && parsed.state == expectedState) {
-      completer.complete(code);
+      final callbackUri = Uri(
+        scheme: 'asanstudio',
+        host: 'github-oauth',
+        path: '/callback',
+        queryParameters: {'sessionCode': code, 'state': expectedState},
+      );
+      completer.complete(callbackUri.toString());
     }
   }
 
   final listener = ((web.Event rawEvent) {
     final event = rawEvent as web.MessageEvent;
     if (completer.isCompleted ||
-        event.origin != currentOrigin ||
+        event.origin != expectedOrigin ||
         !_sameWindow(event.source, popup)) {
       return;
     }
@@ -102,18 +126,29 @@ Future<String> launchGitHubAuthorization({
 
   web.BroadcastChannel? channel;
   JSFunction? channelListener;
-  try {
-    channel = web.BroadcastChannel('asan-github-oauth');
-    channelListener = ((web.Event rawEvent) {
-      if (completer.isCompleted) return;
-      final event = rawEvent as web.MessageEvent;
-      final parsed = _parseGitHubCallback(event.data);
-      if (parsed != null) handleParsed(parsed);
-    }).toJS;
-    channel.addEventListener('message', channelListener);
-  } on Object {
-    channel = null;
-    channelListener = null;
+  if (expectedOrigin == web.window.location.origin) {
+    try {
+      channel = web.BroadcastChannel('asan-github-oauth');
+      channelListener = ((web.Event rawEvent) {
+        if (completer.isCompleted) return;
+        final event = rawEvent as web.MessageEvent;
+        final parsed = _parseGitHubCallback(event.data);
+        if (parsed != null) {
+          try {
+            channel?.postMessage(
+              jsonEncode({'type': 'asan-github-oauth-ack'}).toJS,
+            );
+          } on Object {
+            // Ignore BroadcastChannel ack failures.
+          }
+          handleParsed(parsed);
+        }
+      }).toJS;
+      channel.addEventListener('message', channelListener);
+    } on Object {
+      channel = null;
+      channelListener = null;
+    }
   }
 
   popup.location.href = authUrl;

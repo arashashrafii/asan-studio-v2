@@ -94,7 +94,9 @@ class StaticSiteGenerator {
     final srcs = <String>{};
 
     void addSrc(String? src) {
-      if (src != null && src.startsWith('/media/') && !src.contains('..')) {
+      if (src != null &&
+          (src.startsWith('/media/') || src.startsWith('/images/')) &&
+          !src.contains('..')) {
         srcs.add(src);
       }
     }
@@ -290,11 +292,27 @@ a:focus-visible,button:focus-visible{outline:3px solid $accent;outline-offset:3p
 
     final publishedPages = data.pages.where((p) => p.published).toList();
     final homePage = publishedPages.where((p) => p.slug == 'home').firstOrNull;
-    final homeTitle = homePage?.title ?? 'Home';
-    final navLinks = publishedPages
-        .where((p) => p.slug != 'home')
-        .map((p) => '<a href="/${_escapeHtml(p.slug)}/">${_escapeHtml(p.title)}</a>')
-        .join('');
+    final homeTitle = homePage?.title ?? (dir == 'rtl' ? 'خانه' : 'Home');
+    final navItems = <String>[];
+    for (final p in publishedPages) {
+      if (p.slug == 'home') continue;
+      navItems.add('<a href="/${_escapeHtml(p.slug)}/">${_escapeHtml(p.title)}</a>');
+    }
+    for (final c in data.collections) {
+      final colLink = '<a href="/${_escapeHtml(c.slug)}/">${_escapeHtml(c.name)}</a>';
+      var inserted = false;
+      for (var idx = 0; idx < navItems.length; idx++) {
+        if (navItems[idx].contains('/contact/')) {
+          navItems.insert(idx, colLink);
+          inserted = true;
+          break;
+        }
+      }
+      if (!inserted) {
+        navItems.add(colLink);
+      }
+    }
+    final navLinks = navItems.join('');
 
     final accent = _safeColor(tokens.accent, '#9b4937');
     final phoneHtml = data.site.phone.trim().isNotEmpty
@@ -806,6 +824,7 @@ a:focus-visible,button:focus-visible{outline:3px solid $accent;outline-offset:3p
       files[archivePath] = Uint8List.fromList(utf8.encode(html));
     }
 
+    final isFa = data.site.language.trim().toLowerCase() == 'fa';
     final publishedPages = data.pages.where((p) => p.published).toList();
     final homePage = publishedPages.where((p) => p.slug == 'home').firstOrNull;
 
@@ -822,8 +841,13 @@ a:focus-visible,button:focus-visible{outline:3px solid $accent;outline-offset:3p
 </section>${_renderBlocks(homePage.blocks, data, resolveSrc)}''';
       addHtmlRoute('/', data.site.name, data.site.tagline, homeBody);
     } else {
-      final heroTitle =
+      var heroTitle =
           data.site.tagline.isNotEmpty ? data.site.tagline : data.site.name;
+      if (data.site.name == 'AsanStarter') {
+        heroTitle = isFa
+            ? 'قالب پیش‌فرض و Starter رسمی برای راه‌اندازی سریع سایت'
+            : 'Official Starter Theme for Fast, Offline-Ready Sites';
+      }
       final firstCollection = data.collections.firstOrNull;
       final fallbackHtml = firstCollection != null
           ? _renderCollectionViewBlock(
@@ -837,9 +861,13 @@ a:focus-visible,button:focus-visible{outline:3px solid $accent;outline-offset:3p
               resolveSrc,
             )
           : '';
+      final heroLeadHtml = data.site.tagline.isNotEmpty
+          ? '<p class="hero-lead">${_escapeHtml(data.site.tagline)}</p>'
+          : '';
       final homeBody = '''<section class="hero">
   <span class="eyebrow">${_escapeHtml(data.site.name)}</span>
   <h1>${_escapeHtml(heroTitle)}</h1>
+  $heroLeadHtml
 </section>$fallbackHtml''';
       addHtmlRoute('/', data.site.name, data.site.tagline, homeBody);
     }
@@ -857,8 +885,6 @@ a:focus-visible,button:focus-visible{outline:3px solid $accent;outline-offset:3p
           '<span class="eyebrow">PAGE</span><h1>${_escapeHtml(page.title)}</h1>$descHtml${_renderBlocks(page.blocks, data, resolveSrc)}';
       addHtmlRoute('/${page.slug}/', page.title, metaDescription, pageBody);
     }
-
-    final isFa = data.site.language.trim().toLowerCase() == 'fa';
 
     // 3. Collections & items
     final dir = data.site.direction == 'rtl' ? 'rtl' : 'ltr';

@@ -11,6 +11,7 @@ import 'package:asan_studio/core/i18n/studio_localizations.dart';
 import 'package:asan_studio/main.dart';
 import 'package:asan_studio/services/ai_assistant_service.dart';
 import 'package:asan_studio/services/api_client.dart';
+import 'package:asan_studio/services/google_auth_bridge.dart';
 import 'package:asan_studio/services/github_pages_publisher.dart';
 import 'package:asan_studio/services/host_secret_store.dart';
 import 'package:asan_studio/services/local_hugo_engine.dart';
@@ -277,17 +278,19 @@ void main() {
         ),
       );
 
+      debugOverrideGoogleSignIn = () async => const GoogleAuthResult(
+            email: 'creator@gmail.com',
+            displayName: 'Creator',
+          );
+      addTearDown(() => debugOverrideGoogleSignIn = null);
+
       await tester.tap(find.text('Trigger AI'));
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('google_account_email_input')), findsOneWidget);
+      expect(find.byKey(const ValueKey('google_signin_oauth_button')), findsOneWidget);
       expect(find.byKey(const ValueKey('account_connections_panel')), findsNothing);
 
-      await tester.enterText(
-        find.byKey(const ValueKey('google_account_email_input')),
-        'creator@gmail.com',
-      );
-      await tester.tap(find.byKey(const ValueKey('google_account_save_button')));
+      await tester.tap(find.byKey(const ValueKey('google_signin_oauth_button')));
       await tester.pumpAndSettle();
 
       expect(lastGateResult, isTrue);
@@ -297,7 +300,7 @@ void main() {
       lastGateResult = null;
       await tester.tap(find.text('Trigger AI'));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('google_account_email_input')), findsNothing);
+      expect(find.byKey(const ValueKey('google_signin_oauth_button')), findsNothing);
       expect(lastGateResult, isTrue);
     });
 
@@ -359,20 +362,23 @@ void main() {
       );
 
       // Tapping Theme AI while signed out prompts Google sign-in first.
+      debugOverrideGoogleSignIn = () async => const GoogleAuthResult(
+            email: 'creator@gmail.com',
+            displayName: 'Creator',
+          );
+      addTearDown(() => debugOverrideGoogleSignIn = null);
+
       await tester.tap(find.text('Open Theme AI'));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('google_account_email_input')), findsOneWidget);
-      await tester.enterText(
-        find.byKey(const ValueKey('google_account_email_input')),
-        'creator@gmail.com',
-      );
-      await tester.tap(find.byKey(const ValueKey('google_account_save_button')));
+      expect(find.byKey(const ValueKey('google_signin_oauth_button')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('google_signin_oauth_button')));
       await tester.pumpAndSettle();
 
       await tester.enterText(
-        find.byKey(const ValueKey('ai_theme_prompt_input')),
+        find.byKey(const ValueKey('ai_theme_chat_input')),
         'Warm editorial gallery theme',
       );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('ai_theme_submit_btn')));
       await tester.pumpAndSettle();
 
@@ -383,7 +389,7 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('ai_theme_connect_github_btn')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('ai_theme_gh_username_input')), findsOneWidget);
+      expect(find.byKey(const ValueKey('gh_oauth_signin_btn')), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('ai_theme_done_btn')));
       await tester.pumpAndSettle();

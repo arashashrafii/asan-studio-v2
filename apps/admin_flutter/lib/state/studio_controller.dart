@@ -16,6 +16,7 @@ import '../services/bundled_sample_assets.dart';
 import '../services/content_mutations.dart';
 import '../services/file_export_helper.dart';
 import '../services/ftp_publisher.dart';
+import '../services/github_oauth_service.dart';
 import '../services/github_pages_publisher.dart';
 import '../services/local_hugo_engine.dart';
 import '../services/offline_media_service.dart';
@@ -132,10 +133,12 @@ class StudioController extends ChangeNotifier {
   String get selectedPublishProviderId => publishing.selectedProviderId;
   CloudflareStatus? get cloudflareStatus => publishing.cloudflareStatus;
   GitHubPagesStatus? get gitHubStatus => publishing.gitHubStatus;
+  GitHubRepoSyncStatus? get gitHubSyncStatus => publishing.gitHubSyncStatus;
   ArvanCloudStatus? get arvanStatus => publishing.arvanStatus;
   FtpStatus? get ftpStatus => publishing.ftpStatus;
   bool get isGitHubConnected => publishing.isGitHubConnected;
   bool get hasGitHubToken => publishing.hasGitHubToken;
+  GitHubOAuthStatus? get gitHubOAuthStatus => publishing.gitHubOAuthStatus;
   bool get gitHubOAuthConfigured => publishing.gitHubOAuthConfigured;
   String? get gitHubOAuthCallbackUrl => publishing.gitHubOAuthCallbackUrl;
   bool get isArvanConnected => publishing.isArvanConnected;
@@ -150,11 +153,14 @@ class StudioController extends ChangeNotifier {
       publishing.publishedUrlFor(providerId);
   Stream<String> get cloudflareIncomingCallbacks =>
       publishing.cloudflareIncomingCallbacks;
+  Stream<String> get gitHubIncomingCallbacks =>
+      publishing.gitHubIncomingCallbacks;
   String? get localBuildDir => publishing.localBuildDir;
   String? get publishProgressMessage => publishing.progressMessage;
   String? get publishError => publishing.lastError;
   String? get publishRetryAction => publishing.lastFailedAction;
   bool get hasPendingCloudflareAuth => publishing.hasPendingCloudflareAuth;
+  bool get hasPendingGitHubAuth => publishing.hasPendingGitHubAuth;
   String get derivedCloudflareProjectName =>
       _content == null ? '' : _cloudflareProjectName(_content!.site.name);
   bool get canPublishCloudflare => publishing.canPublish(
@@ -1112,35 +1118,47 @@ class StudioController extends ChangeNotifier {
         contentBundle = decoded;
       }
 
-      final rawContent = contentBundle['content'] is Map<String, dynamic>
-          ? contentBundle['content'] as Map<String, dynamic>
-          : contentBundle;
-      final restored = ContentV2.fromJson(rawContent);
-      if (contentBundle['offlineMedia'] is Map<String, dynamic>) {
-        await mediaService.importMediaMap(
-          contentBundle['offlineMedia'] as Map<String, dynamic>,
-        );
-      }
+      await _applyRestoredPayload(
+        contentBundle: contentBundle,
+        backupManifest: backupManifest,
+        restoredThemeFiles: restoredThemeFiles,
+        activityLog: _l10n.t('msg.backupRestoreLog'),
+        successMessage: _l10n.t('overview.backupRestored'),
+      );
+    });
+  }
 
-      InstalledTheme? restoredSelectedTheme;
+  Future<void> _applyRestoredPayload({
+    Map<String, dynamic>? contentBundle,
+    Map<String, dynamic>? backupManifest,
+    required Map<String, Map<String, Uint8List>> restoredThemeFiles,
+    bool applyContent = true,
+    bool applyThemes = true,
+    required String activityLog,
+    required String successMessage,
+  }) async {
+    InstalledTheme? restoredSelectedTheme;
+    if (contentBundle != null || backupManifest != null) {
       final rawSelectedTheme =
-          contentBundle['selectedTheme'] ?? backupManifest?['selectedTheme'];
+          contentBundle?['selectedTheme'] ?? backupManifest?['selectedTheme'];
       if (rawSelectedTheme is Map<String, dynamic>) {
         restoredSelectedTheme = InstalledTheme.fromJson(rawSelectedTheme);
       }
+    }
 
-      final manifestThemeMeta = <String, InstalledTheme>{};
-      final rawThemesList = backupManifest?['themes'];
-      if (rawThemesList is List) {
-        for (final entry in rawThemesList.whereType<Map<String, dynamic>>()) {
-          final parsed = InstalledTheme.fromJson(entry);
-          if (parsed.id.isNotEmpty) {
-            manifestThemeMeta[parsed.id] = parsed.copyWith(status: 'installed');
-          }
+    final manifestThemeMeta = <String, InstalledTheme>{};
+    final rawThemesList = backupManifest?['themes'];
+    if (rawThemesList is List) {
+      for (final entry in rawThemesList.whereType<Map<String, dynamic>>()) {
+        final parsed = InstalledTheme.fromJson(entry);
+        if (parsed.id.isNotEmpty) {
+          manifestThemeMeta[parsed.id] = parsed.copyWith(status: 'installed');
         }
       }
+    }
 
-      final restoredThemes = <InstalledTheme>[];
+    final restoredThemes = <InstalledTheme>[];
+    if (applyThemes) {
       for (final entry in restoredThemeFiles.entries) {
         final themeId = entry.key;
         final themeFiles = entry.value;
@@ -1188,12 +1206,13 @@ class StudioController extends ChangeNotifier {
         await offlineStore.writeCustomThemes(byId.values.toList());
       }
 
-      if (restoredSelectedTheme != null) {
+      if (restoredSelectedTheme != null || restoredThemes.isNotEmpty) {
+        final targetTheme = restoredSelectedTheme ?? restoredThemes.first;
         final matchingRestored = restoredThemes
-            .where((t) => t.id == restoredSelectedTheme!.id)
+            .where((t) => t.id == targetTheme.id)
             .firstOrNull;
         _selectedTheme =
-            matchingRestored ?? restoredSelectedTheme.copyWith(status: 'installed');
+            matchingRestored ?? targetTheme.copyWith(status: 'installed');
         await store.writeOfflineTheme(_selectedTheme);
         for (final t in restoredThemes) {
           if (!_installedThemes.any((item) => item.id == t.id)) {
@@ -1205,23 +1224,36 @@ class StudioController extends ChangeNotifier {
           }
         }
       }
+    }
 
+    if (applyContent && contentBundle != null) {
+      final rawContent = contentBundle['content'] is Map<String, dynamic>
+          ? contentBundle['content'] as Map<String, dynamic>
+          : contentBundle;
+      final restored = ContentV2.fromJson(rawContent);
+      if (contentBundle['offlineMedia'] is Map<String, dynamic>) {
+        await mediaService.importMediaMap(
+          contentBundle['offlineMedia'] as Map<String, dynamic>,
+        );
+      }
       _content = restored;
       _dirty = false;
-      _buildContent = null;
-      _buildThemeId = null;
-      _buildFiles = null;
-      _previewAvailable = false;
-      publishing.setCloudflareBuildFiles({});
-      _previewRevision++;
       await store.writePendingSync(false);
       await store.writeOfflineContent(restored);
       await store.writeDraft(null);
       _savedSnapshot = restored;
+      _needsSetup = false;
       await refreshMediaStats();
-      await _record('restore', _l10n.t('msg.backupRestoreLog'));
-      showMessage(_l10n.t('overview.backupRestored'));
-    });
+    }
+
+    _buildContent = null;
+    _buildThemeId = null;
+    _buildFiles = null;
+    _previewAvailable = false;
+    publishing.setCloudflareBuildFiles({});
+    _previewRevision++;
+    await _record('restore', activityLog);
+    showMessage(successMessage);
   }
 
   // ---- Hugo Build & Cloudflare Publish (delegated to PublishingController) ----
@@ -1253,6 +1285,16 @@ class StudioController extends ChangeNotifier {
   Future<void> loadGitHubOAuthStatus() async {
     await publishing.loadGitHubOAuthStatus();
     notifyListeners();
+  }
+
+  Future<void> loadGitHubState() async {
+    try {
+      await publishing.loadGitHubState();
+    } catch (_) {
+      // The Publish screen displays the retryable error from publishing.
+    } finally {
+      notifyListeners();
+    }
   }
 
   Future<void> loadCloudflareState() async {
@@ -1491,6 +1533,33 @@ class StudioController extends ChangeNotifier {
         );
         showMessage(_l10n.t('msg.ghConnected'));
       },
+      showError: false,
+      clearPreviousMessage: true,
+    );
+  }
+
+  Future<void> completeGitHubCallback(
+    String callbackUrl, {
+    String? repoName,
+    String? branch,
+  }) async {
+    await _runBusy(
+      () async {
+        await publishing.completeGitHubCallback(
+          callbackUrl,
+          repoName: repoName,
+          branch: branch,
+        );
+        showMessage(_l10n.t('msg.ghConnected'));
+      },
+      showError: false,
+      clearPreviousMessage: true,
+    );
+  }
+
+  Future<void> cancelPendingGitHubAuth() async {
+    await _runBusy(
+      publishing.cancelPendingGitHubAuth,
       showError: false,
       clearPreviousMessage: true,
     );
@@ -1828,50 +1897,103 @@ class StudioController extends ChangeNotifier {
     showMessage(_l10n.t('ai.themeSourceZipReady'));
   }
 
-  Future<CloudflarePublishResult> backupThemeAndDataToGitHub({
+  /// Builds deterministic theme source + CMS data files for GitHub Sync / Diff.
+  Future<Map<String, Uint8List>> buildGitHubSyncFiles({
     InstalledTheme? theme,
-    String? repoName,
   }) async {
     if (_content != null) {
       await flushDraft();
     }
     final targetTheme = theme ?? _selectedTheme;
-    final backupFiles = <String, Uint8List>{};
+    final syncFiles = <String, Uint8List>{};
 
     final themeFiles = await readInstalledThemeFiles(targetTheme.id);
     if (themeFiles.isEmpty) {
-      backupFiles['themes/${targetTheme.id}/theme.json'] = Uint8List.fromList(
-        utf8.encode('${const JsonEncoder.withIndent('  ').convert(targetTheme.toJson())}\n'),
+      syncFiles['themes/${targetTheme.id}/theme.json'] = Uint8List.fromList(
+        utf8.encode(
+          '${const JsonEncoder.withIndent('  ').convert(targetTheme.toJson())}\n',
+        ),
       );
     } else {
       themeFiles.forEach((relPath, bytes) {
-        backupFiles['themes/${targetTheme.id}/$relPath'] = bytes;
+        syncFiles['themes/${targetTheme.id}/$relPath'] = bytes;
       });
     }
 
     if (_content != null) {
       final bundle = {
         'version': 2,
-        'exportedAt': DateTime.now().toIso8601String(),
         'selectedTheme': targetTheme.toJson(),
         'content': _content!.toJson(),
         'offlineMedia': mediaService.exportMediaMap(),
       };
-      backupFiles['backup/studio-content.json'] = Uint8List.fromList(
+      syncFiles['backup/studio-content.json'] = Uint8List.fromList(
         utf8.encode('${const JsonEncoder.withIndent('  ').convert(bundle)}\n'),
       );
     }
+
+    final manifest = {
+      'version': 3,
+      'format': 'asan-studio-full-backup',
+      'selectedThemeId': targetTheme.id,
+      'selectedTheme': targetTheme.toJson(),
+      'themes': [targetTheme.toJson()],
+    };
+    syncFiles['asan-studio-backup.json'] = Uint8List.fromList(
+      utf8.encode('${const JsonEncoder.withIndent('  ').convert(manifest)}\n'),
+    );
+
+    return syncFiles;
+  }
+
+  Future<GitHubRepoSyncStatus?> inspectGitHubSync({
+    String? repoName,
+    String branch = 'main',
+    InstalledTheme? theme,
+  }) async {
+    final siteTitle = _content?.site.name ?? 'asan-studio-site';
+    final localFiles = await buildGitHubSyncFiles(theme: theme);
+    try {
+      final status = await publishing.inspectGitHubSyncStatus(
+        derivedRepoSlug: _cloudflareProjectName(siteTitle),
+        repoNameOverride: repoName,
+        branch: branch,
+        localFiles: localFiles,
+      );
+      notifyListeners();
+      return status;
+    } catch (_) {
+      notifyListeners();
+      rethrow;
+    }
+  }
+
+  Future<CloudflarePublishResult> backupThemeAndDataToGitHub({
+    InstalledTheme? theme,
+    String? repoName,
+    String branch = 'main',
+    String? commitMessage,
+    bool createPrivate = false,
+  }) async {
+    final targetTheme = theme ?? _selectedTheme;
+    final backupFiles = await buildGitHubSyncFiles(theme: targetTheme);
 
     _busy = true;
     notifyListeners();
     try {
       final siteTitle = _content?.site.name ?? 'asan-studio-site';
+      final effectiveMsg = (commitMessage != null && commitMessage.trim().isNotEmpty)
+          ? commitMessage.trim()
+          : 'Update theme source & site data via Asan Studio';
       final result = publishing.hasGitHubToken
           ? await publishing.backupGitHub(
               files: backupFiles,
               derivedRepoSlug: _cloudflareProjectName(siteTitle),
               repoNameOverride: repoName,
-              branch: 'main',
+              branch: branch,
+              commitMessage: effectiveMsg,
+              createPrivate: createPrivate,
+              pruneThemePrefix: 'themes/${targetTheme.id}',
               onProgress: notifyListeners,
             )
           : await _aiService.backupGitHubFallback(
@@ -1879,16 +2001,77 @@ class StudioController extends ChangeNotifier {
               githubUsername: gitHubStatus?.username,
               siteName: siteTitle,
               repoName: repoName,
-              branch: 'main',
+              branch: branch,
               files: backupFiles,
             );
+      if (publishing.hasGitHubToken) {
+        try {
+          await publishing.inspectGitHubSyncStatus(
+            derivedRepoSlug: _cloudflareProjectName(siteTitle),
+            repoNameOverride: result.projectName ?? repoName,
+            branch: branch,
+            localFiles: backupFiles,
+          );
+        } catch (_) {}
+      }
       await _record('backup', 'GitHub (${result.projectName ?? 'repo'})');
       showMessage(
-        _l10n.tf('ai.themeBackupSuccess', {
-          'repo': result.projectName ?? 'GitHub',
-        }),
+        result.message ??
+            _l10n.tf('ai.themeBackupSuccess', {
+              'repo': result.projectName ?? 'GitHub',
+            }),
       );
       return result;
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<GitHubPullResult> pullThemeAndDataFromGitHub({
+    required String repoFullName,
+    String? branch,
+    bool includeContent = true,
+    bool includeThemes = true,
+  }) async {
+    _cancelPendingDraftWrite();
+    _busy = true;
+    notifyListeners();
+    try {
+      final pulled = await publishing.pullGitHub(
+        repoFullName: repoFullName,
+        branch: branch,
+        onProgress: notifyListeners,
+      );
+      if (includeContent &&
+          pulled.contentBundle == null &&
+          (!includeThemes || pulled.themeBundles.isEmpty)) {
+        throw ApiException(_l10n.t('github.pullEmptyError'));
+      }
+      await _applyRestoredPayload(
+        contentBundle: includeContent ? pulled.contentBundle : null,
+        backupManifest: pulled.backupManifest,
+        restoredThemeFiles:
+            includeThemes ? pulled.themeBundles : const {},
+        applyContent: includeContent && pulled.contentBundle != null,
+        applyThemes: includeThemes && pulled.themeBundles.isNotEmpty,
+        activityLog: 'GitHub Pull (${pulled.repoFullName}@${pulled.branch})',
+        successMessage: _l10n.tf('github.pullSuccess', {
+          'repo': pulled.repoFullName,
+          'branch': pulled.branch,
+        }),
+      );
+      try {
+        final localFiles = await buildGitHubSyncFiles();
+        await publishing.inspectGitHubSyncStatus(
+          derivedRepoSlug:
+              _cloudflareProjectName(_content?.site.name ?? 'asan-studio-site'),
+          repoNameOverride: pulled.repoFullName,
+          branch: pulled.branch,
+          localFiles: localFiles,
+        );
+      } catch (_) {}
+      return pulled;
     } finally {
       _busy = false;
       notifyListeners();

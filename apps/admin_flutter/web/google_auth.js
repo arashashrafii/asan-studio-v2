@@ -64,6 +64,12 @@
           error: 'Google Sign-In popup was blocked by your browser. Please allow popups for this site and try again.',
         });
       }
+      if (code === 'auth/unauthorized-domain') {
+        return JSON.stringify({
+          cancelled: false,
+          error: `This domain (${window.location.hostname}) is not authorized in Firebase Authentication yet. Authorize it in Firebase Auth > Settings > Authorized domains.`,
+        });
+      }
       return JSON.stringify({
         cancelled: false,
         error: err?.message ? String(err.message) : 'Google Sign-In failed.',

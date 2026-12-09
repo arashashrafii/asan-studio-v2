@@ -12,9 +12,9 @@ import 'package:asan_studio/screens/dashboard_shell.dart';
 import 'package:asan_studio/screens/page_editor_screen.dart';
 import 'package:asan_studio/screens/pages_screen.dart';
 import 'package:asan_studio/services/api_client.dart';
+import 'package:asan_studio/services/google_auth_bridge.dart';
 import 'package:asan_studio/services/offline_media_service.dart';
 import 'package:asan_studio/services/offline_store.dart';
-import 'package:asan_studio/services/personal_site_sample.dart';
 import 'package:asan_studio/state/studio_controller.dart';
 import 'package:asan_studio/widgets/ai_field_chat_sheet.dart';
 import 'package:asan_studio/widgets/help_dialog.dart';
@@ -120,72 +120,64 @@ void main() {
     return controller;
   }
 
-  for (final withSample in [false, true]) {
-    testWidgets('Offline setup persists the site (sample: $withSample)', (
-      tester,
-    ) async {
-      await tester.binding.setSurfaceSize(const Size(393, 800));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      final controller = await createTestController(fresh: true);
-      await tester.pumpWidget(StudioAdminApp(controller: controller));
-      await tester.pumpAndSettle();
+  testWidgets('Offline setup persists the site with chosen theme and sample content', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(393, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final controller = await createTestController(fresh: true);
+    await tester.pumpWidget(StudioAdminApp(controller: controller));
+    await tester.pumpAndSettle();
 
-      expect(tester.takeException(), isNull);
-      expect(controller.needsSetup, isTrue);
-      expect(controller.localeCode, 'en');
-      expect(find.byType(LanguageSelectorButton), findsOneWidget);
-      expect(find.text('Set Up Asan Studio').hitTestable(), findsOneWidget);
-      expect(find.text('Empty Site'), findsOneWidget);
-      expect(find.text('Sample Data'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    expect(controller.needsSetup, isTrue);
+    expect(controller.localeCode, 'en');
+    expect(find.byType(LanguageSelectorButton), findsOneWidget);
+    expect(find.text('Set Up Asan Studio').hitTestable(), findsOneWidget);
+    expect(find.text('Start with Theme'), findsOneWidget);
 
-      final previews = find.byType(Image).hitTestable();
-      expect(previews, findsAtLeastNWidgets(1));
-      expect(tester.getSize(previews.first).width, greaterThan(200));
-      final starter = find.widgetWithText(ListTile, 'AsanStarter');
-      final corporate = find.widgetWithText(ListTile, 'Corporate');
-      expect(starter, findsOneWidget);
-      expect(corporate, findsNothing);
-      expect(tester.widget<ListTile>(starter).selected, isFalse);
-      await tester.ensureVisible(starter);
-      await tester.tap(starter);
-      await tester.pumpAndSettle();
-      expect(tester.widget<ListTile>(starter).selected, isTrue);
-      final sample = withSample
-          ? await tester.runAsync(createPersonalSiteSample)
-          : null;
-      final continueButton = find.text(withSample ? 'Sample Data' : 'Empty Site');
-      await tester.ensureVisible(continueButton);
-      await tester.runAsync(() async {
-        final finished = Completer<void>();
-        void onChange() {
-          if (!controller.busy && !finished.isCompleted) finished.complete();
-        }
+    final previews = find.byType(Image).hitTestable();
+    expect(previews, findsAtLeastNWidgets(1));
+    expect(tester.getSize(previews.first).width, greaterThan(200));
+    final starter = find.widgetWithText(ListTile, 'AsanStarter');
+    final corporate = find.widgetWithText(ListTile, 'Corporate');
+    expect(starter, findsOneWidget);
+    expect(corporate, findsNothing);
+    expect(tester.widget<ListTile>(starter).selected, isFalse);
+    await tester.ensureVisible(starter);
+    await tester.tap(starter);
+    await tester.pumpAndSettle();
+    expect(tester.widget<ListTile>(starter).selected, isTrue);
 
-        controller.addListener(onChange);
-        try {
-          await tester.tap(continueButton);
-          await finished.future.timeout(const Duration(seconds: 5));
-        } finally {
-          controller.removeListener(onChange);
-        }
-      });
-      await tester.pumpAndSettle();
-
-      expect(controller.needsSetup, isFalse);
-      final saved = (await OfflineStore().readOfflineContent())!;
-      if (sample != null) {
-        expect(saved.toJson(), sample.toJson());
-      } else {
-        expect(saved.pages, isEmpty);
-        expect(saved.collections, isEmpty);
-        expect(saved.items, isEmpty);
+    final continueButton = find.text('Start with Theme');
+    await tester.ensureVisible(continueButton);
+    await tester.runAsync(() async {
+      final finished = Completer<void>();
+      void onChange() {
+        if (!controller.busy && !finished.isCompleted) finished.complete();
       }
-      expect(validateContentV2(saved), isEmpty);
-      await controller.init();
-      expect(controller.needsSetup, isFalse);
-      expect(controller.content!.toJson(), saved.toJson());
+
+      controller.addListener(onChange);
+      try {
+        await tester.tap(continueButton);
+        await finished.future.timeout(const Duration(seconds: 5));
+      } finally {
+        controller.removeListener(onChange);
+      }
     });
-  }
+    await tester.pumpAndSettle();
+
+    expect(controller.needsSetup, isFalse);
+    final saved = (await OfflineStore().readOfflineContent())!;
+    expect(saved.site.name, 'AsanStarter');
+    expect(saved.pages, isNotEmpty);
+    expect(saved.collections, isNotEmpty);
+    expect(saved.items, isNotEmpty);
+    expect(validateContentV2(saved), isEmpty);
+    await controller.init();
+    expect(controller.needsSetup, isFalse);
+    expect(controller.content!.toJson(), saved.toJson());
+  });
 
   testWidgets('Default UI language is English (LTR) and switches dynamically to Persian (RTL) across screens', (
     tester,
@@ -420,9 +412,9 @@ void main() {
 
     await tester.tap(find.widgetWithText(ChoiceChip, 'GitHub Pages'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('gh_username_input')), findsOneWidget);
-    expect(find.byKey(const ValueKey('gh_fallback_publish_btn')), findsOneWidget);
-    expect(find.text('Repository Name (optional)'), findsNothing);
+    expect(find.byKey(const ValueKey('gh_oauth_signin_btn')), findsOneWidget);
+    expect(find.byKey(const ValueKey('gh_username_input')), findsNothing);
+    expect(find.widgetWithText(ChoiceChip, 'Access Token'), findsNothing);
 
     await tester.tap(find.widgetWithText(ChoiceChip, 'ArvanCloud Object Storage'));
     await tester.pumpAndSettle();
@@ -640,12 +632,14 @@ void main() {
     await tester.tap(sendBtn);
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('google_account_email_input')), findsOneWidget);
-    await tester.enterText(
-      find.byKey(const ValueKey('google_account_email_input')),
-      'artist@gmail.com',
-    );
-    await tester.tap(find.byKey(const ValueKey('google_account_save_button')));
+    debugOverrideGoogleSignIn = () async => const GoogleAuthResult(
+          email: 'artist@gmail.com',
+          displayName: 'Artist',
+        );
+    addTearDown(() => debugOverrideGoogleSignIn = null);
+
+    expect(find.byKey(const ValueKey('google_signin_oauth_button')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('google_signin_oauth_button')));
     await tester.pumpAndSettle();
 
     expect(controller.accountEmail, 'artist@gmail.com');

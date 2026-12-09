@@ -3,10 +3,11 @@ import '../core/i18n/studio_localizations.dart';
 import '../core/theme/design_tokens.dart';
 import '../models/content_v2.dart';
 import '../models/theme_config.dart';
+import '../services/ai_assistant_service.dart';
 import '../state/studio_controller.dart';
 import 'account_signin_dialog.dart';
-import 'ai_field_chat_sheet.dart';
-import '../services/ai_assistant_service.dart';
+import 'github_sync_panel.dart';
+import 'studio_ui.dart';
 
 class _ChatBubble {
   final String role;
@@ -62,6 +63,11 @@ class _AiThemeWorkflowDialogState extends State<_AiThemeWorkflowDialog> {
   String? _error;
   String? _pendingPrompt;
   bool _readyToBuild = false;
+  InstalledTheme? _createdTheme;
+  bool _showGitHubForm = false;
+  bool _backupBusy = false;
+  String? _backupError;
+  String? _backupSuccess;
 
   @override
   void initState() {
@@ -73,6 +79,9 @@ class _AiThemeWorkflowDialogState extends State<_AiThemeWorkflowDialog> {
         text: l10n.t('ai.themeWorkflowIntro'),
       ),
     );
+    if (widget.controller.isGitHubConnected) {
+      _showGitHubForm = true;
+    }
   }
 
   @override
@@ -127,7 +136,12 @@ class _AiThemeWorkflowDialogState extends State<_AiThemeWorkflowDialog> {
   }
 
   Future<void> _buildAndApplyTheme([String? promptOverride]) async {
-    final prompt = (promptOverride ?? _pendingPrompt ?? _messages.last.text).trim();
+    final typedPrompt = _inputCtrl.text.trim();
+    final prompt = (promptOverride ??
+            (typedPrompt.isNotEmpty ? typedPrompt : null) ??
+            _pendingPrompt ??
+            _messages.last.text)
+        .trim();
     if (prompt.isEmpty || _loading) return;
 
     setState(() {
@@ -145,7 +159,10 @@ class _AiThemeWorkflowDialogState extends State<_AiThemeWorkflowDialog> {
         chatHistory: history,
       );
       if (!mounted) return;
-      Navigator.of(context).pop(created);
+      setState(() {
+        _loading = false;
+        _createdTheme = created;
+      });
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -155,10 +172,138 @@ class _AiThemeWorkflowDialogState extends State<_AiThemeWorkflowDialog> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
+  Future<void> _downloadZipBackup() async {
+    if (_backupBusy) return;
+    setState(() {
+      _backupBusy = true;
+      _backupError = null;
+      _backupSuccess = null;
+    });
+    try {
+      await widget.controller.downloadBackup();
+      if (!mounted) return;
+      setState(() {
+        _backupBusy = false;
+        _backupSuccess = context.l10n.t('msg.backupDownloadLog');
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _backupBusy = false;
+        _backupError = e.toString();
+      });
+    }
+  }
+
+  Widget _buildBackupGuideDialog(BuildContext context) {
     final l10n = context.l10n;
     final scheme = Theme.of(context).colorScheme;
+    final ctrl = widget.controller;
+    final created = _createdTheme!;
+    final ghConnected = ctrl.isGitHubConnected;
+
+    return AlertDialog(
+      key: const ValueKey('ai_theme_backup_guide_dialog'),
+      title: Row(
+        children: [
+          Icon(Icons.check_circle_outline_rounded, color: scheme.primary),
+          const SizedBox(width: StudioSpacing.sm),
+          Expanded(
+            child: Text(
+              l10n.t('ai.themeBackupTitle'),
+            ),
+          ),
+        ],
+      ),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                l10n.tf('ai.themeBackupDesc', {'name': created.name}),
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+              ),
+              const SizedBox(height: StudioSpacing.md),
+              Wrap(
+                spacing: StudioSpacing.sm,
+                runSpacing: StudioSpacing.sm,
+                children: [
+                  OutlinedButton.icon(
+                    key: const ValueKey('ai_theme_download_zip_btn'),
+                    onPressed: _backupBusy ? null : _downloadZipBackup,
+                    icon: const Icon(Icons.folder_zip_outlined, size: 18),
+                    label: Text(l10n.t('ai.themeDownloadSourceZip')),
+                  ),
+                  FilledButton.tonalIcon(
+                    key: const ValueKey('ai_theme_connect_github_btn'),
+                    onPressed: _backupBusy
+                        ? null
+                        : () => setState(() => _showGitHubForm = true),
+                    icon: const Icon(Icons.cloud_upload_outlined, size: 18),
+                    label: Text(
+                      ghConnected
+                          ? l10n.t('ai.themeBackupToGitHub')
+                          : l10n.t('ai.themeConnectAndBackup'),
+                    ),
+                  ),
+                ],
+              ),
+              if (_showGitHubForm) ...[
+                const SizedBox(height: StudioSpacing.md),
+                GitHubSyncPanel(
+                  controller: ctrl,
+                  themeOverride: _createdTheme,
+                  showPagesPublishButton: false,
+                ),
+              ],
+              if (_backupBusy) ...[
+                const SizedBox(height: StudioSpacing.sm),
+                const LinearProgressIndicator(),
+              ],
+              if (_backupSuccess != null) ...[
+                const SizedBox(height: StudioSpacing.sm),
+                StudioAlertBanner(
+                  tone: StudioTone.success,
+                  message: _backupSuccess!,
+                ),
+              ],
+              if (_backupError != null) ...[
+                const SizedBox(height: StudioSpacing.sm),
+                StudioAlertBanner(
+                  tone: StudioTone.danger,
+                  message: _backupError!,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        FilledButton(
+          key: const ValueKey('ai_theme_done_btn'),
+          onPressed: _backupBusy
+              ? null
+              : () => Navigator.of(context).pop(_createdTheme),
+          child: Text(l10n.t('ai.themeBackupDone')),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_createdTheme != null) {
+      return _buildBackupGuideDialog(context);
+    }
+    final l10n = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+    final canBuildDirectly =
+        _readyToBuild || _inputCtrl.text.trim().isNotEmpty;
 
     return AlertDialog(
       title: Row(
@@ -168,8 +313,9 @@ class _AiThemeWorkflowDialogState extends State<_AiThemeWorkflowDialog> {
           Expanded(child: Text(l10n.t('ai.themeDialogTitle'))),
         ],
       ),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 580, maxHeight: 520),
+      content: SizedBox(
+        width: 560,
+        height: 460,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -254,6 +400,7 @@ class _AiThemeWorkflowDialogState extends State<_AiThemeWorkflowDialog> {
                     decoration: InputDecoration(
                       hintText: l10n.t('ai.themePromptHint'),
                     ),
+                    onChanged: (_) => setState(() {}),
                     onSubmitted: (_) => _sendUserMessage(),
                   ),
                 ),
@@ -280,7 +427,7 @@ class _AiThemeWorkflowDialogState extends State<_AiThemeWorkflowDialog> {
           onPressed: _loading ? null : () => Navigator.of(context).pop(),
           child: Text(l10n.t('app.cancel')),
         ),
-        if (_readyToBuild)
+        if (canBuildDirectly)
           FilledButton.icon(
             key: const ValueKey('ai_theme_submit_btn'),
             onPressed: _loading ? null : () => _buildAndApplyTheme(),

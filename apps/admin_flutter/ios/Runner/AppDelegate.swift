@@ -6,15 +6,21 @@ import UIKit
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   static let sharedOAuthBridge = CloudflareOAuthIOSBridge()
+  static let sharedGitHubOAuthBridge = GitHubOAuthIOSBridge()
 
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    if let url = launchOptions?[.url] as? URL {
+      _ = AppDelegate.sharedGitHubOAuthBridge.handleIncomingUrl(url)
+      _ = AppDelegate.sharedOAuthBridge.handleIncomingUrl(url)
+    }
     if let userActivityDict = launchOptions?[.userActivityDictionary] as? [AnyHashable: Any],
        let activity = userActivityDict["UIApplicationLaunchOptionsUserActivityKey"] as? NSUserActivity,
        let webpageURL = activity.webpageURL {
       _ = AppDelegate.sharedOAuthBridge.handleIncomingUrl(webpageURL)
+      _ = AppDelegate.sharedGitHubOAuthBridge.handleIncomingUrl(webpageURL)
     }
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
@@ -23,6 +29,9 @@ import UIKit
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "CloudflareOAuthIOSBridge") {
       AppDelegate.sharedOAuthBridge.bind(messenger: registrar.messenger())
+    }
+    if let ghRegistrar = engineBridge.pluginRegistry.registrar(forPlugin: "GitHubOAuthIOSBridge") {
+      AppDelegate.sharedGitHubOAuthBridge.bind(messenger: ghRegistrar.messenger())
     }
   }
 
@@ -33,7 +42,8 @@ import UIKit
   ) -> Bool {
     if userActivity.activityType == NSUserActivityTypeBrowsingWeb,
        let url = userActivity.webpageURL,
-       AppDelegate.sharedOAuthBridge.handleIncomingUrl(url) {
+       (AppDelegate.sharedOAuthBridge.handleIncomingUrl(url) ||
+        AppDelegate.sharedGitHubOAuthBridge.handleIncomingUrl(url)) {
       return true
     }
     return super.application(
@@ -48,7 +58,8 @@ import UIKit
     open url: URL,
     options: [UIApplication.OpenURLOptionsKey: Any] = [:]
   ) -> Bool {
-    if AppDelegate.sharedOAuthBridge.handleIncomingUrl(url) {
+    if AppDelegate.sharedGitHubOAuthBridge.handleIncomingUrl(url) ||
+       AppDelegate.sharedOAuthBridge.handleIncomingUrl(url) {
       return true
     }
     return super.application(app, open: url, options: options)
@@ -325,5 +336,176 @@ final class CloudflareOAuthIOSBridge: NSObject, ASWebAuthenticationPresentationC
       kSecAttrAccount as String: key,
     ]
     SecItemDelete(query as CFDictionary)
+  }
+}
+
+final class GitHubOAuthIOSBridge: NSObject, ASWebAuthenticationPresentationContextProviding {
+  private let channelName = "com.asanstudio/github_oauth"
+  private var channel: FlutterMethodChannel?
+  private var authSession: ASWebAuthenticationSession?
+  private var pendingResult: FlutterResult?
+  private var pendingCallback: String?
+  private var awaitingResume = false
+  private var becomeActiveObserver: NSObjectProtocol?
+
+  func bind(messenger: FlutterBinaryMessenger) {
+    let methodChannel = FlutterMethodChannel(name: channelName, binaryMessenger: messenger)
+    channel = methodChannel
+    methodChannel.setMethodCallHandler { [weak self] call, result in
+      self?.handleMethodCall(call, result: result)
+    }
+    if becomeActiveObserver == nil {
+      becomeActiveObserver = NotificationCenter.default.addObserver(
+        forName: UIApplication.didBecomeActiveNotification,
+        object: nil,
+        queue: .main
+      ) { [weak self] _ in
+        self?.handleApplicationDidBecomeActive()
+      }
+    }
+  }
+
+  func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    if let keyWindow = scenes.flatMap({ $0.windows }).first(where: { $0.isKeyWindow }) {
+      return keyWindow
+    }
+    if let firstWindow = scenes.flatMap({ $0.windows }).first {
+      return firstWindow
+    }
+    return ASPresentationAnchor()
+  }
+
+  func handleIncomingUrl(_ url: URL) -> Bool {
+    guard isGitHubOAuthCallback(url) else { return false }
+    let rawUrl = url.absoluteString
+    awaitingResume = false
+    if let result = pendingResult {
+      pendingResult = nil
+      pendingCallback = nil
+      authSession?.cancel()
+      authSession = nil
+      DispatchQueue.main.async {
+        result(rawUrl)
+      }
+    } else {
+      pendingCallback = rawUrl
+      DispatchQueue.main.async { [weak self] in
+        self?.channel?.invokeMethod("oauth.onCallback", arguments: rawUrl)
+      }
+    }
+    return true
+  }
+
+  private func handleApplicationDidBecomeActive() {
+    guard awaitingResume, pendingResult != nil else { return }
+    awaitingResume = false
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
+      guard let self = self, let result = self.pendingResult, self.pendingCallback == nil else {
+        return
+      }
+      self.pendingResult = nil
+      result(nil)
+    }
+  }
+
+  private func handleMethodCall(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    let args = call.arguments as? [String: Any] ?? [:]
+    switch call.method {
+    case "oauth.launch":
+      guard let rawUrl = args["url"] as? String,
+            let authUri = URL(string: rawUrl),
+            authUri.scheme == "https",
+            authUri.host == "github.com",
+            authUri.path == "/login/oauth/authorize" else {
+        result(FlutterError(code: "GITHUB_OAUTH_ERROR", message: "Unexpected GitHub OAuth URL", details: nil))
+        return
+      }
+      guard let components = URLComponents(url: authUri, resolvingAgainstBaseURL: false),
+            let redirectParam = components.queryItems?.first(where: { $0.name == "redirect_uri" })?.value,
+            let redirectUri = URL(string: redirectParam),
+            (redirectUri.scheme == "https" ||
+             (redirectUri.scheme == "http" && (redirectUri.host == "localhost" || redirectUri.host == "127.0.0.1"))) else {
+        result(FlutterError(code: "GITHUB_OAUTH_ERROR", message: "Invalid GitHub OAuth redirect_uri", details: nil))
+        return
+      }
+
+      pendingCallback = nil
+      pendingResult = result
+      launchSession(authUri: authUri)
+
+    case "oauth.cancel":
+      awaitingResume = false
+      authSession?.cancel()
+      authSession = nil
+      if let resultToFinish = pendingResult {
+        pendingResult = nil
+        resultToFinish(nil)
+      }
+      result(nil)
+
+    case "oauth.takeCallback":
+      let callback = pendingCallback
+      pendingCallback = nil
+      if let callback = callback, let uri = URL(string: callback), isGitHubOAuthCallback(uri) {
+        result(callback)
+      } else {
+        result(nil)
+      }
+
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  private func launchSession(authUri: URL) {
+    let session = ASWebAuthenticationSession(
+      url: authUri,
+      callbackURLScheme: "asanstudio"
+    ) { [weak self] callbackURL, _ in
+      guard let self = self else { return }
+      self.authSession = nil
+      let finishedResult = self.pendingResult
+      self.pendingResult = nil
+      if let callbackURL = callbackURL, self.isGitHubOAuthCallback(callbackURL) {
+        finishedResult?(callbackURL.absoluteString)
+      } else if let pending = self.pendingCallback {
+        self.pendingCallback = nil
+        finishedResult?(pending)
+      } else {
+        finishedResult?(nil)
+      }
+    }
+    session.presentationContextProvider = self
+    session.prefersEphemeralWebBrowserSession = false
+    authSession = session
+    if !session.start() {
+      authSession = nil
+      openInExternalBrowser(authUri)
+    }
+  }
+
+  private func openInExternalBrowser(_ authUri: URL) {
+    awaitingResume = true
+    UIApplication.shared.open(authUri, options: [:]) { [weak self] success in
+      guard let self = self, !success else { return }
+      self.awaitingResume = false
+      let finishedResult = self.pendingResult
+      self.pendingResult = nil
+      finishedResult?(FlutterError(
+        code: "GITHUB_OAUTH_ERROR",
+        message: "Could not launch Safari for GitHub login",
+        details: nil
+      ))
+    }
+  }
+
+  private func isGitHubOAuthCallback(_ uri: URL) -> Bool {
+    guard let scheme = uri.scheme?.lowercased(), scheme == "asanstudio",
+          let host = uri.host?.lowercased(), host == "github-oauth",
+          uri.fragment == nil else {
+      return false
+    }
+    return uri.path == "/callback" || uri.path == "/callback/"
   }
 }

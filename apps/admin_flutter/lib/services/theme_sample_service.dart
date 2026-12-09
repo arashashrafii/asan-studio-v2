@@ -191,6 +191,9 @@ class ThemeSampleService {
 
       final slug = parts.isEmpty ? 'home' : parts.first;
       final isHome = slug == 'home';
+      if (isHome && val['hasHomePage'] == false) {
+        continue;
+      }
       final pageId = 'page-$slug';
       final pageTitle = isHome
           ? (val['heroTitle'] as String? ?? val['title'] as String? ?? (isFa ? 'خانه' : 'Home')).trim()

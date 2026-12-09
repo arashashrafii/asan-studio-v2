@@ -68,6 +68,7 @@ const Map<String, String> enStrings = {
       'Pick a theme, import from GitHub or .zip, or create one with AI.',
   'setup.createEmpty': 'Empty Site',
   'setup.createSample': 'Sample Data',
+  'setup.startWithTheme': 'Start with Theme',
   'setup.siteInitActivity': 'Initial site setup',
   'setup.siteCreatedMessage': 'Website initialized locally on this device.',
   'setup.noThemesHint': 'Default AsanStarter theme will be used.',
@@ -725,7 +726,72 @@ const Map<String, String> enStrings = {
   'publish.ghCreateRepoPrivateLabel': 'Private repository',
   'publish.ghCreateRepoSubmit': 'Create & Select',
   'publish.ghOAuthNotConfiguredHint':
-      'GitHub OAuth is not configured on this server yet. Connect using an Access Token or Public Username, or set GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET with this callback URL:',
+      'To enable 1-click GitHub Sign-In on this server, set GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET with this Authorization callback URL:',
   'publish.ghPublicUsernameReadOnlyNote':
       'Connected with public username only — you can browse public repos. Sign in with GitHub or use an Access Token to access private repos and publish directly.',
+
+  // AI Workflow Chat Intros & Actions
+  'ai.themeWorkflowIntro':
+      'Describe the visual style, colors, typography, and layout mood for your site theme. I will refine the spec with you before building.',
+  'ai.buildThemeAction': 'Build & Apply Theme',
+  'ai.pageWorkflowIntro':
+      'Tell me the purpose of this page and what sections it needs. I will plan the layout and blocks with you.',
+  'ai.buildPageAction': 'Create Page Now',
+  'ai.collectionWorkflowIntro':
+      'Describe the collections you want (e.g., Projects, Articles, Gallery) or paste raw JSON/CSV/notes when using Import mode.',
+  'ai.buildCollectionAction': 'Create Collections',
+
+  // AI-Studio-Style GitHub Connection & Push/Update/Pull Sync
+  'github.syncSectionTitle': 'GitHub Source & Data Sync',
+  'github.syncSectionSubtitle':
+      'Push your theme source and site data to GitHub, commit updates, or pull remote changes anytime.',
+  'github.syncBranchLabel': 'Source Sync Branch',
+  'github.commitMsgLabel': 'Commit Message (optional)',
+  'github.commitMsgHint': 'Update theme source & site data via Asan Studio',
+  'github.pushUpdateBtn': 'Push / Update to GitHub',
+  'github.pullBtn': 'Pull from GitHub',
+  'github.checkSyncBtn': 'Check Sync Status',
+  'github.statusUpToDate': 'Synced with GitHub ({count} files unchanged)',
+  'github.statusChangesReady': '{count} local change(s) ready to push',
+  'github.statusNewRepo': 'Repository "{repo}" will be created on first push',
+  'github.statusNewBranch': 'Branch "{branch}" will be initialized on first push',
+  'github.lastCommitInfo': 'Latest commit on {branch}: {msg}',
+  'github.createPrivateRepoOnPush': 'Create as private repository if new',
+  'github.pullConfirmTitle': 'Pull Changes from GitHub?',
+  'github.pullConfirmDesc':
+      'This fetches the latest theme source and site content from {repo} ({branch}) and updates your local studio.',
+  'github.pullConfirmAction': 'Pull & Apply',
+  'github.pullSuccess':
+      'Pulled latest theme source & site data from {repo} ({branch}).',
+  'github.pullEmptyError':
+      'No Asan Studio theme or backup data found in the selected GitHub branch.',
+  'github.createTokenLink': 'Create GitHub Token (pre-filled scopes)',
+  'github.copyCallbackUrl': 'Copy Callback URL',
+  'github.callbackCopied': 'Callback URL copied.',
+  'github.openRepoLink': 'Open on GitHub',
+  'github.syncPushPullHint':
+      'Sign in with GitHub or connect an Access Token to push updates, pull changes, and publish private or public repositories.',
+  'github.includesBothHint':
+      'Includes active theme ({theme}) + pages, collections & media.',
+  'github.tabPush': 'Push / Update',
+  'github.tabPull': 'Pull Changes',
+  'github.panelTitle': 'GitHub sync',
+  'github.signInHeading': 'Sign in to GitHub',
+  'github.signInBody':
+      'Signing in to GitHub gives you organized storage for your themes and site data, seamless syncing, and one-click publishing to GitHub Pages.',
+  'github.signInContinueBtn': 'Sign in to GitHub to continue',
+  'github.accountLabel': 'GitHub account',
+  'github.switchAccount': 'Switch account',
+  'github.repositoriesLabel': 'Repository',
+  'github.newRepoNameLabel': 'New repository name',
+  'github.createRepoBtn': 'Create Repository',
+  'github.syncHeading': 'Sync to GitHub',
+  'github.bidirectionalNote':
+      'Changes from Asan Studio will be synced to GitHub, and vice versa.',
+  'github.manualOAuthTitle': 'Complete GitHub Sign-In',
+  'github.manualOAuthDesc':
+      'If you approved GitHub access in your browser but did not return automatically, paste the callback link below:',
+  'github.manualOAuthLabel': 'GitHub Callback Link',
+  'github.manualOAuthBtn': 'Complete Sign-In',
+  'github.repoCreatedMsg': 'Repository "{repo}" created and selected.',
 };

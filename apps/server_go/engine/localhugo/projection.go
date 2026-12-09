@@ -71,6 +71,24 @@ func ProjectStudioData(content ContentV2, tokens map[string]string, year int) (*
 			})
 		}
 	}
+	for _, col := range content.Collections {
+		entry := map[string]string{
+			"slug":  col.Slug,
+			"title": col.Name,
+		}
+		inserted := false
+		for idx, nav := range navPages {
+			slug := nav["slug"]
+			if slug == "contact" || slug == "fa/contact" {
+				navPages = slices.Insert(navPages, idx, entry)
+				inserted = true
+				break
+			}
+		}
+		if !inserted {
+			navPages = append(navPages, entry)
+		}
+	}
 	homeTitle := "Home"
 	if isFa {
 		homeTitle = "خانه"
@@ -82,7 +100,7 @@ func ProjectStudioData(content ContentV2, tokens map[string]string, year int) (*
 	routes := make(map[string]any)
 	routeMeta := make([]ProjectedRouteMeta, 0)
 
-	projectHomeRoute(content, homePage, routes, &routeMeta)
+	projectHomeRoute(content, homePage, isFa, routes, &routeMeta)
 	projectPageRoutes(content, publishedPages, routes, &routeMeta)
 	projectCollectionRoutes(content, dir, isFa, routes, &routeMeta)
 	projectFallbackRoute(content, routes, &routeMeta)
@@ -109,7 +127,7 @@ func ProjectStudioData(content ContentV2, tokens map[string]string, year int) (*
 	}, nil
 }
 
-func projectHomeRoute(content ContentV2, homePage *PageV2, routes map[string]any, routeMeta *[]ProjectedRouteMeta) {
+func projectHomeRoute(content ContentV2, homePage *PageV2, isFa bool, routes map[string]any, routeMeta *[]ProjectedRouteMeta) {
 	if homePage != nil {
 		hasManualDesc := homePage.Description.Source == "manual" && strings.TrimSpace(homePage.Description.Value) != ""
 		routes["/"] = map[string]any{
@@ -123,7 +141,13 @@ func projectHomeRoute(content ContentV2, homePage *PageV2, routes map[string]any
 		}
 	} else {
 		heroTitle := content.Site.Tagline
-		if strings.TrimSpace(heroTitle) == "" {
+		if content.Site.Name == "AsanStarter" {
+			if isFa {
+				heroTitle = "قالب پیش‌فرض و Starter رسمی برای راه‌اندازی سریع سایت"
+			} else {
+				heroTitle = "Official Starter Theme for Fast, Offline-Ready Sites"
+			}
+		} else if strings.TrimSpace(heroTitle) == "" {
 			heroTitle = content.Site.Name
 		}
 		var fallbackCol any
@@ -399,6 +423,9 @@ func StageHugoWorkspace(themeDir, sourceDir string, projection *StudioProjection
 	}
 	if err := os.WriteFile(filepath.Join(sourceDir, "assets", "studio.json"), studioBytes, 0600); err != nil {
 		return fmt.Errorf("write assets/studio.json: %w", err)
+	}
+	if err := os.WriteFile(filepath.Join(sourceDir, "assets", "studio.fa.json"), studioBytes, 0600); err != nil {
+		return fmt.Errorf("write assets/studio.fa.json: %w", err)
 	}
 
 	for _, page := range projection.Pages {
@@ -700,7 +727,7 @@ func projectCollectionViewBlock(b PageBlockV2, content ContentV2) map[string]any
 	}
 
 	cards := make([]any, 0, len(matching))
-	for _, item := range matching {
+	for idx, item := range matching {
 		var thumb *MediaRef
 		if col.Kind == "gallery" {
 			thumb = itemThumbnail(*col, item)
@@ -711,10 +738,21 @@ func projectCollectionViewBlock(b PageBlockV2, content ContentV2) map[string]any
 		if thumb != nil {
 			imgMap = projectMediaRef(*thumb)
 		}
+		date := ""
+		for _, f := range col.Fields {
+			if f.Type == "text" && f.Format == "plain" && (strings.Contains(f.Label, "تاریخ") || strings.Contains(strings.ToLower(f.Label), "date")) {
+				if v, ok := item.Values[f.ID]; ok && v != nil {
+					date = fmt.Sprint(v)
+				}
+				break
+			}
+		}
 		cards = append(cards, map[string]any{
+			"index":       idx,
 			"href":        fmt.Sprintf("/%s/%s/", col.RouteBase, item.Slug),
 			"image":       imgMap,
 			"title":       item.Title,
+			"date":        date,
 			"showExcerpt": col.Kind == "content",
 			"excerpt":     collectionItemDescription(*col, item),
 		})
