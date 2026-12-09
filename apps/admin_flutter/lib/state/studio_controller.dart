@@ -135,6 +135,9 @@ class StudioController extends ChangeNotifier {
   ArvanCloudStatus? get arvanStatus => publishing.arvanStatus;
   FtpStatus? get ftpStatus => publishing.ftpStatus;
   bool get isGitHubConnected => publishing.isGitHubConnected;
+  bool get hasGitHubToken => publishing.hasGitHubToken;
+  bool get gitHubOAuthConfigured => publishing.gitHubOAuthConfigured;
+  String? get gitHubOAuthCallbackUrl => publishing.gitHubOAuthCallbackUrl;
   bool get isArvanConnected => publishing.isArvanConnected;
   bool get isFtpConfigured => publishing.isFtpConfigured;
   bool get cloudflareOAuthConfigured => api.cloudflareOAuthConfigured;
@@ -1247,6 +1250,11 @@ class StudioController extends ChangeNotifier {
     }
   }
 
+  Future<void> loadGitHubOAuthStatus() async {
+    await publishing.loadGitHubOAuthStatus();
+    notifyListeners();
+  }
+
   Future<void> loadCloudflareState() async {
     try {
       await publishing.loadCloudflareState();
@@ -1469,6 +1477,46 @@ class StudioController extends ChangeNotifier {
                 : _l10n.t('msg.cfPublishedUploaded')),
       );
     });
+  }
+
+  Future<void> connectGitHubWithOAuth({
+    String? repoName,
+    String? branch,
+  }) async {
+    await _runBusy(
+      () async {
+        await publishing.connectGitHubWithOAuth(
+          repoName: repoName,
+          branch: branch,
+        );
+        showMessage(_l10n.t('msg.ghConnected'));
+      },
+      showError: false,
+      clearPreviousMessage: true,
+    );
+  }
+
+  Future<void> selectGitHubRepository(String repoName) async {
+    await publishing.selectGitHubRepository(repoName);
+    notifyListeners();
+  }
+
+  Future<GitHubRepoSummary?> createGitHubRepository({
+    required String repoName,
+    bool isPrivate = false,
+  }) async {
+    GitHubRepoSummary? created;
+    await _runBusy(
+      () async {
+        created = await publishing.createGitHubRepository(
+          repoName: repoName,
+          isPrivate: isPrivate,
+        );
+      },
+      showError: false,
+      clearPreviousMessage: true,
+    );
+    return created;
   }
 
   Future<void> connectGitHubByUsername({

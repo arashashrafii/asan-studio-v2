@@ -1227,7 +1227,9 @@ async function handleFallbackGitHubPublish(req, res) {
     return sendJson(res, 400, { error: 'No static build files supplied.' });
   }
   const identity = hasUsername ? githubUsername : googleEmail;
-  const customRepo = String(body.repoName || '').trim().toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
+  const customRepoRaw = String(body.repoName || '').trim();
+  const customRepoPart = customRepoRaw.includes('/') ? customRepoRaw.split('/').pop() : customRepoRaw;
+  const customRepo = customRepoPart.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
   const repoName = customRepo || deriveUserScopedSlug(identity, body.siteName || 'site', 'asan');
   const branch = String(body.branch || 'gh-pages').trim() || 'gh-pages';
 
@@ -1268,7 +1270,9 @@ async function handleFallbackGitHubBackup(req, res) {
     return sendJson(res, 400, { error: 'No backup files supplied.' });
   }
   const identity = hasUsername ? githubUsername : googleEmail;
-  const customRepo = String(body.repoName || '').trim().toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
+  const customRepoRaw = String(body.repoName || '').trim();
+  const customRepoPart = customRepoRaw.includes('/') ? customRepoRaw.split('/').pop() : customRepoRaw;
+  const customRepo = customRepoPart.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
   const repoName = customRepo || deriveUserScopedSlug(identity, `${body.siteName || 'site'}-backup`, 'asan');
   const branch = String(body.branch || 'main').trim() || 'main';
 
@@ -1284,6 +1288,286 @@ async function handleFallbackGitHubBackup(req, res) {
     commitMessage: `Back up Asan Studio theme & content (${identity})`,
   });
   return sendJson(res, 200, result);
+}
+
+const githubOAuthStates = new Map();
+const githubOAuthSessions = new Map();
+
+function pruneExpiringMap(map, maxSize = 200) {
+  const now = Date.now();
+  for (const [k, v] of map.entries()) {
+    if (!v || v.expiresAt <= now) {
+      map.delete(k);
+    }
+  }
+  while (map.size > maxSize) {
+    const oldestKey = map.keys().next().value;
+    if (oldestKey === undefined) break;
+    map.delete(oldestKey);
+  }
+}
+
+function escapeHtmlText(value) {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function getGitHubOAuthConfig() {
+  const clientId = (process.env.GITHUB_OAUTH_CLIENT_ID || '').trim();
+  const clientSecret = (process.env.GITHUB_OAUTH_CLIENT_SECRET || '').trim();
+  return {
+    clientId,
+    clientSecret,
+    configured: Boolean(clientId && clientSecret),
+  };
+}
+
+function getGitHubOAuthCallbackUrl(req) {
+  const explicit = (process.env.GITHUB_OAUTH_REDIRECT_URI || '').trim();
+  if (explicit) return explicit;
+  const appUrl = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
+  if (appUrl) return `${appUrl}/api/github-oauth/callback`;
+  const originHeader = String(req.headers.origin || '').trim().replace(/\/+$/, '');
+  if (originHeader) return `${originHeader}/api/github-oauth/callback`;
+  const fwdHost = String(req.headers['x-forwarded-host'] || '')
+    .split(',')[0]
+    .trim();
+  const host = fwdHost || String(req.headers.host || '127.0.0.1:3000').trim();
+  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() || (host.startsWith('127.0.0.1') || host.startsWith('localhost') ? 'http' : 'https');
+  return `${proto}://${host}/api/github-oauth/callback`;
+}
+
+function renderGitHubOAuthCallbackHtml({ ok, title, message, payload }) {
+  const safePayloadJson = JSON.stringify(payload || {}).replace(/</g, '\\u003c');
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>${escapeHtmlText(title)}</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; padding: 2rem; max-width: 480px; margin: 2rem auto; color: #1f2328; background: #f6f8fa; line-height: 1.5; }
+    .card { background: #fff; border: 1px solid #d0d7de; border-radius: 12px; padding: 1.5rem; }
+    h1 { font-size: 1.125rem; margin: 0 0 0.5rem; color: ${ok ? '#1a7f37' : '#cf222e'}; }
+    p { margin: 0; font-size: 0.95rem; color: #57606a; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>${escapeHtmlText(title)}</h1>
+    <p>${escapeHtmlText(message)}</p>
+  </div>
+  <script>
+    (function () {
+      var payload = ${safePayloadJson};
+      try {
+        if (window.opener && !window.opener.closed) {
+          window.opener.postMessage(JSON.stringify(payload), '*');
+        }
+      } catch (e) {}
+      try {
+        if (typeof BroadcastChannel !== 'undefined') {
+          var ch = new BroadcastChannel('asan-github-oauth');
+          ch.postMessage(JSON.stringify(payload));
+          setTimeout(function () { ch.close(); }, 1000);
+        }
+      } catch (e) {}
+      setTimeout(function () { window.close(); }, 600);
+    })();
+  </script>
+</body>
+</html>`;
+}
+
+async function handleGitHubOAuthStatus(req, res) {
+  const { configured } = getGitHubOAuthConfig();
+  return sendJson(res, 200, {
+    configured,
+    callbackUrl: getGitHubOAuthCallbackUrl(req),
+  });
+}
+
+async function handleGitHubOAuthUrl(req, res) {
+  const { clientId, configured } = getGitHubOAuthConfig();
+  const callbackUrl = getGitHubOAuthCallbackUrl(req);
+  if (!configured) {
+    return sendJson(res, 501, {
+      code: 'GITHUB_OAUTH_NOT_CONFIGURED',
+      callbackUrl,
+      error:
+        'GitHub OAuth is not configured on the server yet. Set GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET or use a Personal Access Token.',
+    });
+  }
+  pruneExpiringMap(githubOAuthStates);
+  const state = crypto.randomBytes(24).toString('base64url');
+  githubOAuthStates.set(state, {
+    redirectUri: callbackUrl,
+    expiresAt: Date.now() + 10 * 60 * 1000,
+  });
+  const params = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: callbackUrl,
+    scope: 'repo read:user',
+    state,
+  });
+  return sendJson(res, 200, {
+    url: `https://github.com/login/oauth/authorize?${params.toString()}`,
+    state,
+    callbackUrl,
+  });
+}
+
+async function handleGitHubOAuthCallback(req, res) {
+  const parsedUrl = new URL(req.url || '/', 'http://127.0.0.1');
+  const code = (parsedUrl.searchParams.get('code') || '').trim();
+  const state = (parsedUrl.searchParams.get('state') || '').trim();
+  const oauthError = (parsedUrl.searchParams.get('error_description') || parsedUrl.searchParams.get('error') || '').trim();
+
+  const sendHtml = (statusCode, opts) => {
+    res.writeHead(statusCode, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+    });
+    res.end(renderGitHubOAuthCallbackHtml(opts));
+  };
+
+  if (oauthError) {
+    return sendHtml(400, {
+      ok: false,
+      title: 'GitHub sign-in cancelled',
+      message: oauthError,
+      payload: { type: 'asan-github-oauth-callback', state, error: oauthError },
+    });
+  }
+
+  pruneExpiringMap(githubOAuthStates);
+  const savedState = state ? githubOAuthStates.get(state) : null;
+  if (!savedState || savedState.expiresAt <= Date.now()) {
+    return sendHtml(400, {
+      ok: false,
+      title: 'Invalid or expired OAuth state',
+      message: 'Please close this window and click Sign in with GitHub again.',
+      payload: {
+        type: 'asan-github-oauth-callback',
+        state,
+        error: 'Invalid or expired GitHub OAuth state. Please try again.',
+      },
+    });
+  }
+  githubOAuthStates.delete(state);
+
+  if (!code) {
+    return sendHtml(400, {
+      ok: false,
+      title: 'Missing authorization code',
+      message: 'GitHub did not return an authorization code.',
+      payload: {
+        type: 'asan-github-oauth-callback',
+        state,
+        error: 'Missing GitHub authorization code.',
+      },
+    });
+  }
+
+  const { clientId, clientSecret, configured } = getGitHubOAuthConfig();
+  if (!configured) {
+    return sendHtml(500, {
+      ok: false,
+      title: 'GitHub OAuth not configured',
+      message: 'Server OAuth credentials are missing.',
+      payload: {
+        type: 'asan-github-oauth-callback',
+        state,
+        error: 'GitHub OAuth is not configured on the server.',
+      },
+    });
+  }
+
+  try {
+    const tokenResp = await fetch('https://github.com/login/oauth/access_token', {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        client_id: clientId,
+        client_secret: clientSecret,
+        code,
+        redirect_uri: savedState.redirectUri,
+      }),
+    });
+    const tokenJson = await tokenResp.json().catch(() => ({}));
+    const accessToken = String(tokenJson.access_token || '').trim();
+    if (!tokenResp.ok || !accessToken) {
+      const msg = String(tokenJson.error_description || tokenJson.error || 'Token exchange failed');
+      throw new Error(msg);
+    }
+
+    const userResp = await fetch('https://api.github.com/user', {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'User-Agent': 'asan-studio',
+      },
+    });
+    const userJson = await userResp.json().catch(() => ({}));
+    const username = String(userJson.login || '').trim();
+    if (!userResp.ok || !username) {
+      throw new Error('Could not verify GitHub user account.');
+    }
+
+    pruneExpiringMap(githubOAuthSessions);
+    const sessionCode = crypto.randomBytes(24).toString('base64url');
+    githubOAuthSessions.set(sessionCode, {
+      accessToken,
+      username,
+      state,
+      expiresAt: Date.now() + 2 * 60 * 1000,
+    });
+
+    return sendHtml(200, {
+      ok: true,
+      title: `Connected as @${username}`,
+      message: 'You can close this window and return to Asan Studio.',
+      payload: {
+        type: 'asan-github-oauth-callback',
+        sessionCode,
+        state,
+      },
+    });
+  } catch (err) {
+    return sendHtml(500, {
+      ok: false,
+      title: 'GitHub connection failed',
+      message: String(err?.message || err || 'Token exchange failed'),
+      payload: {
+        type: 'asan-github-oauth-callback',
+        state,
+        error: String(err?.message || err || 'GitHub token exchange failed.'),
+      },
+    });
+  }
+}
+
+async function handleGitHubOAuthExchange(req, res) {
+  const body = await readJsonBody(req);
+  const sessionCode = String(body.sessionCode || '').trim();
+  const state = String(body.state || '').trim();
+  pruneExpiringMap(githubOAuthSessions);
+  const entry = sessionCode ? githubOAuthSessions.get(sessionCode) : null;
+  if (!entry || entry.expiresAt <= Date.now() || !state || entry.state !== state) {
+    return sendJson(res, 400, { error: 'Invalid or expired GitHub OAuth session.' });
+  }
+  githubOAuthSessions.delete(sessionCode);
+  return sendJson(res, 200, {
+    accessToken: entry.accessToken,
+    username: entry.username,
+  });
 }
 
 function proxyToGo(req, res, goPort) {
@@ -1339,7 +1623,9 @@ export function createAiGatewayHandler({ goPort }) {
       return serveFirebaseConfig(res);
     }
     const isNodeRoute =
-      pathname.startsWith('/api/ai/') || pathname.startsWith('/api/fallback-publish/');
+      pathname.startsWith('/api/ai/') ||
+      pathname.startsWith('/api/fallback-publish/') ||
+      pathname.startsWith('/api/github-oauth/');
 
     if (!isNodeRoute) {
       return proxyToGo(req, res, goPort);
@@ -1350,6 +1636,22 @@ export function createAiGatewayHandler({ goPort }) {
     }
 
     try {
+      if (req.method === 'GET' && pathname === '/api/github-oauth/status') {
+        return await handleGitHubOAuthStatus(req, res);
+      }
+      if (req.method === 'GET' && pathname === '/api/github-oauth/url') {
+        return await handleGitHubOAuthUrl(req, res);
+      }
+      if (
+        req.method === 'GET' &&
+        (pathname === '/api/github-oauth/callback' ||
+          pathname === '/api/github-oauth/callback/')
+      ) {
+        return await handleGitHubOAuthCallback(req, res);
+      }
+      if (req.method === 'POST' && pathname === '/api/github-oauth/exchange') {
+        return await handleGitHubOAuthExchange(req, res);
+      }
       if (req.method === 'GET' && pathname === '/api/ai/status') {
         return sendJson(res, 200, {
           available: Boolean(getGeminiApiKey()),

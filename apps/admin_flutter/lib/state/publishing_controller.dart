@@ -9,6 +9,7 @@ import '../core/interfaces/studio_interfaces.dart';
 import '../services/api_client.dart';
 import '../services/arvan_cloud_publisher.dart';
 import '../services/ftp_publisher.dart';
+import '../services/github_oauth_service.dart';
 import '../services/github_pages_publisher.dart';
 
 /// Coordinates destination selection, Hugo local static builds, and multi-host incremental deployments (SRP / DIP).
@@ -109,6 +110,7 @@ class PublishingController {
 
   final PublishingApiGateway api;
   final GitHubPagesPublisher gitHub;
+  final GitHubOAuthService gitHubOAuth;
   final ArvanCloudPublisher arvan;
   final FtpPublisher ftp;
 
@@ -116,6 +118,7 @@ class PublishingController {
   String selectedProviderId = 'cloudflare-pages';
   CloudflareStatus? cloudflareStatus;
   GitHubPagesStatus? gitHubStatus;
+  GitHubOAuthStatus? gitHubOAuthStatus;
   ArvanCloudStatus? arvanStatus;
   FtpStatus? ftpStatus;
   List<CloudflareProject> cloudflareProjects = const [];
@@ -132,9 +135,11 @@ class PublishingController {
   PublishingController({
     required this.api,
     GitHubPagesPublisher? gitHub,
+    GitHubOAuthService? gitHubOAuth,
     ArvanCloudPublisher? arvan,
     FtpPublisher? ftp,
   }) : gitHub = gitHub ?? GitHubPagesPublisher(),
+       gitHubOAuth = gitHubOAuth ?? GitHubOAuthService(),
        arvan = arvan ?? ArvanCloudPublisher(),
        ftp = ftp ?? FtpPublisher();
 
@@ -256,6 +261,9 @@ class PublishingController {
   Future<void> loadAllHostStates() async {
     await _loadPersistedPublishedUrls();
     try {
+      gitHubOAuthStatus = await gitHubOAuth.getStatus();
+    } catch (_) {}
+    try {
       gitHubStatus = await gitHub.loadStatus();
     } catch (_) {}
     try {
@@ -265,6 +273,12 @@ class PublishingController {
       ftpStatus = await ftp.loadStatus();
     } catch (_) {}
     await loadCloudflareState();
+  }
+
+  Future<void> loadGitHubOAuthStatus() async {
+    try {
+      gitHubOAuthStatus = await gitHubOAuth.getStatus();
+    } catch (_) {}
   }
 
   Future<void> loadCloudflareState() async {
@@ -556,6 +570,60 @@ class PublishingController {
   }
 
   bool get hasGitHubToken => gitHub.hasToken;
+  bool get gitHubOAuthConfigured => gitHubOAuthStatus?.configured == true;
+  String? get gitHubOAuthCallbackUrl => gitHubOAuthStatus?.callbackUrl;
+
+  Future<GitHubPagesStatus> connectGitHubWithOAuth({
+    String? repoName,
+    String? branch,
+  }) async {
+    clearError();
+    progressMessage = 'Opening GitHub authorization popup...';
+    try {
+      final result = await gitHubOAuth.connectWithPopup();
+      gitHubStatus = await gitHub.connect(
+        token: result.accessToken,
+        repoName: repoName,
+        branch: branch,
+        authMode: 'oauth',
+      );
+      return gitHubStatus!;
+    } catch (e) {
+      lastError = e.toString();
+      lastFailedAction = 'connect_github_oauth';
+      rethrow;
+    } finally {
+      progressMessage = null;
+    }
+  }
+
+  Future<GitHubPagesStatus> selectGitHubRepository(String repoName) async {
+    clearError();
+    gitHubStatus = await gitHub.selectRepository(repoName);
+    return gitHubStatus!;
+  }
+
+  Future<GitHubRepoSummary> createGitHubRepository({
+    required String repoName,
+    bool isPrivate = false,
+  }) async {
+    clearError();
+    progressMessage = 'Creating GitHub repository...';
+    try {
+      final created = await gitHub.createRepository(
+        repoName: repoName,
+        isPrivate: isPrivate,
+      );
+      gitHubStatus = await gitHub.loadStatus();
+      return created;
+    } catch (e) {
+      lastError = e.toString();
+      lastFailedAction = 'create_github_repo';
+      rethrow;
+    } finally {
+      progressMessage = null;
+    }
+  }
 
   Future<GitHubPagesStatus> connectGitHubByUsername({
     required String username,
@@ -592,6 +660,7 @@ class PublishingController {
         token: token,
         repoName: repoName,
         branch: branch,
+        authMode: 'token',
       );
       return gitHubStatus!;
     } catch (e) {

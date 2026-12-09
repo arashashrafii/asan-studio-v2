@@ -30,6 +30,7 @@ Future<String?> showGoogleAccountSignInDialog(
   String? subtitleOverride,
 }) async {
   final l10n = context.l10n;
+  final emailCtrl = TextEditingController(text: controller.accountEmail ?? '');
   bool loading = false;
   String? errorText;
 
@@ -193,7 +194,7 @@ Future<String?> showGoogleAccountSignInDialog(
                         }
                       }
                     },
-                    child: Text(l10n.t('app.save')),
+                    child: Text(l10n.t('app.apply')),
                   ),
                 ),
                 if (errorText != null) ...[

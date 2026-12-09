@@ -14,6 +14,7 @@ class GitHubPagesStatus {
   final String? repoName;
   final String branch;
   final List<String> repositories;
+  final String? authMode; // 'oauth' | 'token' | 'username'
 
   const GitHubPagesStatus({
     required this.connected,
@@ -21,6 +22,7 @@ class GitHubPagesStatus {
     this.repoName,
     this.branch = 'gh-pages',
     this.repositories = const [],
+    this.authMode,
   });
 }
 
@@ -123,6 +125,45 @@ class GitHubPagesPublisher {
     return 'asan-studio-site';
   }
 
+  /// Resolves user input (`repo`, `owner/repo`, or GitHub URL) into explicit `(owner, repo)`.
+  static ({String owner, String repo}) resolveTargetOwnerAndRepo(
+    String? raw, {
+    required String defaultOwner,
+    required String fallbackSlug,
+  }) {
+    var input = (raw ?? '').trim();
+    if (input.startsWith('http://') || input.startsWith('https://')) {
+      final uri = Uri.tryParse(input);
+      if (uri != null &&
+          (uri.host.toLowerCase() == 'github.com' ||
+              uri.host.toLowerCase() == 'www.github.com')) {
+        final segs = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+        if (segs.length >= 2) {
+          input = '${segs[0]}/${segs[1]}';
+        }
+      }
+    }
+    if (input.endsWith('.git')) {
+      input = input.substring(0, input.length - 4);
+    }
+    input = input.replaceAll(RegExp(r'^/+|/+$'), '');
+    if (input.contains('/')) {
+      final parts = input.split('/').where((p) => p.trim().isNotEmpty).toList();
+      if (parts.length >= 2) {
+        final parsedOwner = parts.first.trim();
+        final parsedRepo = normalizeRepoName(parts[1], username: parsedOwner);
+        if (parsedOwner.isNotEmpty && parsedRepo.isNotEmpty) {
+          return (owner: parsedOwner, repo: parsedRepo);
+        }
+      }
+    }
+    final fallback = normalizeRepoName(
+      input.isNotEmpty ? input : fallbackSlug,
+      username: defaultOwner,
+    );
+    return (owner: defaultOwner, repo: fallback);
+  }
+
   Future<GitHubPagesStatus> loadStatus() async {
     final prefs = await SharedPreferences.getInstance();
     _repoName = prefs.getString(_prefRepoKey);
@@ -152,6 +193,7 @@ class GitHubPagesPublisher {
         repoName: _repoName,
         branch: _branch,
         repositories: _repositories,
+        authMode: authMode == 'oauth' ? 'oauth' : 'token',
       );
     }
 
@@ -162,6 +204,7 @@ class GitHubPagesPublisher {
         repoName: _repoName,
         branch: _branch,
         repositories: _repositories,
+        authMode: 'username',
       );
     }
 
@@ -216,7 +259,14 @@ class GitHubPagesPublisher {
     await prefs.setString(_prefUserKey, _username!);
     await prefs.setString(_prefAuthModeKey, 'username');
     if (repoName != null && repoName.trim().isNotEmpty) {
-      _repoName = normalizeRepoName(repoName, username: _username);
+      final resolved = resolveTargetOwnerAndRepo(
+        repoName,
+        defaultOwner: _username!,
+        fallbackSlug: repoName,
+      );
+      _repoName = resolved.owner == _username
+          ? resolved.repo
+          : '${resolved.owner}/${resolved.repo}';
       await prefs.setString(_prefRepoKey, _repoName!);
     }
     if (branch != null && branch.trim().isNotEmpty) {
@@ -230,6 +280,7 @@ class GitHubPagesPublisher {
       repoName: _repoName,
       branch: _branch,
       repositories: _repositories,
+      authMode: 'username',
     );
   }
 
@@ -237,20 +288,29 @@ class GitHubPagesPublisher {
     required String token,
     String? repoName,
     String? branch,
+    String authMode = 'token',
   }) async {
     final cleanToken = token.trim();
     if (cleanToken.isEmpty) {
       throw const ApiException('Please enter your GitHub access token.');
     }
+    final normalizedMode = authMode == 'oauth' ? 'oauth' : 'token';
     await _fetchUserAndRepos(cleanToken);
     await _secrets.writeSecret(_tokenKey, cleanToken);
     _cachedToken = cleanToken;
 
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_prefUserKey, _username!);
-    await prefs.setString(_prefAuthModeKey, 'token');
+    await prefs.setString(_prefAuthModeKey, normalizedMode);
     if (repoName != null && repoName.trim().isNotEmpty) {
-      _repoName = normalizeRepoName(repoName, username: _username);
+      final resolved = resolveTargetOwnerAndRepo(
+        repoName,
+        defaultOwner: _username!,
+        fallbackSlug: repoName,
+      );
+      _repoName = resolved.owner == _username
+          ? resolved.repo
+          : '${resolved.owner}/${resolved.repo}';
       await prefs.setString(_prefRepoKey, _repoName!);
     }
     if (branch != null && branch.trim().isNotEmpty) {
@@ -264,7 +324,78 @@ class GitHubPagesPublisher {
       repoName: _repoName,
       branch: _branch,
       repositories: _repositories,
+      authMode: normalizedMode,
     );
+  }
+
+  Future<GitHubPagesStatus> selectRepository(String repoName) async {
+    final trimmed = repoName.trim();
+    final prefs = await SharedPreferences.getInstance();
+    final authMode = prefs.getString(_prefAuthModeKey);
+    if (trimmed.isEmpty) {
+      _repoName = null;
+      await prefs.remove(_prefRepoKey);
+    } else if (_username != null && _username!.isNotEmpty) {
+      final resolved = resolveTargetOwnerAndRepo(
+        trimmed,
+        defaultOwner: _username!,
+        fallbackSlug: trimmed,
+      );
+      _repoName = '${resolved.owner}/${resolved.repo}';
+      await prefs.setString(_prefRepoKey, _repoName!);
+    } else {
+      _repoName = trimmed;
+      await prefs.setString(_prefRepoKey, _repoName!);
+    }
+    return GitHubPagesStatus(
+      connected: (_cachedToken != null && _cachedToken!.isNotEmpty) ||
+          (authMode == 'username' && _username != null && _username!.isNotEmpty),
+      username: _username,
+      repoName: _repoName,
+      branch: _branch,
+      repositories: _repositories,
+      authMode: authMode,
+    );
+  }
+
+  Future<GitHubRepoSummary> createRepository({
+    required String repoName,
+    bool isPrivate = false,
+    String description = 'Static site repository created by Asan Studio',
+  }) async {
+    final token = _cachedToken ?? await _secrets.readSecret(_tokenKey);
+    if (token == null || token.isEmpty) {
+      throw const ApiException('Sign in with GitHub or connect a token first.');
+    }
+    if (_username == null || _username!.isEmpty) {
+      await _fetchUserAndRepos(token);
+    }
+    final resolved = resolveTargetOwnerAndRepo(
+      repoName,
+      defaultOwner: _username!,
+      fallbackSlug: repoName,
+    );
+    final meta = await _createRepositoryOnHost(
+      owner: resolved.owner,
+      repo: resolved.repo,
+      token: token,
+      description: description,
+      isPrivate: isPrivate,
+    );
+    final created = GitHubRepoSummary.fromJson({
+      ...meta,
+      if (!meta.containsKey('full_name'))
+        'full_name': '${resolved.owner}/${resolved.repo}',
+      if (!meta.containsKey('name')) 'name': resolved.repo,
+    });
+    _repositories = [
+      created.fullName,
+      ..._repositories.where((r) => r != created.fullName),
+    ];
+    _repoName = created.fullName;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefRepoKey, _repoName!);
+    return created;
   }
 
   Future<void> disconnect() async {
@@ -341,17 +472,21 @@ class GitHubPagesPublisher {
         '/user/repos?per_page=100&sort=updated&visibility=all&affiliation=owner,collaborator,organization_member',
         token: token,
       );
-      return reposList
+      final summaries = reposList
           .whereType<Map<String, dynamic>>()
           .map(GitHubRepoSummary.fromJson)
           .where((r) => r.fullName.isNotEmpty)
           .toList();
+      _repositories = summaries.map((r) => r.fullName).toList();
+      return summaries;
     }
     final user = _username;
     if (user == null || user.isEmpty) {
       throw const ApiException('Enter your GitHub username first.');
     }
-    return listRepositoriesForUser(user);
+    final summaries = await listRepositoriesForUser(user);
+    _repositories = summaries.map((r) => r.fullName).toList();
+    return summaries;
   }
 
   Future<List<GitHubRepoSummary>> listRepositoriesForUser(String username) async {
@@ -486,19 +621,21 @@ class GitHubPagesPublisher {
     if (_username == null || _username!.isEmpty) {
       await _fetchUserAndRepos(token);
     }
-    final owner = _username!;
-    final repo = normalizeRepoName(
+    final resolved = resolveTargetOwnerAndRepo(
       (repoNameOverride?.trim().isNotEmpty ?? false)
-          ? repoNameOverride!
-          : (_repoName?.isNotEmpty == true ? _repoName! : derivedRepoSlug),
-      username: owner,
+          ? repoNameOverride
+          : _repoName,
+      defaultOwner: _username!,
+      fallbackSlug: derivedRepoSlug,
     );
+    final owner = resolved.owner;
+    final repo = resolved.repo;
     final targetBranch = branch.trim().isNotEmpty ? branch.trim() : 'gh-pages';
 
     final prefs = await SharedPreferences.getInstance();
-    _repoName = repo;
+    _repoName = '$owner/$repo';
     _branch = targetBranch;
-    await prefs.setString(_prefRepoKey, repo);
+    await prefs.setString(_prefRepoKey, _repoName!);
     await prefs.setString(_prefBranchKey, targetBranch);
 
     final sanitized = IncrementalPublishHelper.validateBuildFiles(rawFiles);
@@ -516,17 +653,12 @@ class GitHubPagesPublisher {
       repoMeta = await _requestJson('GET', '/repos/$owner/$repo', token: token);
     } on ApiException catch (e) {
       if (e.statusCode != 404) rethrow;
-      onProgress?.call('Creating new GitHub repository "$repo"...');
-      repoMeta = await _requestJson(
-        'POST',
-        '/user/repos',
+      onProgress?.call('Creating new GitHub repository "$owner/$repo"...');
+      repoMeta = await _createRepositoryOnHost(
+        owner: owner,
+        repo: repo,
         token: token,
-        body: {
-          'name': repo,
-          'private': false,
-          'auto_init': false,
-          'description': 'Static site published by Asan Studio',
-        },
+        description: 'Static site published by Asan Studio',
       );
     }
 
@@ -794,18 +926,20 @@ class GitHubPagesPublisher {
     if (_username == null || _username!.isEmpty) {
       await _fetchUserAndRepos(token);
     }
-    final owner = _username!;
-    final repo = normalizeRepoName(
+    final resolved = resolveTargetOwnerAndRepo(
       (repoNameOverride?.trim().isNotEmpty ?? false)
-          ? repoNameOverride!
-          : (_repoName?.isNotEmpty == true ? _repoName! : derivedRepoSlug),
-      username: owner,
+          ? repoNameOverride
+          : _repoName,
+      defaultOwner: _username!,
+      fallbackSlug: derivedRepoSlug,
     );
+    final owner = resolved.owner;
+    final repo = resolved.repo;
     final targetBranch = branch.trim().isNotEmpty ? branch.trim() : 'main';
 
     final prefs = await SharedPreferences.getInstance();
-    _repoName = repo;
-    await prefs.setString(_prefRepoKey, repo);
+    _repoName = '$owner/$repo';
+    await prefs.setString(_prefRepoKey, _repoName!);
 
     final preparedFiles = IncrementalPublishHelper.validateBuildFiles(files);
     if (preparedFiles.isEmpty) {
@@ -818,17 +952,12 @@ class GitHubPagesPublisher {
       repoMeta = await _requestJson('GET', '/repos/$owner/$repo', token: token);
     } on ApiException catch (e) {
       if (e.statusCode != 404) rethrow;
-      onProgress?.call('Creating GitHub repository "$repo"...');
-      repoMeta = await _requestJson(
-        'POST',
-        '/user/repos',
+      onProgress?.call('Creating GitHub repository "$owner/$repo"...');
+      repoMeta = await _createRepositoryOnHost(
+        owner: owner,
+        repo: repo,
         token: token,
-        body: {
-          'name': repo,
-          'private': false,
-          'auto_init': false,
-          'description': 'Asan Studio site, theme source & backups',
-        },
+        description: 'Asan Studio site, theme source & backups',
       );
     }
 
@@ -1023,6 +1152,31 @@ class GitHubPagesPublisher {
       unchangedFiles: unchangedPaths.length,
       deletedFiles: 0,
       message: 'Backed up ${pathsToUpload.length} file(s) to $owner/$repo ($targetBranch).',
+    );
+  }
+
+  Future<Map<String, dynamic>> _createRepositoryOnHost({
+    required String owner,
+    required String repo,
+    required String token,
+    required String description,
+    bool isPrivate = false,
+  }) async {
+    final isPersonal = _username != null &&
+        owner.toLowerCase() == _username!.toLowerCase();
+    final path = isPersonal
+        ? '/user/repos'
+        : '/orgs/${Uri.encodeComponent(owner)}/repos';
+    return _requestJson(
+      'POST',
+      path,
+      token: token,
+      body: {
+        'name': repo,
+        'private': isPrivate,
+        'auto_init': false,
+        'description': description,
+      },
     );
   }
 

@@ -39,10 +39,18 @@ class _PublishScreenState extends State<PublishScreen>
 
   // GitHub Pages fields
   final TextEditingController _ghUserController = TextEditingController();
+  final TextEditingController _ghTokenController = TextEditingController();
   final TextEditingController _ghRepoController = TextEditingController();
+  final TextEditingController _ghRepoFilterController = TextEditingController();
   final TextEditingController _ghBranchController = TextEditingController(
     text: 'gh-pages',
   );
+  String _ghAuthMode = 'oauth'; // 'oauth' | 'token' | 'username'
+  bool _ghAuthModeInitialized = false;
+  bool _ghObscureToken = true;
+  bool _ghLoadingRepos = false;
+  String? _ghRepoLoadError;
+  List<GitHubRepoSummary> _ghRepos = const [];
   bool _ghShowOptions = false;
   bool _ghHydrated = false;
 
@@ -104,6 +112,9 @@ class _PublishScreenState extends State<PublishScreen>
     await widget.controller.loadPublishStates();
     if (!mounted) return;
     _hydrateHostFields();
+    if (widget.controller.isGitHubConnected) {
+      unawaited(_loadGitHubRepos());
+    }
   }
 
   void _hydrateHostFields() {
@@ -113,6 +124,11 @@ class _PublishScreenState extends State<PublishScreen>
     if (!_cfAuthChoiceInitialized) {
       _cfUseTokenAuth = !c.cloudflareOAuthConfigured;
       _cfAuthChoiceInitialized = true;
+    }
+
+    if (!_ghAuthModeInitialized && c.gitHubStatus != null) {
+      _ghAuthMode = c.gitHubOAuthConfigured ? 'oauth' : 'token';
+      _ghAuthModeInitialized = true;
     }
 
     if (!_cfHydrated) {
@@ -199,7 +215,9 @@ class _PublishScreenState extends State<PublishScreen>
     _cfTokenController.dispose();
     _cfProjectController.dispose();
     _ghUserController.dispose();
+    _ghTokenController.dispose();
     _ghRepoController.dispose();
+    _ghRepoFilterController.dispose();
     _ghBranchController.dispose();
     _arvanAccessController.dispose();
     _arvanSecretController.dispose();
@@ -254,6 +272,66 @@ class _PublishScreenState extends State<PublishScreen>
     }
   }
 
+  Future<void> _loadGitHubRepos() async {
+    if (!widget.controller.isGitHubConnected || _ghLoadingRepos) return;
+    setState(() {
+      _ghLoadingRepos = true;
+      _ghRepoLoadError = null;
+    });
+    try {
+      final repos = await widget.controller.listGitHubRepositories();
+      if (!mounted) return;
+      setState(() {
+        _ghRepos = repos;
+        _ghLoadingRepos = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _ghRepoLoadError = e.toString();
+        _ghLoadingRepos = false;
+      });
+    }
+  }
+
+  Future<void> _submitGitHubOAuthConnect(StudioLocalizations l10n) async {
+    await widget.controller.connectGitHubWithOAuth(
+      repoName: _ghRepoController.text.trim(),
+      branch: _ghBranchController.text.trim(),
+    );
+    if (mounted && widget.controller.isGitHubConnected) {
+      final status = widget.controller.gitHubStatus;
+      if (status?.repoName != null && status!.repoName!.isNotEmpty) {
+        _ghRepoController.text = status.repoName!;
+      }
+      unawaited(_loadGitHubRepos());
+    }
+  }
+
+  Future<void> _submitGitHubTokenConnect(StudioLocalizations l10n) async {
+    final token = _ghTokenController.text.trim();
+    if (token.isEmpty) {
+      widget.controller.showMessage(
+        l10n.t('publish.ghTokenRequired'),
+        isError: true,
+      );
+      return;
+    }
+    await widget.controller.connectGitHub(
+      token: token,
+      repoName: _ghRepoController.text.trim(),
+      branch: _ghBranchController.text.trim(),
+    );
+    if (mounted && widget.controller.isGitHubConnected) {
+      _ghTokenController.clear();
+      final status = widget.controller.gitHubStatus;
+      if (status?.repoName != null && status!.repoName!.isNotEmpty) {
+        _ghRepoController.text = status.repoName!;
+      }
+      unawaited(_loadGitHubRepos());
+    }
+  }
+
   Future<void> _submitGitHubConnect(StudioLocalizations l10n) async {
     final username = _ghUserController.text.trim();
     if (username.isEmpty) {
@@ -273,6 +351,76 @@ class _PublishScreenState extends State<PublishScreen>
       if (status?.repoName != null && status!.repoName!.isNotEmpty) {
         _ghRepoController.text = status.repoName!;
       }
+      unawaited(_loadGitHubRepos());
+    }
+  }
+
+  Future<void> _showCreateGitHubRepoDialog(StudioLocalizations l10n) async {
+    final nameCtrl = TextEditingController(
+      text: widget.controller.derivedCloudflareProjectName.isNotEmpty
+          ? widget.controller.derivedCloudflareProjectName
+          : 'my-asan-site',
+    );
+    var isPrivate = false;
+    final created = await showDialog<GitHubRepoSummary>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text(l10n.t('publish.ghCreateRepoTitle')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: nameCtrl,
+                textDirection: TextDirection.ltr,
+                autofocus: true,
+                decoration: InputDecoration(
+                  labelText: l10n.t('publish.ghCreateRepoNameLabel'),
+                  hintText: 'my-asan-site',
+                ),
+              ),
+              const SizedBox(height: StudioSpacing.sm),
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                value: isPrivate,
+                onChanged: (v) => setDialogState(() => isPrivate = v),
+                title: Text(l10n.t('publish.ghCreateRepoPrivateLabel')),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(l10n.t('app.cancel')),
+            ),
+            FilledButton(
+              onPressed: () async {
+                final repo = nameCtrl.text.trim();
+                if (repo.isEmpty) return;
+                final result = await widget.controller.createGitHubRepository(
+                  repoName: repo,
+                  isPrivate: isPrivate,
+                );
+                if (ctx.mounted) {
+                  Navigator.of(ctx).pop(result);
+                }
+              },
+              child: Text(l10n.t('publish.ghCreateRepoSubmit')),
+            ),
+          ],
+        ),
+      ),
+    );
+    nameCtrl.dispose();
+    if (created != null && mounted) {
+      setState(() {
+        _ghRepoController.text = created.fullName;
+        _ghRepos = [
+          created,
+          ..._ghRepos.where((r) => r.fullName != created.fullName),
+        ];
+      });
     }
   }
 
@@ -787,24 +935,44 @@ class _PublishScreenState extends State<PublishScreen>
     required Uri? url,
     required bool hasPublishedUrl,
   }) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final status = controller.gitHubStatus;
     final connected = status?.connected == true;
     final owner = status?.username ?? '';
     final repoInput = _ghRepoController.text.trim().isNotEmpty
         ? _ghRepoController.text.trim()
         : (status?.repoName ?? controller.derivedCloudflareProjectName);
-    final normalizedRepo = GitHubPagesPublisher.normalizeRepoName(
-      repoInput,
-      username: owner.isNotEmpty ? owner : null,
-    );
+    final resolvedTarget = owner.isNotEmpty
+        ? GitHubPagesPublisher.resolveTargetOwnerAndRepo(
+            repoInput,
+            defaultOwner: owner,
+            fallbackSlug: controller.derivedCloudflareProjectName.isNotEmpty
+                ? controller.derivedCloudflareProjectName
+                : 'asan-studio-site',
+          )
+        : (
+            owner: '',
+            repo: GitHubPagesPublisher.normalizeRepoName(repoInput),
+          );
+    final targetDisplay = resolvedTarget.owner.isNotEmpty
+        ? '${resolvedTarget.owner}/${resolvedTarget.repo}'
+        : resolvedTarget.repo;
     final branch = _ghBranchController.text.trim().isNotEmpty
         ? _ghBranchController.text.trim()
         : 'gh-pages';
 
+    final filterLower = _ghRepoFilterController.text.trim().toLowerCase();
+    final filteredRepos = _ghRepos.where((r) {
+      if (filterLower.isEmpty) return true;
+      return r.fullName.toLowerCase().contains(filterLower) ||
+          r.description.toLowerCase().contains(filterLower);
+    }).toList();
+
     return StudioSectionCard(
       title: l10n.t('publish.providerGitHub'),
       subtitle: connected && owner.isNotEmpty
-          ? l10n.tf('publish.ghConnectedAccount', {'name': owner})
+          ? l10n.tf('publish.ghConnectedAccount', {'name': '@$owner'})
           : l10n.t('publish.ghSubtitle'),
       icon: Icons.code_rounded,
       trailing: StudioStatusBadge(
@@ -828,17 +996,287 @@ class _PublishScreenState extends State<PublishScreen>
               onPublish: controller.publishGitHubFallback,
             ),
             const SizedBox(height: StudioSpacing.md),
-            TextField(
-              key: const ValueKey('gh_username_input'),
-              controller: _ghUserController,
-              enabled: !controller.busy,
-              textDirection: TextDirection.ltr,
-              decoration: InputDecoration(
-                labelText: l10n.t('publish.ghUsernameLabel'),
-                hintText: l10n.t('publish.ghUsernameHint'),
-                prefixIcon: const Icon(Icons.alternate_email_rounded),
+            Wrap(
+              spacing: StudioSpacing.sm,
+              runSpacing: StudioSpacing.xs,
+              children: [
+                ChoiceChip(
+                  label: Text(l10n.t('publish.ghModeOAuth')),
+                  selected: _ghAuthMode == 'oauth',
+                  onSelected: controller.busy
+                      ? null
+                      : (_) => setState(() => _ghAuthMode = 'oauth'),
+                ),
+                ChoiceChip(
+                  label: Text(l10n.t('publish.ghModeToken')),
+                  selected: _ghAuthMode == 'token',
+                  onSelected: controller.busy
+                      ? null
+                      : (_) => setState(() => _ghAuthMode = 'token'),
+                ),
+                ChoiceChip(
+                  label: Text(l10n.t('publish.ghModeUsername')),
+                  selected: _ghAuthMode == 'username',
+                  onSelected: controller.busy
+                      ? null
+                      : (_) => setState(() => _ghAuthMode = 'username'),
+                ),
+              ],
+            ),
+            const SizedBox(height: StudioSpacing.md),
+            if (_ghAuthMode == 'oauth') ...[
+              if (!controller.gitHubOAuthConfigured) ...[
+                Container(
+                  padding: const EdgeInsets.all(StudioSpacing.md),
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerLow,
+                    borderRadius: StudioRadius.medium,
+                    border: Border.all(color: scheme.outlineVariant),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        l10n.t('publish.ghOAuthNotConfiguredHint'),
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      if ((controller.gitHubOAuthCallbackUrl ?? '').isNotEmpty) ...[
+                        const SizedBox(height: StudioSpacing.xs),
+                        SelectableText(
+                          controller.gitHubOAuthCallbackUrl!,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontFamily: 'monospace',
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: StudioSpacing.md),
+              ],
+            ] else if (_ghAuthMode == 'token') ...[
+              TextField(
+                key: const ValueKey('gh_token_input'),
+                controller: _ghTokenController,
+                enabled: !controller.busy,
+                obscureText: _ghObscureToken,
+                textDirection: TextDirection.ltr,
+                decoration: InputDecoration(
+                  labelText: l10n.t('publish.ghTokenLabel'),
+                  hintText: l10n.t('publish.ghTokenHint'),
+                  prefixIcon: const Icon(Icons.vpn_key_outlined),
+                  suffixIcon: IconButton(
+                    tooltip: _ghObscureToken
+                        ? l10n.t('app.show')
+                        : l10n.t('app.hide'),
+                    icon: Icon(
+                      _ghObscureToken
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                    ),
+                    onPressed: () =>
+                        setState(() => _ghObscureToken = !_ghObscureToken),
+                  ),
+                ),
+                onSubmitted: (_) => _submitGitHubTokenConnect(l10n),
               ),
-              onSubmitted: (_) => _submitGitHubConnect(l10n),
+              const SizedBox(height: StudioSpacing.md),
+            ] else ...[
+              TextField(
+                key: const ValueKey('gh_username_input'),
+                controller: _ghUserController,
+                enabled: !controller.busy,
+                textDirection: TextDirection.ltr,
+                decoration: InputDecoration(
+                  labelText: l10n.t('publish.ghUsernameLabel'),
+                  hintText: l10n.t('publish.ghUsernameHint'),
+                  prefixIcon: const Icon(Icons.alternate_email_rounded),
+                ),
+                onSubmitted: (_) => _submitGitHubConnect(l10n),
+              ),
+              const SizedBox(height: StudioSpacing.md),
+            ],
+          ] else ...[
+            if (!controller.hasGitHubToken) ...[
+              Container(
+                padding: const EdgeInsets.all(StudioSpacing.sm),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerLow,
+                  borderRadius: StudioRadius.medium,
+                  border: Border.all(color: scheme.outlineVariant),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.info_outline_rounded,
+                      size: 18,
+                      color: scheme.primary,
+                    ),
+                    const SizedBox(width: StudioSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        l10n.t('publish.ghPublicUsernameReadOnlyNote'),
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
+                    if (controller.gitHubOAuthConfigured)
+                      TextButton(
+                        onPressed: controller.busy
+                            ? null
+                            : () => _submitGitHubOAuthConnect(l10n),
+                        child: Text(l10n.t('publish.ghSignInBtn')),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: StudioSpacing.md),
+            ],
+            Container(
+              padding: const EdgeInsets.all(StudioSpacing.md),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerLow,
+                borderRadius: StudioRadius.medium,
+                border: Border.all(color: scheme.outlineVariant),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.bookmarks_outlined,
+                        size: 18,
+                        color: scheme.primary,
+                      ),
+                      const SizedBox(width: StudioSpacing.xs),
+                      Expanded(
+                        child: Text(
+                          l10n.t('publish.ghSelectRepoTitle'),
+                          style: theme.textTheme.titleSmall,
+                        ),
+                      ),
+                      if (controller.hasGitHubToken)
+                        TextButton.icon(
+                          onPressed: controller.busy
+                              ? null
+                              : () => _showCreateGitHubRepoDialog(l10n),
+                          icon: const Icon(Icons.add_rounded, size: 16),
+                          label: Text(l10n.t('publish.ghNewRepoBtn')),
+                        ),
+                      IconButton(
+                        tooltip: l10n.t('themeImport.refreshRepos'),
+                        onPressed: (controller.busy || _ghLoadingRepos)
+                            ? null
+                            : _loadGitHubRepos,
+                        icon: const Icon(Icons.refresh_rounded, size: 18),
+                      ),
+                    ],
+                  ),
+                  if (_ghLoadingRepos)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: StudioSpacing.sm),
+                      child: LinearProgressIndicator(),
+                    )
+                  else if (_ghRepoLoadError != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: StudioSpacing.xs),
+                      child: Text(
+                        _ghRepoLoadError!,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.error,
+                        ),
+                      ),
+                    )
+                  else ...[
+                    const SizedBox(height: StudioSpacing.xs),
+                    TextField(
+                      key: const ValueKey('gh_repo_filter_input'),
+                      controller: _ghRepoFilterController,
+                      enabled: !controller.busy,
+                      textDirection: TextDirection.ltr,
+                      decoration: InputDecoration(
+                        prefixIcon: const Icon(Icons.search, size: 18),
+                        hintText: l10n.t('publish.ghSearchReposHint'),
+                        isDense: true,
+                      ),
+                      onChanged: (_) => setState(() {}),
+                    ),
+                    const SizedBox(height: StudioSpacing.xs),
+                    if (filteredRepos.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: StudioSpacing.sm,
+                        ),
+                        child: Text(
+                          l10n.t('publish.ghNoReposMatch'),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      )
+                    else
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 200),
+                        child: ListView.builder(
+                          shrinkWrap: true,
+                          itemCount: filteredRepos.length,
+                          itemBuilder: (ctx, idx) {
+                            final r = filteredRepos[idx];
+                            final selected =
+                                _ghRepoController.text.trim().toLowerCase() ==
+                                    r.fullName.toLowerCase() ||
+                                targetDisplay.toLowerCase() ==
+                                    r.fullName.toLowerCase();
+                            return ListTile(
+                              dense: true,
+                              selected: selected,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: StudioRadius.small,
+                              ),
+                              leading: Icon(
+                                r.isPrivate
+                                    ? Icons.lock_outline_rounded
+                                    : Icons.public_rounded,
+                                size: 18,
+                                color: r.isPrivate
+                                    ? scheme.primary
+                                    : scheme.onSurfaceVariant,
+                              ),
+                              title: Text(
+                                r.fullName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textDirection: TextDirection.ltr,
+                              ),
+                              subtitle: Text(
+                                '${r.isPrivate ? l10n.t('themeImport.privateBadge') : l10n.t('publish.ghPublicBadge')} · ${r.defaultBranch}',
+                                style: theme.textTheme.labelSmall,
+                              ),
+                              trailing: selected
+                                  ? Icon(
+                                      Icons.check_circle_rounded,
+                                      size: 18,
+                                      color: scheme.primary,
+                                    )
+                                  : null,
+                              onTap: controller.busy
+                                  ? null
+                                  : () {
+                                      setState(() {
+                                        _ghRepoController.text = r.fullName;
+                                      });
+                                      controller.selectGitHubRepository(
+                                        r.fullName,
+                                      );
+                                    },
+                            );
+                          },
+                        ),
+                      ),
+                  ],
+                ],
+              ),
             ),
             const SizedBox(height: StudioSpacing.md),
           ],
@@ -854,18 +1292,21 @@ class _PublishScreenState extends State<PublishScreen>
           ),
           if (_ghShowOptions) ...[
             TextField(
+              key: const ValueKey('gh_repo_input'),
               controller: _ghRepoController,
               enabled: !controller.busy,
+              textDirection: TextDirection.ltr,
               onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
                 labelText: l10n.t('publish.githubRepoLabel'),
-                hintText: 'my-site / username.github.io',
+                hintText: 'owner/my-site',
               ),
             ),
             const SizedBox(height: StudioSpacing.md),
             TextField(
               controller: _ghBranchController,
               enabled: !controller.busy,
+              textDirection: TextDirection.ltr,
               onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
                 labelText: l10n.t('publish.githubBranchLabel'),
@@ -882,9 +1323,7 @@ class _PublishScreenState extends State<PublishScreen>
           else
             _PendingDestinationNoteBox(
               title: l10n.tf('publish.ghPendingTitle', {
-                'target': owner.isNotEmpty
-                    ? '$owner/$normalizedRepo'
-                    : normalizedRepo,
+                'target': targetDisplay,
                 'branch': branch,
               }),
               message: l10n.t('publish.ghPendingDesc'),
@@ -894,8 +1333,27 @@ class _PublishScreenState extends State<PublishScreen>
             spacing: StudioSpacing.sm,
             runSpacing: StudioSpacing.sm,
             children: [
-              if (!connected)
+              if (!connected && _ghAuthMode == 'oauth')
                 FilledButton.icon(
+                  key: const ValueKey('gh_oauth_signin_btn'),
+                  onPressed: controller.busy
+                      ? null
+                      : () => _submitGitHubOAuthConnect(l10n),
+                  icon: const Icon(Icons.login_rounded),
+                  label: Text(l10n.t('publish.ghSignInBtn')),
+                ),
+              if (!connected && _ghAuthMode == 'token')
+                FilledButton.icon(
+                  key: const ValueKey('gh_token_connect_btn'),
+                  onPressed: controller.busy
+                      ? null
+                      : () => _submitGitHubTokenConnect(l10n),
+                  icon: const Icon(Icons.vpn_key_outlined),
+                  label: Text(l10n.t('publish.connectToken')),
+                ),
+              if (!connected && _ghAuthMode == 'username')
+                FilledButton.icon(
+                  key: const ValueKey('gh_username_connect_btn'),
                   onPressed: controller.busy
                       ? null
                       : () => _submitGitHubConnect(l10n),
@@ -924,7 +1382,15 @@ class _PublishScreenState extends State<PublishScreen>
                 TextButton.icon(
                   onPressed: controller.busy
                       ? null
-                      : controller.disconnectGitHub,
+                      : () async {
+                          await controller.disconnectGitHub();
+                          if (mounted) {
+                            setState(() {
+                              _ghRepos = const [];
+                              _ghRepoLoadError = null;
+                            });
+                          }
+                        },
                   icon: const Icon(Icons.link_off_rounded),
                   label: Text(l10n.t('publish.disconnect')),
                 ),

@@ -1,6 +1,6 @@
 #!/bin/sh
 # This is a generated file; do not edit or check into version control.
-export "FLUTTER_ROOT=/app/applet/.aistudio/toolchain/flutter"
+export "FLUTTER_ROOT=/tmp/asan-toolchain/flutter"
 export "FLUTTER_APPLICATION_PATH=/app/applet/apps/admin_flutter"
 export "FLUTTER_FRAMEWORK_SWIFT_PACKAGE_PATH=/app/applet/apps/admin_flutter/ios/Flutter/ephemeral/Packages/.packages/FlutterFramework"
 export "COCOAPODS_PARALLEL_CODE_SIGN=true"

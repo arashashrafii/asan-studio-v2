@@ -335,6 +335,100 @@ void main() {
         expect(r3.verified, isFalse);
       },
     );
+
+    test(
+      'resolves owner/repo inputs, persists oauth authMode, and selects/creates repos',
+      () async {
+        final r1 = GitHubPagesPublisher.resolveTargetOwnerAndRepo(
+          'my-site',
+          defaultOwner: 'sara',
+          fallbackSlug: 'fallback',
+        );
+        expect(r1.owner, 'sara');
+        expect(r1.repo, 'my-site');
+
+        final r2 = GitHubPagesPublisher.resolveTargetOwnerAndRepo(
+          'other-org/Site Repo',
+          defaultOwner: 'sara',
+          fallbackSlug: 'fallback',
+        );
+        expect(r2.owner, 'other-org');
+        expect(r2.repo, 'site-repo');
+
+        final r3 = GitHubPagesPublisher.resolveTargetOwnerAndRepo(
+          'https://github.com/acme/portfolio.git',
+          defaultOwner: 'sara',
+          fallbackSlug: 'fallback',
+        );
+        expect(r3.owner, 'acme');
+        expect(r3.repo, 'portfolio');
+
+        String? createdPath;
+        Map<String, dynamic>? createdBody;
+
+        final mockHttp = MockClient((req) async {
+          if (req.method == 'GET' && req.url.path == '/user') {
+            return http.Response(jsonEncode({'login': 'sara'}), 200);
+          }
+          if (req.method == 'GET' && req.url.path == '/user/repos') {
+            return http.Response(
+              jsonEncode([
+                {
+                  'full_name': 'sara/existing-site',
+                  'name': 'existing-site',
+                  'owner': {'login': 'sara'},
+                  'private': true,
+                  'default_branch': 'main',
+                },
+              ]),
+              200,
+            );
+          }
+          if (req.method == 'POST' && req.url.path == '/user/repos') {
+            createdPath = req.url.path;
+            createdBody = jsonDecode(req.body) as Map<String, dynamic>;
+            return http.Response(
+              jsonEncode({
+                'full_name': 'sara/new-site',
+                'name': 'new-site',
+                'owner': {'login': 'sara'},
+                'private': true,
+                'default_branch': 'main',
+              }),
+              201,
+            );
+          }
+          return http.Response('Unexpected ${req.method} ${req.url.path}', 500);
+        });
+
+        final publisher = GitHubPagesPublisher(
+          httpClient: mockHttp,
+          secretStore: _InMemorySecretStore(),
+        );
+        final status = await publisher.connect(
+          token: 'gho_oauth_token',
+          authMode: 'oauth',
+        );
+        expect(status.connected, isTrue);
+        expect(status.authMode, 'oauth');
+        expect(status.repositories, ['sara/existing-site']);
+
+        final reloaded = await publisher.loadStatus();
+        expect(reloaded.authMode, 'oauth');
+
+        final selected = await publisher.selectRepository('other-org/custom-repo');
+        expect(selected.repoName, 'other-org/custom-repo');
+
+        final created = await publisher.createRepository(
+          repoName: 'new-site',
+          isPrivate: true,
+        );
+        expect(createdPath, '/user/repos');
+        expect(createdBody?['private'], isTrue);
+        expect(created.fullName, 'sara/new-site');
+        expect((await publisher.loadStatus()).repoName, 'sara/new-site');
+      },
+    );
   });
 
   group('ArvanCloudPublisher & AwsSigV4Signer', () {
