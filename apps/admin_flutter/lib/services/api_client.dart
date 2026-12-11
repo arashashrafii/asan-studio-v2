@@ -767,6 +767,8 @@ class StudioApiClient implements StudioApiGateway {
   @override
   bool get cloudflareOAuthConfigured => _cloudflareAuth.configured;
 
+  http.Client get httpClient => _http;
+
   @override
   Stream<String> get cloudflareIncomingCallbacks =>
       _cloudflareAuth.incomingCallbacks;
@@ -1038,6 +1040,7 @@ class StudioApiClient implements StudioApiGateway {
       if (_isRetiredBundledTheme(t)) continue;
       byId.putIfAbsent(t.id, () => t.copyWith(status: 'installed'));
     }
+    byId.putIfAbsent(bundledAsanStarterTheme.id, () => bundledAsanStarterTheme);
     final customThemes = await _store.readCustomThemes();
     for (final custom in customThemes) {
       if (_isLegacyDeletedTheme(custom) || byId.containsKey(custom.id)) continue;

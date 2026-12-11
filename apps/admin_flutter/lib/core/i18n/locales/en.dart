@@ -71,6 +71,8 @@ const Map<String, String> enStrings = {
   'setup.startWithTheme': 'Start with Theme',
   'setup.siteInitActivity': 'Initial site setup',
   'setup.siteCreatedMessage': 'Website initialized locally on this device.',
+  'setup.bundledStarterSampleMessage': 'GitHub is unreachable. Your site was created with the included AsanStarter sample.',
+  'setup.starterSampleUnavailable': 'The AsanStarter sample is unavailable. Reconnect to GitHub and try again.',
   'setup.noThemesHint': 'Default AsanStarter theme will be used.',
 
   // Navigation & Breadcrumbs

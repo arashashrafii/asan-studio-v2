@@ -26,6 +26,8 @@ See [Publishing](docs/PUBLISHING.md) for host-specific details, incremental sync
 
 ## Sample content
 
+**Start with Theme** fetches both AsanStarter sample files from its GitHub repository before saving a new site. When GitHub cannot be reached, setup uses the available local AsanStarter sample and tells the user. A missing or invalid file returned by GitHub stops the import and shows an error.
+
 Run `bash scripts/prepare-theme-assets.sh` from the repository root before building the engine or running Flutter. The script stages the versioned Atelier release, Corporate source, and the canonical sample and media from the private Artist repository into ignored build input directories. Git must have read access to Artist, or set `ASAN_ARTIST_CHECKOUT` to an authorized local clone. Prepared app builds keep their bundled offline workflows. Distribute builds containing the private sample only to authorized recipients.
 
 ## Changes and checks

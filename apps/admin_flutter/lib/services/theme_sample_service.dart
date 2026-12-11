@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -9,6 +10,118 @@ import 'github_pages_publisher.dart';
 
 class ThemeSampleService {
   ThemeSampleService._();
+
+  static ContentV2? loadAllLanguageSamplesFromThemeFiles(
+    Map<String, Uint8List> files, {
+    required String targetLang,
+    String? explicitSamplePath,
+  }) {
+    final samples = <ContentV2>[];
+    for (final language in ['en', 'fa']) {
+      final sample = loadSampleFromThemeFiles(
+        files,
+        targetLang: language,
+        explicitSamplePath: language == targetLang ? explicitSamplePath : null,
+      );
+      if (sample != null) samples.add(sample);
+    }
+    if (samples.isEmpty) return null;
+    return _mergeLanguageSamples(samples, targetLang);
+  }
+
+  /// Returns null when GitHub cannot be reached so setup can work offline.
+  /// If GitHub responds, both repository samples must be valid before import.
+  static Future<ContentV2?> fetchAsanStarterSamples({
+    required String repository,
+    required String targetLang,
+    String branch = 'main',
+    http.Client? client,
+  }) async {
+    final httpClient = client ?? http.Client();
+    final repo = GitHubPagesPublisher.normalizeRepoReference(repository);
+    Future<ContentV2?> fetch(String filename, String language) async {
+      final uri = Uri.https('raw.githubusercontent.com', '$repo/$branch/assets/$filename');
+      final http.Response response;
+      try {
+        response = await httpClient.get(uri).timeout(const Duration(seconds: 8));
+      } on TimeoutException {
+        return null;
+      } on http.ClientException {
+        return null;
+      }
+      if (response.statusCode != 200) {
+        throw ApiException('GitHub could not provide $filename (HTTP ${response.statusCode}).');
+      }
+      final ContentV2 sample;
+      try {
+        sample = parseSample(utf8.decode(response.bodyBytes), targetLang: language);
+      } on FormatException {
+        throw ApiException('GitHub returned an invalid sample file: $filename.');
+      } on TypeError {
+        throw ApiException('GitHub returned an invalid sample file: $filename.');
+      }
+      if (sample.pages.isEmpty && sample.collections.isEmpty) {
+        throw ApiException('GitHub returned an empty sample file: $filename.');
+      }
+      return sample;
+    }
+
+    try {
+      final samples = await Future.wait([
+        fetch('studio.json', 'en'),
+        fetch('studio.fa.json', 'fa'),
+      ]);
+      if (samples.any((sample) => sample == null)) return null;
+      return _mergeLanguageSamples(samples.whereType<ContentV2>(), targetLang);
+    } finally {
+      if (client == null) httpClient.close();
+    }
+  }
+
+  static ContentV2 _mergeLanguageSamples(
+    Iterable<ContentV2> samples,
+    String targetLang,
+  ) {
+    final primary = samples.firstWhere(
+      (sample) => sample.site.language == targetLang,
+      orElse: () => samples.first,
+    );
+    final pages = [...primary.pages];
+    final collections = [...primary.collections];
+    final items = [...primary.items];
+    for (final sample in samples.where((sample) => !identical(sample, primary))) {
+      final collectionIds = <String, String>{};
+      for (final collection in sample.collections) {
+        final id = '${collection.id}-${sample.site.language}';
+        final slug = '${collection.slug}-${sample.site.language}';
+        collectionIds[collection.id] = id;
+        collections.add(collection.copyWith(
+          id: id,
+          slug: slug,
+          routeBase: slug,
+        ));
+      }
+      for (final page in sample.pages) {
+        pages.add(page.copyWith(
+          id: '${page.id}-${sample.site.language}',
+          slug: '${page.slug}-${sample.site.language}',
+        ));
+      }
+      for (final item in sample.items) {
+        items.add(item.copyWith(
+          id: '${item.id}-${sample.site.language}',
+          collectionId: collectionIds[item.collectionId] ?? item.collectionId,
+          slug: '${item.slug}-${sample.site.language}',
+        ));
+      }
+    }
+    return ContentV2(
+      site: primary.site,
+      pages: pages,
+      collections: collections,
+      items: items,
+    );
+  }
 
   /// Converts either a native `ContentV2` JSON map or a Contract v1 `studio.json` projection into `ContentV2`.
   static ContentV2 parseSample(dynamic raw, {String? targetLang}) {
@@ -339,6 +452,7 @@ class ThemeSampleService {
     required String repoFullName,
     String? branch,
     String? targetLang,
+    String? samplePath,
     http.Client? client,
   }) async {
     final httpClient = client ?? http.Client();
@@ -346,6 +460,9 @@ class ThemeSampleService {
     final targetBranch = (branch != null && branch.trim().isNotEmpty) ? branch.trim() : 'main';
 
     final candidates = <String>[];
+    if (samplePath != null && samplePath.trim().isNotEmpty) {
+      candidates.add(samplePath.trim().replaceFirst(RegExp(r'^/+'), ''));
+    }
     if (targetLang == 'fa') {
       candidates.addAll([
         'assets/studio.fa.json',

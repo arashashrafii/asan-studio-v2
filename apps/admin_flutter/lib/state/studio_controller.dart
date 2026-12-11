@@ -663,55 +663,73 @@ class StudioController extends ChangeNotifier {
       final name = siteName?.trim();
       final currentLang = _l10n.code;
 
+      var theme = _selectedTheme;
       if (themeId != null && themeId.trim().isNotEmpty) {
         final targetId = themeId.trim();
-        var matched = _installedThemes
+        final listed = _installedThemes
             .where((t) => t.id == targetId)
             .firstOrNull;
-        if (matched != null && matched.status != 'installed') {
-          matched = await api.installTheme(matched);
-          _upsertDiscoveredTheme(matched);
-        }
-        if (matched != null) {
-          _selectedTheme = matched;
+        if (listed == null) {
+          final state = await api.selectTheme(targetId);
+          _installedThemes = state.installedThemes;
+          theme = state.selectedTheme;
         } else {
-          try {
-            final res = await api.selectTheme(targetId);
-            _installedThemes = res.installedThemes;
-            _selectedTheme = res.selectedTheme;
-          } catch (_) {}
+          theme = listed;
         }
-        await store.writeOfflineTheme(_selectedTheme);
+        if (theme.status != 'installed') {
+          theme = await api.installTheme(theme);
+          _upsertDiscoveredTheme(theme);
+        }
       }
 
-      ContentV2? loadedSample;
+      var created = emptySite;
+      var usedBundledStarterSample = false;
       if (mode == 'sample') {
-        if (_selectedTheme.id.isNotEmpty) {
-          try {
-            final themeFiles = await readInstalledThemeFiles(_selectedTheme.id);
-            loadedSample = ThemeSampleService.loadSampleFromThemeFiles(
-              themeFiles,
-              targetLang: currentLang,
-              explicitSamplePath: _selectedTheme.sampleUrl,
-            );
-          } catch (_) {}
+        final themeRepository = theme.repository?.trim();
+        final isStarter = theme.id == bundledAsanStarterTheme.id;
+        final officialRepository = bundledAsanStarterTheme.repository!;
+        final repository = themeRepository != null && themeRepository.isNotEmpty
+            ? themeRepository
+            : (isStarter ? officialRepository : null);
+        final fromGitHub = theme.bundleUrl.startsWith('github://');
+        final branch = fromGitHub && theme.bundleUrl.contains('@')
+            ? theme.bundleUrl.split('@').last
+            : null;
+        final isOfficialStarter = isStarter &&
+            (repository?.toLowerCase() == officialRepository ||
+                repository?.toLowerCase() == 'arashashrafii/asan-starter-theme');
+        final client = api is StudioApiClient
+            ? (api as StudioApiClient).httpClient
+            : null;
+        ContentV2? sample;
+        if (isOfficialStarter) {
+          sample = await ThemeSampleService.fetchAsanStarterSamples(
+            repository: officialRepository,
+            branch: branch ?? 'main',
+            targetLang: currentLang,
+            client: client,
+          );
+          usedBundledStarterSample = sample == null;
         }
-        if (loadedSample == null && _selectedTheme.repository != null && _selectedTheme.repository!.isNotEmpty) {
-          try {
-            loadedSample = await ThemeSampleService.fetchSampleFromGitHub(
-              repoFullName: _selectedTheme.repository!,
-              targetLang: currentLang,
-            );
-          } catch (_) {}
+        sample ??= ThemeSampleService.loadAllLanguageSamplesFromThemeFiles(
+          await readInstalledThemeFiles(theme.id),
+          targetLang: currentLang,
+          explicitSamplePath: theme.sampleUrl,
+        );
+        if (sample == null && isOfficialStarter) {
+          throw ApiException(_l10n.t('setup.starterSampleUnavailable'));
         }
-        if (loadedSample == null) {
-          loadedSample = await createPersonalSiteSample();
+        if (sample == null && repository != null && repository.isNotEmpty) {
+          sample = await ThemeSampleService.fetchSampleFromGitHub(
+            repoFullName: repository,
+            branch: branch,
+            targetLang: currentLang,
+            samplePath: theme.sampleUrl,
+            client: client,
+          );
         }
+        created = sample ?? await createPersonalSiteSample();
       }
-
-      var created = mode == 'sample'
-          ? loadedSample!
-          : emptySite;
 
       if (mode == 'sample') {
         created = created.copyWith(
@@ -730,6 +748,10 @@ class StudioController extends ChangeNotifier {
           ),
         );
       }
+      if (themeId != null && themeId.trim().isNotEmpty) {
+        await store.writeOfflineTheme(theme);
+      }
+      _selectedTheme = theme;
       _cancelPendingDraftWrite();
       await store.writeOfflineContent(created);
       await store.writeDraft(null);
@@ -745,7 +767,9 @@ class StudioController extends ChangeNotifier {
       _dirty = false;
       _previewRevision++;
       await _record('create', _l10n.t('setup.siteInitActivity'));
-      showMessage(_l10n.t('setup.siteCreatedMessage'));
+      showMessage(_l10n.t(usedBundledStarterSample
+          ? 'setup.bundledStarterSampleMessage'
+          : 'setup.siteCreatedMessage'));
     });
   }
 

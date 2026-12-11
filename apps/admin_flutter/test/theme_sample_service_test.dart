@@ -1,13 +1,84 @@
 import 'dart:io';
+import 'dart:convert';
 
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:asan_studio/services/theme_sample_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('ThemeSampleService', () {
+    test(
+      'fetches the selected theme repository samples for both languages',
+      () async {
+        final englishSample = File(
+          '../../apps/site/themes/asan-starter/assets/studio.json',
+        ).readAsStringSync();
+        final persianSample = File(
+          '../../apps/site/themes/asan-starter/assets/studio.fa.json',
+        ).readAsStringSync();
+        final requests = <Uri>[];
+        expect(
+          ThemeSampleService.parseSample(englishSample, targetLang: 'en').pages,
+          isNotEmpty,
+        );
+        final client = MockClient((request) async {
+          requests.add(request.url);
+          if (request.url.path.endsWith('/assets/studio.json')) {
+            return http.Response.bytes(utf8.encode(englishSample), 200);
+          }
+          if (request.url.path.endsWith('/assets/studio.fa.json')) {
+            return http.Response.bytes(utf8.encode(persianSample), 200);
+          }
+          return http.Response('', 404);
+        });
+
+        final english = await ThemeSampleService.fetchSampleFromGitHub(
+          repoFullName: 'arashashrafii/asan-starter-theme',
+          targetLang: 'en',
+          client: client,
+        );
+        final persian = await ThemeSampleService.fetchSampleFromGitHub(
+          repoFullName: 'arashashrafii/asan-starter-theme',
+          targetLang: 'fa',
+          client: client,
+        );
+
+        expect(requests.first.path, contains('/main/assets/studio.json'));
+        expect(
+          requests.any(
+            (uri) => uri.path.endsWith('/main/assets/studio.fa.json'),
+          ),
+          isTrue,
+        );
+        expect(
+          english.pages.map((page) => page.title),
+          contains('About This Starter Site'),
+        );
+        expect(
+          english.items.map((item) => item.title),
+          contains('Page Structure & Blocks'),
+        );
+        expect(persian.site.language, 'fa');
+        expect(persian.site.direction, 'rtl');
+        expect(
+          persian.pages.map((page) => page.title),
+          contains('دربارهٔ این سایت نمونه'),
+        );
+        expect(
+          persian.items.map((item) => item.title),
+          contains('معرفی ساختار صفحه'),
+        );
+      },
+    );
     test('parses Contract v1 studio.json into rich ContentV2', () {
-      final sampleJson = File('../../apps/site/themes/asan-starter/assets/studio.json').readAsStringSync();
-      final content = ThemeSampleService.parseSample(sampleJson, targetLang: 'en');
+      final sampleJson = File(
+        '../../apps/site/themes/asan-starter/assets/studio.json',
+      ).readAsStringSync();
+      final content = ThemeSampleService.parseSample(
+        sampleJson,
+        targetLang: 'en',
+      );
 
       expect(content.site.name, 'AsanStarter');
       expect(content.site.language, 'en');
@@ -28,13 +99,21 @@ void main() {
       // Items
       expect(content.items.length, 3);
       final itemSlugs = content.items.map((i) => i.slug).toList();
-      expect(itemSlugs, containsAll(['page-structure', 'collection-layout', 'offline-assets']));
+      expect(
+        itemSlugs,
+        containsAll(['page-structure', 'collection-layout', 'offline-assets']),
+      );
       expect(content.items.every((i) => i.coverImage != null), isTrue);
     });
 
     test('parses Contract v1 studio.fa.json into Persian ContentV2', () {
-      final sampleJson = File('../../apps/site/themes/asan-starter/assets/studio.fa.json').readAsStringSync();
-      final content = ThemeSampleService.parseSample(sampleJson, targetLang: 'fa');
+      final sampleJson = File(
+        '../../apps/site/themes/asan-starter/assets/studio.fa.json',
+      ).readAsStringSync();
+      final content = ThemeSampleService.parseSample(
+        sampleJson,
+        targetLang: 'fa',
+      );
 
       expect(content.site.name, 'AsanStarter');
       expect(content.site.language, 'fa');
@@ -54,7 +133,10 @@ void main() {
       // Items
       expect(content.items.length, 3);
       final itemSlugs = content.items.map((i) => i.slug).toList();
-      expect(itemSlugs, containsAll(['page-structure', 'collection-layout', 'offline-assets']));
+      expect(
+        itemSlugs,
+        containsAll(['page-structure', 'collection-layout', 'offline-assets']),
+      );
     });
   });
 }

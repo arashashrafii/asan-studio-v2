@@ -71,6 +71,8 @@ const Map<String, String> faStrings = {
   'setup.startWithTheme': 'شروع با این قالب',
   'setup.siteInitActivity': 'راه‌اندازی اولیه سایت',
   'setup.siteCreatedMessage': 'سایت به‌صورت آفلاین ساخته شد.',
+  'setup.bundledStarterSampleMessage': 'اتصال به گیت‌هاب برقرار نشد. سایت با نمونهٔ همراه آسان‌استارتر ساخته شد.',
+  'setup.starterSampleUnavailable': 'نمونهٔ آسان‌استارتر در دسترس نیست. دوباره به گیت‌هاب وصل شوید و تلاش کنید.',
   'setup.noThemesHint': 'از قالب پیش‌فرض AsanStarter استفاده می‌شود.',
 
   // Navigation & Breadcrumbs
