@@ -1,35 +1,35 @@
 # Asan Studio — Flutter Dashboard (`apps/admin_flutter`)
 
-داشبورد مدیریت محتوای آفلاین‌محور (ساخته‌شده با Flutter و Dart) با پشتیبانی کامل از راست‌به‌چپ (RTL)، مدل دادهٔ یکپارچهٔ محتوا، ویرایشگر متن ساختاریافته (`flutter_quill`)، مدیریت رسانه‌های آفلاین، پیش‌نمایش محلی، سازندهٔ سایت استاتیک و خروجی `.zip` مستقل در Dart، و هماهنگی با سرور Go و Hugo.
+A local-first CMS dashboard built with Flutter and Dart. It supports right-to-left layouts, a shared content model, structured editing with `flutter_quill`, offline media management, local previews, static site builds, and ZIP exports.
 
-## پیش‌نیازها
+## Prerequisites
 
 - Flutter SDK `>= 3.29.0`
 - Dart SDK `>= 3.5.0`
 
-## اجرا و ساخت
+## Run and build
 
 ```bash
 cd apps/admin_flutter
 flutter pub get
 
-# اجرای تست‌ها
+# Run checks
 flutter analyze
 flutter test
 
-# اجرای نسخهٔ وب روی مرورگر
+# Run the Web app in a browser
 flutter run -d chrome
 
-# ساخت نسخهٔ وب (سرو خودکار توسط سرور Go روی پورت 3000)
+# Build the Web app for the Go host
 dart run tool/configure_runners.dart web
 flutter build web --release
 
-# ساخت APK اندروید (شامل سازندهٔ مستقل سایت استاتیک و خروجی ZIP در Dart)
+# Build the Android APK
 dart run tool/configure_runners.dart android
 flutter build apk --release
 ```
 
-پس از اجرای `flutter build web --release` در مسیر `apps/admin_flutter`، سرور Go (`apps/server_go`) به‌صورت خودکار خروجی `apps/admin_flutter/build/web` را سرو می‌کند. اپلیکیشن موبایل و دسکتاپ بدون نیاز به هیچ سرور جانبی به‌صورت مستقل سایت استاتیک و فایل `.zip` می‌سازند.
+The Go Web host serves `apps/admin_flutter/build/web`. Mobile and desktop builds generate static sites and ZIP exports locally. See the [contributor guide](../../CONTRIBUTING.md) for embedded Hugo and asset preparation.
 
 Standalone mode is the default. See the [local Hugo engine and optional sync instructions](../../README.md#3-experimental-local-hugo-engine) for Android and desktop packaging.
 

@@ -19,7 +19,7 @@ Asan Studio runs as a pure **Flutter & Dart** offline-first application (`apps/a
 
 ### 3. Physical Device & Browser Verification
 - Execute `flutter analyze`, `flutter test`, and full Android APK / iOS / Flutter Web builds in Flutter CI and on real mobile hardware.
-- Verify offline rich-text editing, image resizing, interactive preview, and `.zip` archive extraction on physical Android and iOS devices ([owner test scenario](ISSUE_5_OWNER_TEST.fa.md)).
+- Verify offline rich-text editing, image resizing, interactive preview, and `.zip` archive extraction on physical Android and iOS devices ([owner test scenario](ISSUE_5_OWNER_TEST.md)).
 
 ### 4. Hosting Adapters & Second Verified Theme
 - Add and verify direct publishing adapters for GitHub Pages and ArvanCloud. Cloudflare Pages API deployment is now handled by the Dart client.
