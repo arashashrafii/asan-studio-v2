@@ -141,6 +141,27 @@ function run(cmd, args, opts = {}) {
   }
 }
 
+function runQuietGo(cmd, args, opts = {}) {
+  const res = spawnSync(cmd, args, {
+    stdio: ['inherit', 'inherit', 'pipe'],
+    encoding: 'utf8',
+    ...opts,
+  });
+  if (res.stderr) {
+    const filtered = res.stderr
+      .split(/\r?\n/)
+      .filter((line) => line && !/^go: (?:downloading|extracting) /.test(line))
+      .join('\n');
+    if (filtered) {
+      process.stderr.write(`${filtered}\n`);
+    }
+  }
+  if (res.error) throw res.error;
+  if (res.status !== 0) {
+    throw new Error(`Command failed (${res.status}): ${cmd} ${args.join(' ')}`);
+  }
+}
+
 function ensureDir(dir) {
   fs.mkdirSync(dir, { recursive: true });
 }
@@ -377,7 +398,7 @@ function buildGoServer() {
   const env = buildEnv([path.dirname(goBin)]);
   ensureDir(path.dirname(SERVER_BIN));
   log('Building Go Web host and stateless relay...');
-  run(goBin, ['build', '-o', SERVER_BIN, './cmd/studio'], {
+  runQuietGo(goBin, ['build', '-o', SERVER_BIN, './cmd/studio'], {
     cwd: SERVER_DIR,
     env,
   });
@@ -411,18 +432,41 @@ function ensurePublicThemes(env) {
     ensureDir(path.dirname(themeZip));
     ensureDir(starterDir);
     if (!fs.existsSync(themeZip)) {
-      run(
+      const dl = spawnSync(
         'curl',
         [
-          '-fsSL',
+          '-fsL',
           'https://github.com/arashashrafii/asan-starter-theme/releases/download/v1.0.0/asan-starter-1.0.0.zip',
           '-o',
           themeZip,
         ],
-        { env: gitEnv },
+        { env: gitEnv, stdio: 'ignore' },
       );
+      if (dl.status === 0 && fs.existsSync(themeZip)) {
+        run('unzip', ['-oq', themeZip, '-d', starterDir], { env: gitEnv });
+        return;
+      }
+      const tmpClone = fs.mkdtempSync(path.join(os.tmpdir(), 'asan-starter-'));
+      try {
+        run('git', ['clone', '-q', '--depth', '1', 'https://github.com/arashashrafii/asan-starter-theme.git', tmpClone], { env: gitEnv });
+        for (const entry of ['LICENSE', 'README.md', 'hugo.json', 'preview.png', 'theme.json', 'theme.toml', 'assets', 'layouts', 'static']) {
+          const src = path.join(tmpClone, entry);
+          if (fs.existsSync(src)) {
+            fs.cpSync(src, path.join(starterDir, entry), { recursive: true });
+          }
+        }
+        run('python3', [
+          '-c',
+          'import os,sys,zipfile; root=sys.argv[1]; out=sys.argv[2]; z=zipfile.ZipFile(out,"w",zipfile.ZIP_DEFLATED); [z.write(os.path.join(r,f), os.path.relpath(os.path.join(r,f),root).replace(os.sep,"/")) for r,_,fs in os.walk(root) for f in sorted(fs)]; z.close()',
+          starterDir,
+          themeZip,
+        ], { env: gitEnv });
+      } finally {
+        fs.rmSync(tmpClone, { recursive: true, force: true });
+      }
+    } else {
+      run('unzip', ['-oq', themeZip, '-d', starterDir], { env: gitEnv });
     }
-    run('unzip', ['-oq', themeZip, '-d', starterDir], { env: gitEnv });
   }
 }
 
@@ -712,12 +756,7 @@ function buildFlutterWeb() {
     run('npm', ['install', '--include=dev'], { cwd: ROOT_DIR, env: goEnv });
   }
   log('Building the browser Hugo engine...');
-  run('bash', ['tool/build_hugo_engine.sh', 'web'], { cwd: FLUTTER_DIR_APP, env: goEnv });
-  try {
-    run(goBin, ['clean', '-cache', '-modcache'], { cwd: SERVER_DIR, env: goEnv });
-  } catch {
-    // Non-fatal cleanup
-  }
+  runQuietGo('bash', ['tool/build_hugo_engine.sh', 'web'], { cwd: FLUTTER_DIR_APP, env: goEnv });
 
   const { flutter, dart } = ensureFlutter();
   const env = buildEnv([path.dirname(flutter), path.dirname(goBin)]);
@@ -959,10 +998,10 @@ function lintProject() {
       GOGC: '50',
     };
     ensurePublicThemes(env);
-    run(goBin, ['vet', './...'], { cwd: SERVER_DIR, env });
+    runQuietGo(goBin, ['vet', './...'], { cwd: SERVER_DIR, env });
     const buildActive = fs.existsSync(path.join(TOOLCHAIN_DIR, '.flutter-build.lock'));
     if (!buildActive && os.freemem() > 2_000_000_000) {
-      run(goBin, ['vet', './...'], { cwd: path.join(SERVER_DIR, 'engine'), env });
+      runQuietGo(goBin, ['vet', './...'], { cwd: path.join(SERVER_DIR, 'engine'), env });
     }
   }
   log('Lint checks passed.');

@@ -81,6 +81,15 @@ class _SetupScreenState extends State<SetupScreen> {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         shape: const Border(),
+        automaticallyImplyLeading: false,
+        leading: controller.content != null
+            ? IconButton(
+                key: const ValueKey('setup_back_btn'),
+                tooltip: l10n.t('app.back'),
+                icon: const Icon(Icons.arrow_back),
+                onPressed: busy ? null : controller.closeSetupScreen,
+              )
+            : null,
         actions: [
           LanguageSelectorButton(controller: controller),
           const SizedBox(width: StudioSpacing.xs),

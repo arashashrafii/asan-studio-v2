@@ -126,6 +126,13 @@ class OfflineStore implements StudioLocalStorage, ThemeModeStorage {
     await prefs.setString(offlineContentKey, jsonEncode(content.toJson()));
   }
 
+  Future<void> clearOfflineContent() async {
+    final prefs = await _prefs;
+    await prefs.remove(offlineContentKey);
+    await prefs.remove(draftKey);
+    await prefs.remove(pendingSyncKey);
+  }
+
   @override
   Future<bool> readPendingSync() async {
     final prefs = await _prefs;

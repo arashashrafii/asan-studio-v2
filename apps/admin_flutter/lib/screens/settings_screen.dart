@@ -571,6 +571,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         const SizedBox(height: StudioSpacing.lg),
         StudioSectionCard(
+          title: l10n.t('settings.openSetupTitle'),
+          subtitle: l10n.t('settings.openSetupSubtitle'),
+          icon: Icons.restart_alt_rounded,
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: OutlinedButton.icon(
+              key: const ValueKey('settings_open_setup_btn'),
+              onPressed: controller.busy ? null : controller.openSetupScreen,
+              icon: const Icon(
+                Icons.rocket_launch_outlined,
+                size: StudioIconSize.md,
+              ),
+              label: Text(l10n.t('settings.openSetupBtn')),
+            ),
+          ),
+        ),
+        const SizedBox(height: StudioSpacing.lg),
+        StudioSectionCard(
           title: l10n.t('settings.deleteDataTitle'),
           subtitle: l10n.t('settings.deleteDataSubtitle'),
           icon: Icons.delete_forever_outlined,

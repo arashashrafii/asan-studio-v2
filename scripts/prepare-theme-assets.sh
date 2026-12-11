@@ -11,7 +11,7 @@ owner=https://github.com/arashashrafii
 mkdir -p "$assets/themes" "$themes/asan-starter"
 bundle="$assets/themes/asan-starter-1.0.0.zip"
 if [[ ! -f "$bundle" ]]; then
-  if curl -fsSL "$owner/asan-starter-theme/releases/download/v1.0.0/asan-starter-1.0.0.zip" -o "$scratch/asan-starter.zip"; then
+  if curl -fsL "$owner/asan-starter-theme/releases/download/v1.0.0/asan-starter-1.0.0.zip" -o "$scratch/asan-starter.zip" 2>/dev/null; then
     bundle="$scratch/asan-starter.zip"
     cp "$bundle" "$assets/themes/asan-starter-1.0.0.zip"
     unzip -oq "$bundle" -d "$themes/asan-starter"
@@ -36,7 +36,9 @@ fi
 
 artist="${ASAN_ARTIST_CHECKOUT:-$scratch/artist}"
 if [[ -z "${ASAN_ARTIST_CHECKOUT:-}" ]]; then
-  git clone -q "$owner/artist.git" "$artist"
+  if ! GIT_TERMINAL_PROMPT=0 git clone -q "$owner/artist.git" "$artist" >/dev/null 2>&1; then
+    exit 0
+  fi
 fi
 git -C "$artist" archive "${ASAN_ARTIST_REF:-HEAD}" data/sara_rahanjam.json media | tar -xf - -C "$scratch"
 mkdir -p "$assets/sample" "$assets/sample_media"

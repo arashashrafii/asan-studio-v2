@@ -241,7 +241,9 @@ class StudioController extends ChangeNotifier {
       _savedSnapshot = saved;
       _content = draft ?? saved;
       _dirty = draft != null;
-      _needsSetup = _content == null;
+      final forceSetup =
+          kIsWeb && Uri.base.queryParameters['setup'] == '1';
+      _needsSetup = _content == null || forceSetup;
       await refreshMediaStats();
     } catch (_) {
       final cached =
@@ -249,7 +251,8 @@ class StudioController extends ChangeNotifier {
       if (cached != null) {
         _content = cached;
         _dirty = await store.readDraft() != null;
-        _needsSetup = false;
+        _needsSetup =
+            kIsWeb && Uri.base.queryParameters['setup'] == '1';
       } else {
         _needsSetup = true;
       }
@@ -2473,17 +2476,37 @@ class StudioController extends ChangeNotifier {
     });
   }
 
+  void openSetupScreen() {
+    if (_needsSetup) return;
+    _needsSetup = true;
+    notifyListeners();
+  }
+
+  void closeSetupScreen() {
+    if (!_needsSetup || _content == null) return;
+    _needsSetup = false;
+    notifyListeners();
+  }
+
   Future<void> resetSiteData() async {
     await _runBusy(() async {
-      final emptySite = ContentV2.empty();
       _cancelPendingDraftWrite();
-      await store.writeOfflineContent(emptySite);
-      await store.writeDraft(null);
-      await store.writePendingSync(false);
-      _content = emptySite;
-      _savedSnapshot = emptySite;
+      if (store is OfflineStore) {
+        await (store as OfflineStore).clearOfflineContent();
+      } else {
+        await store.writeOfflineContent(ContentV2.empty());
+        await store.writeDraft(null);
+        await store.writePendingSync(false);
+      }
+      _content = null;
+      _savedSnapshot = null;
+      _dirty = false;
       _buildContent = null;
       _buildThemeId = null;
+      _buildFiles = null;
+      _previewAvailable = false;
+      publishing.setCloudflareBuildFiles({});
+      _needsSetup = true;
       notifyListeners();
     });
   }
