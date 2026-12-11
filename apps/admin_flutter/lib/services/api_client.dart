@@ -358,6 +358,9 @@ bool _isLegacyDeletedTheme(InstalledTheme theme) {
   return id == 'corporate' || repo == 'arashashrafii/asan-theme-corporate';
 }
 
+bool _isRetiredBundledTheme(InstalledTheme theme) =>
+    theme.id.trim().toLowerCase() == 'atelier' || _isLegacyDeletedTheme(theme);
+
 Future<List<InstalledTheme>> _readCachedCatalog(OfflineStore store) async {
   final cached = await store.readThemeCatalog();
   if (cached == null || cached.trim().isEmpty) return const [];
@@ -1031,6 +1034,8 @@ class StudioApiClient implements StudioApiGateway {
   ) async {
     final byId = <String, InstalledTheme>{};
     for (final t in embedded) {
+      // Keep legacy bundles available to the offline engine, but out of the catalog.
+      if (_isRetiredBundledTheme(t)) continue;
       byId.putIfAbsent(t.id, () => t.copyWith(status: 'installed'));
     }
     final customThemes = await _store.readCustomThemes();

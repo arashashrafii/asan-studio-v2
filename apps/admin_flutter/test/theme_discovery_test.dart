@@ -75,6 +75,48 @@ void main() {
 
   group('GitHub public topic theme discovery', () {
     test(
+      'omits retired embedded themes while preserving AsanStarter and installs',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final store = OfflineStore();
+        final installedAtelier = const InstalledTheme(
+          id: 'atelier',
+          name: 'Atelier',
+          version: '1.0.0',
+          bundleUrl: 'github://arashashrafii/atelier',
+        );
+        await store.writeCustomThemes([installedAtelier]);
+        await store.writeInstalledThemeBundle(
+          'atelier',
+          base64Encode(_makeThemeZipBytes(id: 'atelier')),
+        );
+
+        final api = StudioApiClient(
+          httpClient: MockClient((request) async {
+            expect(
+              request.url.queryParameters['q'],
+              'topic:asan-studio-theme is:public',
+            );
+            return http.Response(jsonEncode({'total_count': 0, 'items': []}), 200);
+          }),
+          store: store,
+          localThemeLister: () async => const [
+            InstalledTheme(id: 'atelier', name: 'Atelier', version: '1.0.0'),
+            InstalledTheme(id: 'corporate', name: 'Corporate', version: '1.0.0'),
+            bundledAsanStarterTheme,
+          ],
+        );
+
+        final state = await api.getThemeState();
+        expect(state.installedThemes.map((theme) => theme.id), [
+          'asan-starter',
+          'atelier',
+        ]);
+        expect(state.installedThemes.last.status, 'installed');
+      },
+    );
+
+    test(
       'discovers themes from topic:asan-studio-theme without requiring fork, excludes deleted corporate theme, rejects invalid manifests, and dedupes IDs',
       () async {
         SharedPreferences.setMockInitialValues({});
