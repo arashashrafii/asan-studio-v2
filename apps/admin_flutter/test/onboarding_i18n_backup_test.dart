@@ -132,7 +132,13 @@ void main() {
         }
         if (req.method == 'GET' && path == '/repos/artist-user/my-studio-backup') {
           return http.Response(
-            jsonEncode({'name': 'my-studio-backup', 'default_branch': 'main'}),
+            jsonEncode({
+              'full_name': 'artist-user/my-studio-backup',
+              'name': 'my-studio-backup',
+              'private': true,
+              'permissions': {'push': true},
+              'default_branch': 'main',
+            }),
             200,
           );
         }
@@ -183,6 +189,7 @@ void main() {
 
       final res = await publisher.backupSourceAndData(
         derivedRepoSlug: 'my-studio-backup',
+        repoNameOverride: 'artist-user/my-studio-backup',
         files: {
           'themes/noir/theme.json': Uint8List.fromList(utf8.encode('{"id":"noir"}')),
           'backup/studio-content.json': Uint8List.fromList(utf8.encode('{"site":{}}')),

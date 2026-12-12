@@ -626,36 +626,4 @@ class AiAssistantService {
     );
   }
 
-  Future<CloudflarePublishResult> backupGitHubFallback({
-    String googleEmail = '',
-    String? githubUsername,
-    required String siteName,
-    String? repoName,
-    String branch = 'main',
-    required Map<String, Uint8List> files,
-  }) async {
-    final json = await _postJson(
-      '/api/fallback-publish/github-backup',
-      {
-        if (googleEmail.isNotEmpty) 'googleEmail': googleEmail,
-        if (githubUsername != null && githubUsername.isNotEmpty)
-          'githubUsername': githubUsername,
-        if (repoName != null && repoName.isNotEmpty) 'repoName': repoName,
-        'siteName': siteName,
-        'branch': branch,
-        'files': _encodePublishFiles(files),
-      },
-      userEmail: googleEmail.isEmpty ? null : googleEmail,
-      timeout: const Duration(minutes: 3),
-    );
-    return CloudflarePublishResult(
-      url: json['url'] as String? ?? '',
-      verified: json['verified'] as bool? ?? true,
-      message: json['message'] as String?,
-      projectName: json['projectName'] as String?,
-      providerId: 'github-pages',
-      totalFiles: (json['totalFiles'] as num?)?.toInt() ?? files.length,
-      uploadedFiles: (json['uploadedFiles'] as num?)?.toInt() ?? files.length,
-    );
-  }
 }

@@ -590,6 +590,7 @@ class _GitHubBackupDialog extends StatelessWidget {
           child: GitHubSyncPanel(
             controller: controller,
             showPagesPublishButton: false,
+            backupDestinationMode: true,
           ),
         ),
       ),

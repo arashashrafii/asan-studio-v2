@@ -259,6 +259,7 @@ class _AiThemeWorkflowDialogState extends State<_AiThemeWorkflowDialog> {
                   controller: ctrl,
                   themeOverride: _createdTheme,
                   showPagesPublishButton: false,
+                  backupDestinationMode: true,
                 ),
               ],
               if (_backupBusy) ...[

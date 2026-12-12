@@ -1255,46 +1255,11 @@ async function handleFallbackGitHubPublish(req, res) {
 }
 
 async function handleFallbackGitHubBackup(req, res) {
-  const token = (process.env.GITHUB_FALLBACK_TOKEN || '').trim();
-  if (!token) {
-    return sendJson(res, 501, {
-      code: 'FALLBACK_NOT_CONFIGURED',
-      error:
-        'Automatic GitHub backup is unavailable right now. You can download your theme source and site backup ZIP directly.',
-    });
-  }
-
-  const body = await readJsonBody(req);
-  const googleEmail = String(body.googleEmail || '').trim();
-  const githubUsername = String(body.githubUsername || '').trim().replace(/^@+/, '');
-  const hasEmail = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(googleEmail);
-  const hasUsername = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/.test(githubUsername);
-  if (!hasEmail && !hasUsername) {
-    return sendJson(res, 400, { error: 'Please enter a GitHub username or sign in with Google first.' });
-  }
-  const files = Array.isArray(body.files) ? body.files : [];
-  if (files.length === 0) {
-    return sendJson(res, 400, { error: 'No backup files supplied.' });
-  }
-  const identity = hasUsername ? githubUsername : googleEmail;
-  const customRepoRaw = String(body.repoName || '').trim();
-  const customRepoPart = customRepoRaw.includes('/') ? customRepoRaw.split('/').pop() : customRepoRaw;
-  const customRepo = customRepoPart.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
-  const repoName = customRepo || deriveUserScopedSlug(identity, `${body.siteName || 'site'}-backup`, 'asan');
-  const branch = String(body.branch || 'main').trim() || 'main';
-
-  const result = await deployFilesToGitHubWithServerToken({
-    token,
-    identityLabel: hasUsername ? `@${githubUsername}` : googleEmail,
-    repoName,
-    branch,
-    files,
-    enablePages: false,
-    rewriteRootLinks: false,
-    description: `Asan Studio site, theme source & backup for ${identity}`,
-    commitMessage: `Back up Asan Studio theme & content (${identity})`,
+  return sendJson(res, 410, {
+    code: 'GITHUB_BACKUP_REQUIRES_USER_AUTH',
+    error:
+      'GitHub backups require signing in and choosing an existing private repository with write access in Asan Studio.',
   });
-  return sendJson(res, 200, result);
 }
 
 function proxyToGo(req, res, goPort) {

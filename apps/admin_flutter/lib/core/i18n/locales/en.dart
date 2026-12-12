@@ -801,6 +801,9 @@ const Map<String, String> enStrings = {
   'github.accountLabel': 'GitHub account',
   'github.switchAccount': 'Switch account',
   'github.repositoriesLabel': 'Repository',
+  'github.backupDestinationHint':
+      'Choose an existing private repository where your account has write access.',
+  'github.backupViaSettingsBtn': 'Configure private backup in Settings',
   'github.newRepoNameLabel': 'New repository name',
   'github.createRepoBtn': 'Create Repository',
   'github.syncHeading': 'Sync to GitHub',

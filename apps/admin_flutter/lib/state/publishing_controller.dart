@@ -610,6 +610,7 @@ class PublishingController {
   }
 
   bool get hasGitHubToken => gitHub.hasToken;
+  String? get gitHubBackupRepositoryName => gitHub.backupRepositoryName;
   bool get gitHubOAuthConfigured => gitHubOAuthStatus?.configured == true;
   String? get gitHubOAuthCallbackUrl => gitHubOAuthStatus?.callbackUrl;
 
@@ -836,7 +837,6 @@ class PublishingController {
     String? repoNameOverride,
     String branch = 'main',
     String commitMessage = 'Back up theme source & CMS data via Asan Studio',
-    bool createPrivate = false,
     String? pruneThemePrefix,
     void Function()? onProgress,
   }) async {
@@ -849,7 +849,6 @@ class PublishingController {
         repoNameOverride: repoNameOverride,
         branch: branch,
         commitMessage: commitMessage,
-        createPrivate: createPrivate,
         pruneThemePrefix: pruneThemePrefix,
         onProgress: (message) {
           progressMessage = message;
@@ -896,6 +895,21 @@ class PublishingController {
 
   Future<List<GitHubRepoSummary>> listGitHubRepositories() =>
       gitHub.listUserRepositories();
+
+  Future<GitHubRepoSummary> verifyGitHubBackupRepository(String repoName) =>
+      gitHub.verifyPrivateWritableRepository(repoName);
+
+  Future<GitHubPagesStatus> selectGitHubBackupRepository(String repoName) async {
+    clearError();
+    try {
+      gitHubStatus = await gitHub.selectBackupRepository(repoName);
+      return gitHubStatus!;
+    } catch (e) {
+      lastError = e.toString();
+      lastFailedAction = 'select_github_backup_repo';
+      rethrow;
+    }
+  }
 
   Future<List<GitHubRepoSummary>> listGitHubRepositoriesForUser(
     String username,
