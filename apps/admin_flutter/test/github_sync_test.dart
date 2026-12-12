@@ -824,7 +824,12 @@ void main() {
       await tester.tap(settingsBackupBtn);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('settings_github_backup_btn')), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('settings_github_backup_btn')));
+      final settingsBackupEntry = find.byKey(
+        const ValueKey('settings_github_backup_btn'),
+      );
+      await tester.ensureVisible(settingsBackupEntry);
+      await tester.pumpAndSettle();
+      await tester.tap(settingsBackupEntry);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('github_backup_dialog')), findsOneWidget);
       expect(controller.gitHubBackupRepositoryName, isNull);

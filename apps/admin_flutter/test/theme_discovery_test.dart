@@ -780,7 +780,12 @@ void main() {
           if (path == '/repos/theme-author/secret-studio-theme') {
             expect(req.headers['Authorization'], 'Bearer ghp_private_token');
             return http.Response(
-              jsonEncode({'full_name': 'theme-author/secret-studio-theme', 'default_branch': 'main'}),
+              jsonEncode({
+                'full_name': 'theme-author/secret-studio-theme',
+                'default_branch': 'main',
+                'private': true,
+                'permissions': {'push': true},
+              }),
               200,
             );
           }
@@ -864,6 +869,19 @@ void main() {
         expect(imported.name, 'Private Noir');
         expect(controller.selectedTheme.id, 'private-noir');
         expect(await store.readInstalledThemeBundle('private-noir'), isNotNull);
+        expect(
+          controller.gitHubBackupRepositoryName,
+          'theme-author/secret-studio-theme',
+          reason: 'A verified private writable source should bind as the initial backup destination.',
+        );
+
+        // Reimporting a theme must not replace the already bound backup destination.
+        await controller.importThemeFromGitHub(repoFullName: repos.first.fullName);
+        expect(
+          controller.gitHubBackupRepositoryName,
+          'theme-author/secret-studio-theme',
+          reason: 'A later successful theme import must preserve the selected backup destination.',
+        );
 
         // Theme installation does not seed customer content; create a test item
         // through the normal editor path before exercising local authoring.
