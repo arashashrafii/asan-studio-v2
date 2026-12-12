@@ -230,9 +230,7 @@ void main() {
     expect(controller.messageIsError, isFalse);
   });
 
-  testWidgets('AsanStarter reports a missing GitHub sample without saving a site', (
-    tester,
-  ) async {
+  test('AsanStarter reports a missing GitHub sample without saving a site', () async {
     final sample = File('../../apps/site/themes/asan-starter/assets/studio.json')
         .readAsBytesSync();
     final client = MockClient((request) async {
