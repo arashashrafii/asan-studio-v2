@@ -7,9 +7,29 @@ import 'package:http/http.dart' as http;
 import '../models/content_v2.dart';
 import 'api_client.dart';
 import 'github_pages_publisher.dart';
+import 'host_secret_store.dart';
+import 'theme_sample_cache_stub.dart'
+    if (dart.library.js_interop) 'theme_sample_cache_web.dart' as sample_cache;
 
 class ThemeSampleService {
   ThemeSampleService._();
+  static int _requestNonce = 0;
+
+  static Uri _freshUri(Uri uri) => uri.replace(queryParameters: {
+        ...uri.queryParameters,
+        '_asan_sample_refresh': '${DateTime.now().microsecondsSinceEpoch}-${_requestNonce++}',
+      });
+
+  static Future<void> _evictSample(Uri uri) async {
+    try {
+      await sample_cache.evictCachedSample(uri.toString());
+    } catch (_) {
+      // The unique URL still bypasses browser HTTP caching.
+    }
+  }
+
+  static Future<String?> readGitHubAccessToken() =>
+      PlatformHostSecretStore().readSecret('github.pages.token');
 
   static ContentV2? loadAllLanguageSamplesFromThemeFiles(
     Map<String, Uint8List> files, {
@@ -36,18 +56,23 @@ class ThemeSampleService {
     required String targetLang,
     String branch = 'main',
     http.Client? client,
+    String? accessToken,
   }) async {
     final httpClient = client ?? http.Client();
     final repo = GitHubPagesPublisher.normalizeRepoReference(repository);
     Future<ContentV2?> fetch(String filename, String language) async {
       final uri = Uri.https('raw.githubusercontent.com', '$repo/$branch/assets/$filename');
+      await _evictSample(uri);
       final http.Response response;
       try {
-        response = await httpClient.get(uri).timeout(const Duration(seconds: 8));
+        response = await httpClient.get(_freshUri(uri)).timeout(const Duration(seconds: 8));
       } on TimeoutException {
         return null;
       } on http.ClientException {
         return null;
+      }
+      if (response.statusCode == 401 || response.statusCode == 403 || response.statusCode >= 500) {
+        throw ApiException('GitHub could not access the selected repository (HTTP ${response.statusCode}).', statusCode: response.statusCode);
       }
       if (response.statusCode != 200) {
         throw ApiException('GitHub could not provide $filename (HTTP ${response.statusCode}).');
@@ -454,6 +479,8 @@ class ThemeSampleService {
     String? targetLang,
     String? samplePath,
     http.Client? client,
+    String? accessToken,
+    GitHubPagesPublisher? publisher,
   }) async {
     final httpClient = client ?? http.Client();
     final cleanRepo = GitHubPagesPublisher.normalizeRepoReference(repoFullName);
@@ -496,7 +523,12 @@ class ThemeSampleService {
         final rawUri = Uri.parse(
           'https://raw.githubusercontent.com/$cleanRepo/$targetBranch/$candidate',
         );
-        final res = await httpClient.get(rawUri).timeout(const Duration(seconds: 8));
+        await _evictSample(rawUri);
+        final freshUri = _freshUri(rawUri);
+        final res = await httpClient.get(freshUri).timeout(const Duration(seconds: 8));
+        if (res.statusCode == 401 || res.statusCode == 403 || res.statusCode >= 500) {
+          throw ApiException('GitHub could not access the selected repository (HTTP ${res.statusCode}).', statusCode: res.statusCode);
+        }
         if (res.statusCode == 200 && res.bodyBytes.isNotEmpty) {
           final decoded = jsonDecode(utf8.decode(res.bodyBytes));
           final parsed = parseSample(decoded, targetLang: targetLang);
@@ -504,20 +536,25 @@ class ThemeSampleService {
             return parsed;
           }
         }
+      } on ApiException {
+        rethrow;
       } catch (_) {}
     }
 
     // 2. Fetch through GitHubPagesPublisher Git Tree Blobs API
     try {
-      final publisher = GitHubPagesPublisher(httpClient: httpClient);
-      final files = await publisher.fetchRepoThemeFiles(
+      final githubPublisher = publisher ?? GitHubPagesPublisher(httpClient: httpClient);
+      final files = await githubPublisher.fetchRepoThemeFiles(
         repoFullName: cleanRepo,
         branch: targetBranch,
+        accessToken: accessToken,
       );
       final fromFiles = loadSampleFromThemeFiles(files, targetLang: targetLang);
       if (fromFiles != null) {
         return fromFiles;
       }
+    } on ApiException {
+      rethrow;
     } catch (_) {}
 
     throw ApiException(

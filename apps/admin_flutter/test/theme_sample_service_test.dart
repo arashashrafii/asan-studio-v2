@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:asan_studio/services/api_client.dart';
 import 'package:asan_studio/services/theme_sample_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -71,6 +72,51 @@ void main() {
         );
       },
     );
+
+    test('re-fetches changing sample data from the same public source', () async {
+      const first = '{"site":{"name":"Sample","language":"en"},"pages":[{"id":"p1","slug":"home","title":"First Public Version","published":true}],"collections":[]}';
+      const second = '{"site":{"name":"Sample","language":"en"},"pages":[{"id":"p1","slug":"home","title":"Latest Public Sample","published":true}],"collections":[]}';
+      var fetchCount = 0;
+      final requests = <http.Request>[];
+      final client = MockClient((request) async {
+        requests.add(request);
+        fetchCount++;
+        return http.Response.bytes(utf8.encode(fetchCount == 1 ? first : second), 200);
+      });
+      final initial = await ThemeSampleService.fetchSampleFromGitHub(
+        repoFullName: 'public-owner/sample-repo', targetLang: 'en',
+        samplePath: 'assets/studio.json', client: client,
+      );
+      final refreshed = await ThemeSampleService.fetchSampleFromGitHub(
+        repoFullName: 'public-owner/sample-repo', targetLang: 'en',
+        samplePath: 'assets/studio.json', client: client,
+      );
+      expect(fetchCount, 2);
+      expect(requests[0].url.path, requests[1].url.path);
+      expect(requests[0].url.toString(), isNot(requests[1].url.toString()));
+      expect(requests[0].url.queryParameters.keys, contains('_asan_sample_refresh'));
+      expect(initial.pages.map((p) => p.title), contains('First Public Version'));
+      expect(refreshed.pages.map((p) => p.title), contains('Latest Public Sample'));
+    });
+
+    test('authenticated private repository failures are surfaced', () async {
+      final requests = <http.Request>[];
+      final client = MockClient((request) async {
+        requests.add(request);
+        if (request.url.host == 'raw.githubusercontent.com') return http.Response('', 404);
+        return http.Response('{"message":"Not Found"}', 404);
+      });
+      await expectLater(
+        ThemeSampleService.fetchSampleFromGitHub(
+          repoFullName: 'private-owner/sample-repo', targetLang: 'en',
+          samplePath: 'assets/studio.json', client: client,
+          accessToken: 'test-private-token',
+        ),
+        throwsA(isA<ApiException>()),
+      );
+      expect(requests, hasLength(greaterThan(1)));
+      expect(requests.last.headers['authorization'], 'Bearer test-private-token');
+    });
     test('parses Contract v1 studio.json into rich ContentV2', () {
       final sampleJson = File(
         '../../apps/site/themes/asan-starter/assets/studio.json',

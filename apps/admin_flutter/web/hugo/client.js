@@ -50,6 +50,13 @@
     globalThis.asanHugoAssetsReady = task;
     return task;
   };
+  globalThis.asanEvictCachedSample = async (url) => {
+    if (!globalThis.caches) return false;
+    const names = await caches.keys();
+    if (!names.includes(sampleCache)) return false;
+    const cache = await caches.open(sampleCache);
+    return cache.delete(url);
+  };
   globalThis.asanReadSampleAsset = async (asset) => {
     const cache = await caches.open(sampleCache);
     const response = await cache.match(assetUrl(asset));

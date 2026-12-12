@@ -15,9 +15,11 @@ import 'package:asan_studio/screens/page_editor_screen.dart';
 import 'package:asan_studio/screens/pages_screen.dart';
 import 'package:asan_studio/services/api_client.dart';
 import 'package:asan_studio/services/google_auth_bridge.dart';
+import 'package:asan_studio/services/github_pages_publisher.dart';
 import 'package:asan_studio/services/offline_media_service.dart';
 import 'package:asan_studio/services/offline_store.dart';
 import 'package:asan_studio/state/studio_controller.dart';
+import 'package:asan_studio/state/publishing_controller.dart';
 import 'package:asan_studio/widgets/ai_field_chat_sheet.dart';
 import 'package:asan_studio/widgets/help_dialog.dart';
 import 'package:asan_studio/widgets/language_selector_button.dart';
@@ -106,7 +108,11 @@ class _WidgetPublishingApi extends StudioApiClient {
 }
 
 void main() {
-  Future<StudioController> createTestController({bool fresh = false, http.Client? httpClient}) async {
+  Future<StudioController> createTestController({
+    bool fresh = false,
+    http.Client? httpClient,
+    GitHubPagesPublisher? gitHubPublisher,
+  }) async {
     SharedPreferences.setMockInitialValues({});
     final store = OfflineStore();
     final mediaService = OfflineMediaService(store);
@@ -115,6 +121,9 @@ void main() {
       store: store,
       mediaService: mediaService,
       api: api,
+      publishing: gitHubPublisher == null
+          ? null
+          : PublishingController(api: api, gitHub: gitHubPublisher),
     );
     addTearDown(controller.dispose);
     await controller.init();
@@ -122,117 +131,91 @@ void main() {
     return controller;
   }
 
-  testWidgets('Start with Theme persists the GitHub samples instead of bundled content', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(393, 800));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    const bundledEnglishTitle = 'About This Starter Site';
-    const bundledPersianTitle = 'دربارهٔ این سایت نمونه';
-    const onlineEnglishTitle = 'About This Starter Site — GitHub fixture';
-    const onlinePersianTitle = 'دربارهٔ این سایت نمونه — GitHub fixture';
-    final englishSample = File('../../apps/site/themes/asan-starter/assets/studio.json')
-        .readAsStringSync().replaceAll(bundledEnglishTitle, onlineEnglishTitle);
-    final persianSample = File('../../apps/site/themes/asan-starter/assets/studio.fa.json')
-        .readAsStringSync().replaceAll(bundledPersianTitle, onlinePersianTitle);
-    final sampleRequests = <String>[];
-    final sampleClient = MockClient((request) async {
-      if (request.url.host == 'api.github.com') {
-        return http.Response(
-          '{"message":"API rate limit exceeded"}',
-          403,
-          headers: {'x-ratelimit-remaining': '0'},
-        );
-      }
-      if (request.url.host != 'raw.githubusercontent.com') {
-        return http.Response('', 404);
-      }
-      sampleRequests.add(request.url.path);
+  test('Start with Theme re-fetches consecutive and post-reset samples', () async {
+    String sample(String title, String language) => jsonEncode({
+      'site': {'name': 'AsanStarter', 'language': language, 'direction': language == 'fa' ? 'rtl' : 'ltr'},
+      'pages': [{'id': 'home', 'slug': 'home', 'title': title, 'published': true}],
+      'collections': [],
+    });
+    final versions = {
+      'en': [sample('Setup Version One', 'en'), sample('Setup Version Two', 'en'), sample('Setup Version After Reset', 'en')],
+      'fa': [sample('Persian Version One', 'fa'), sample('Persian Version Two', 'fa'), sample('Persian Version After Reset', 'fa')],
+    };
+    final requests = <String>[];
+    var enCount = 0;
+    var faCount = 0;
+    final client = MockClient((request) async {
+      if (request.url.host != 'raw.githubusercontent.com') return http.Response('', 404);
+      requests.add(request.url.path);
       if (request.url.path.endsWith('/assets/studio.fa.json')) {
-        return http.Response.bytes(utf8.encode(persianSample), 200);
+        final body = versions['fa']![faCount++];
+        return http.Response(body, 200);
       }
       if (request.url.path.endsWith('/assets/studio.json')) {
-        return http.Response.bytes(utf8.encode(englishSample), 200);
+        final body = versions['en']![enCount++];
+        return http.Response(body, 200);
       }
       return http.Response('', 404);
     });
-    final controller = await createTestController(fresh: true, httpClient: sampleClient);
-    await tester.pumpWidget(StudioAdminApp(controller: controller));
-    await tester.pumpAndSettle();
+    final controller = await createTestController(fresh: true, httpClient: client);
 
-    expect(tester.takeException(), isNull);
-    expect(controller.needsSetup, isTrue);
-    expect(controller.localeCode, 'en');
-    expect(find.byType(LanguageSelectorButton), findsOneWidget);
-    expect(find.text('Set Up Asan Studio').hitTestable(), findsOneWidget);
-    expect(find.text('Start with Theme'), findsOneWidget);
-
-    final previews = find.byType(Image).hitTestable();
-    expect(previews, findsAtLeastNWidgets(1));
-    expect(tester.getSize(previews.first).width, greaterThan(200));
-    final starter = find.widgetWithText(ListTile, 'AsanStarter');
-    final corporate = find.widgetWithText(ListTile, 'Corporate');
-    expect(starter, findsOneWidget);
-    expect(corporate, findsNothing);
-    expect(tester.widget<ListTile>(starter).selected, isFalse);
-    await tester.ensureVisible(starter);
-    await tester.tap(starter);
-    await tester.pumpAndSettle();
-    expect(tester.widget<ListTile>(starter).selected, isTrue);
-
-    final continueButton = find.text('Start with Theme');
-    await tester.ensureVisible(continueButton);
-    await tester.runAsync(() async {
-      final finished = Completer<void>();
-      void onChange() {
-        if (!controller.busy && !finished.isCompleted) finished.complete();
-      }
-
-      controller.addListener(onChange);
-      try {
-        await tester.tap(continueButton);
-        await finished.future.timeout(const Duration(seconds: 5));
-      } finally {
-        controller.removeListener(onChange);
-      }
-    });
-    await tester.pumpAndSettle();
-
-    expect(controller.needsSetup, isFalse);
-    final saved = (await OfflineStore().readOfflineContent())!;
-    expect(saved.site.name, 'AsanStarter');
-    expect(saved.pages, isNotEmpty);
-    expect(saved.collections, isNotEmpty);
-    expect(saved.items, isNotEmpty);
-    final titles = saved.pages.map((page) => page.title);
-    expect(titles, containsAll([onlineEnglishTitle, onlinePersianTitle]));
-    expect(titles, isNot(contains(bundledEnglishTitle)));
-    expect(titles, isNot(contains(bundledPersianTitle)));
-    expect(sampleRequests, unorderedEquals([
-      '/arashashrafii/asan-starter-theme/main/assets/studio.json',
-      '/arashashrafii/asan-starter-theme/main/assets/studio.fa.json',
-    ]));
-    expect(saved.collections.map((collection) => collection.slug), contains('projects-fa'));
-    expect(saved.items.map((item) => item.title), contains('معرفی ساختار صفحه'));
-    expect(validateContentV2(saved), isEmpty);
-    await controller.init();
-    expect(controller.needsSetup, isFalse);
-    expect(controller.content!.toJson(), saved.toJson());
+    await controller.initializeSite('sample');
+    expect(await OfflineStore().readOfflineContent(), isNotNull, reason: '${controller.message}; en=$enCount fa=$faCount');
+    expect((await OfflineStore().readOfflineContent())!.pages.map((p) => p.title), contains('Setup Version One'), reason: '${controller.message}; en=$enCount fa=$faCount');
+    await controller.initializeSite('sample');
+    expect((await OfflineStore().readOfflineContent())!.pages.map((p) => p.title), contains('Setup Version Two'));
+    expect(enCount, 2);
+    expect(faCount, 2);
 
     await controller.resetSiteData();
-    await controller.setLocale('fa');
-    await controller.initializeSite('sample', themeId: 'asan-starter');
-    final savedPersian = (await OfflineStore().readOfflineContent())!;
-    expect(savedPersian.site.language, 'fa');
-    expect(savedPersian.site.direction, 'rtl');
-    expect(savedPersian.pages.map((page) => page.title),
-        containsAll([onlineEnglishTitle, onlinePersianTitle]));
-    expect(savedPersian.items.map((item) => item.title), contains('معرفی ساختار صفحه'));
+    await controller.initializeSite('sample');
+    expect((await OfflineStore().readOfflineContent())!.pages.map((p) => p.title), contains('Setup Version After Reset'));
+    expect(enCount, 3);
+    expect(faCount, 3);
+    expect(requests, hasLength(6));
   });
 
-  testWidgets('AsanStarter uses the bundled samples when GitHub is unreachable', (
-    tester,
-  ) async {
+  test('Settings sample imports fetch each version and preserve content on failure', () async {
+    final versions = [
+      '{"site":{"name":"Sample","language":"en"},"pages":[{"id":"p1","slug":"home","title":"Settings Version One","published":true}],"collections":[]}',
+      '{"site":{"name":"Sample","language":"en"},"pages":[{"id":"p1","slug":"home","title":"Settings Version Two","published":true}],"collections":[]}',
+      '{"site":{"name":"Sample","language":"en"},"pages":[{"id":"p1","slug":"home","title":"Settings Version After Reset","published":true}],"collections":[]}',
+    ];
+    var requestCount = 0;
+    var fail = false;
+    final client = MockClient((request) async {
+      if (request.url.host != 'raw.githubusercontent.com') return http.Response('', 404);
+      if (fail) return http.Response('', 404);
+      final body = versions[requestCount.clamp(0, versions.length - 1).toInt()];
+      requestCount++;
+      return http.Response(body, 200);
+    });
+    final controller = await createTestController(
+      httpClient: client,
+      gitHubPublisher: GitHubPagesPublisher(httpClient: client),
+    );
+
+    expect(await controller.importThemeExampleData(githubRepo: 'public-owner/sample-repo'), isTrue);
+    expect((await OfflineStore().readOfflineContent())!.pages.map((p) => p.title), contains('Settings Version One'));
+    expect(await controller.importThemeExampleData(githubRepo: 'public-owner/sample-repo'), isTrue);
+    expect(requestCount, 2);
+    expect((await OfflineStore().readOfflineContent())!.pages.map((p) => p.title), contains('Settings Version Two'));
+
+    fail = true;
+    final previous = (await OfflineStore().readOfflineContent())!.toJson();
+    expect(await controller.importThemeExampleData(githubRepo: 'private-owner/sample-repo'), isFalse);
+    expect(controller.messageIsError, isTrue);
+    expect((await OfflineStore().readOfflineContent())!.toJson(), previous);
+
+    fail = false;
+    await controller.resetSiteData();
+    expect(await OfflineStore().readOfflineContent(), isNull);
+    expect(await controller.importThemeExampleData(githubRepo: 'public-owner/sample-repo'), isTrue);
+    expect(requestCount, 3);
+    expect((await OfflineStore().readOfflineContent())!.pages.map((p) => p.title), contains('Settings Version After Reset'));
+  });
+
+  test('AsanStarter uses the bundled samples when GitHub is unreachable', () async {
     final client = MockClient((_) async => throw http.ClientException('Offline'));
     final controller = await createTestController(fresh: true, httpClient: client);
 

@@ -573,8 +573,9 @@ class GitHubPagesPublisher {
     String? branch,
     String? subdirectory,
     bool requireAuth = false,
+    String? accessToken,
   }) async {
-    final token = _cachedToken ?? await _secrets.readSecret(_tokenKey);
+    final token = accessToken ?? _cachedToken ?? await _secrets.readSecret(_tokenKey);
     if (requireAuth && (token == null || token.isEmpty)) {
       throw const ApiException('Connect your GitHub account first.');
     }

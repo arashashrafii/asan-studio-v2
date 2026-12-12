@@ -703,11 +703,13 @@ class StudioController extends ChangeNotifier {
             : null;
         ContentV2? sample;
         if (isOfficialStarter) {
+          final accessToken = await ThemeSampleService.readGitHubAccessToken();
           sample = await ThemeSampleService.fetchAsanStarterSamples(
             repository: officialRepository,
             branch: branch ?? 'main',
             targetLang: currentLang,
             client: client,
+            accessToken: accessToken,
           );
           usedBundledStarterSample = sample == null;
         }
@@ -720,12 +722,15 @@ class StudioController extends ChangeNotifier {
           throw ApiException(_l10n.t('setup.starterSampleUnavailable'));
         }
         if (sample == null && repository != null && repository.isNotEmpty) {
+          final accessToken = await ThemeSampleService.readGitHubAccessToken();
           sample = await ThemeSampleService.fetchSampleFromGitHub(
             repoFullName: repository,
             branch: branch,
             targetLang: currentLang,
             samplePath: theme.sampleUrl,
             client: client,
+            accessToken: accessToken,
+            publisher: publishing.gitHub,
           );
         }
         created = sample ?? await createPersonalSiteSample();
@@ -2553,11 +2558,27 @@ class StudioController extends ChangeNotifier {
 
       if (repoToTry != null) {
         try {
+          final accessToken = await ThemeSampleService.readGitHubAccessToken();
           loadedSample = await ThemeSampleService.fetchSampleFromGitHub(
             repoFullName: repoToTry,
             targetLang: targetLang,
+            branch: githubRepo == null && _selectedTheme.bundleUrl.startsWith('github://') && _selectedTheme.bundleUrl.contains('@')
+                ? _selectedTheme.bundleUrl.split('@').last
+                : null,
+            samplePath: githubRepo == null ? _selectedTheme.sampleUrl : null,
+            client: api is StudioApiClient ? (api as StudioApiClient).httpClient : null,
+            accessToken: accessToken,
+            publisher: publishing.gitHub,
           );
-        } catch (_) {}
+        } catch (error) {
+          showMessage(error.toString(), isError: true);
+          return;
+        }
+      }
+
+      if (repoToTry != null && loadedSample == null) {
+        showMessage('No example data was found in the selected repository.', isError: true);
+        return;
       }
 
       // 2. Try installed/cached theme files
