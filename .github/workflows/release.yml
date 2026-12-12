@@ -2,9 +2,6 @@ name: Asan Studio Build & Release (Flutter Web/Android/iOS, Embedded Hugo)
 
 on:
   push:
-    branches:
-      - main
-      - master
     tags:
       - 'v*'
   workflow_dispatch:
