@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -213,6 +215,74 @@ void main() {
     expect(await controller.importThemeExampleData(githubRepo: 'public-owner/sample-repo'), isTrue);
     expect(requestCount, 3);
     expect((await OfflineStore().readOfflineContent())!.pages.map((p) => p.title), contains('Settings Version After Reset'));
+  });
+
+  test('Settings private imports authenticate and save the latest sample', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const secretChannel = MethodChannel('com.asanstudio/cloudflare_oauth');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final previousPlatform = debugDefaultTargetPlatformOverride;
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    messenger.setMockMethodCallHandler(secretChannel, (call) async {
+      final args = call.arguments as Map? ?? const {};
+      if (call.method == 'secure.read' && args['key'] == 'github.pages.token') {
+        return 'mock-private-token';
+      }
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(secretChannel, null);
+      debugDefaultTargetPlatformOverride = previousPlatform;
+    });
+
+    String sample(String title) => jsonEncode({
+      'site': {'name': 'Private Sample', 'language': 'en'},
+      'pages': [{'id': 'home', 'slug': 'home', 'title': title, 'published': true}],
+      'collections': [],
+    });
+    final versions = [sample('Private Version One'), sample('Private Version Two')];
+    var blobRequestCount = 0;
+    final apiRequests = <http.Request>[];
+    final client = MockClient((request) async {
+      if (request.url.host == 'raw.githubusercontent.com') return http.Response('', 404);
+      apiRequests.add(request);
+      if (request.url.path == '/repos/private-owner/sample-repo') {
+        return http.Response('{"default_branch":"main"}', 200);
+      }
+      if (request.url.path == '/repos/private-owner/sample-repo/git/trees/main') {
+        final index = blobRequestCount;
+        return http.Response(jsonEncode({
+          'tree': [
+            {
+              'path': 'assets/studio.json',
+              'type': 'blob',
+              'sha': 'sample-$index',
+              'size': utf8.encode(versions[index]).length,
+            },
+          ],
+        }), 200);
+      }
+      if (request.url.path.startsWith('/repos/private-owner/sample-repo/git/blobs/')) {
+        final content = versions[blobRequestCount++];
+        return http.Response(jsonEncode({
+          'encoding': 'base64',
+          'content': base64Encode(utf8.encode(content)),
+        }), 200);
+      }
+      return http.Response('', 404);
+    });
+    final controller = await createTestController(
+      httpClient: client,
+      gitHubPublisher: GitHubPagesPublisher(httpClient: client),
+    );
+
+    expect(await controller.importThemeExampleData(githubRepo: 'private-owner/sample-repo'), isTrue);
+    expect((await OfflineStore().readOfflineContent())!.pages.map((page) => page.title), contains('Private Version One'));
+    expect(await controller.importThemeExampleData(githubRepo: 'private-owner/sample-repo'), isTrue);
+    expect(blobRequestCount, 2);
+    expect((await OfflineStore().readOfflineContent())!.pages.map((page) => page.title), contains('Private Version Two'));
+    expect(apiRequests, isNotEmpty);
+    expect(apiRequests.every((request) => request.headers['authorization'] == 'Bearer mock-private-token'), isTrue);
   });
 
   test('AsanStarter uses the bundled samples when GitHub is unreachable', () async {
