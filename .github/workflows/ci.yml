@@ -18,7 +18,11 @@ jobs:
         with:
           go-version: '1.25.5'
 
+      - name: Stage public theme inputs
+        run: bash scripts/prepare-theme-assets.sh --public-ci
       - name: Test Go Web relay & embedded Hugo engine
+        env:
+          ASAN_PUBLIC_CI: "true"
         run: |
           (cd apps/server_go && go vet ./... && go test ./... && go build ./cmd/studio)
           (cd apps/server_go/engine && go vet ./... && go test ./...)
@@ -35,6 +39,21 @@ jobs:
           flutter-version: '3.50.1'
           channel: 'stable'
 
+      - name: Setup Go for browser Hugo
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.5'
+          cache-dependency-path: apps/server_go/engine/go.sum
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Stage public theme and build browser Hugo
+        run: |
+          bash scripts/prepare-theme-assets.sh --public-ci
+          npm ci
+          bash apps/admin_flutter/tool/build_hugo_engine.sh web
       - name: Configure Flutter Web runner
         working-directory: apps/admin_flutter
         run: dart run tool/configure_runners.dart web
@@ -44,5 +63,5 @@ jobs:
         run: |
           flutter pub get
           flutter analyze --no-fatal-infos
-          flutter test
-          flutter build web --release
+          flutter test --dart-define=ASAN_PUBLIC_CI=true
+          flutter build web --release --no-web-resources-cdn

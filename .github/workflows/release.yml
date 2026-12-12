@@ -61,8 +61,14 @@ jobs:
           go-version: '1.25.5'
           cache-dependency-path: apps/server_go/engine/go.sum
 
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
       - name: Build browser Hugo engine
         run: |
+          bash scripts/prepare-theme-assets.sh --public-ci
           npm ci
           bash apps/admin_flutter/tool/build_hugo_engine.sh web
 
@@ -75,8 +81,8 @@ jobs:
           dart run tool/configure_runners.dart web
           flutter pub get
           flutter analyze --no-fatal-infos
-          flutter test
-          flutter build web --release \
+          flutter test --dart-define=ASAN_PUBLIC_CI=true
+          flutter build web --release --no-web-resources-cdn \
             --dart-define="CLOUDFLARE_OAUTH_CLIENT_ID=$CLOUDFLARE_OAUTH_CLIENT_ID" \
             --dart-define="CLOUDFLARE_OAUTH_REDIRECT_URI=$CLOUDFLARE_OAUTH_REDIRECT_URI"
           mkdir -p ../../release-artifacts

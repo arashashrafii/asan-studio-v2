@@ -113,6 +113,9 @@ func TestLocalHugoBuild(t *testing.T) {
 }
 
 func TestLocalHugoBuildSaraSample(t *testing.T) {
+	if os.Getenv("ASAN_PUBLIC_CI") == "true" {
+		t.Skip("private Artist assets are not staged in public CI")
+	}
 	samplePath := filepath.Join("..", "..", "..", "admin_flutter", "assets", "sample", "sara_rahanjam.json")
 	raw, err := os.ReadFile(samplePath)
 	if err != nil {
@@ -180,11 +183,7 @@ func TestDiscoverThemesAndBuildStarter(t *testing.T) {
 		t.Fatalf("expected asan-starter preview png, got mime=%q len=%d", starter.PreviewMime, len(starter.PreviewBase64))
 	}
 
-	samplePath := filepath.Join("..", "..", "..", "admin_flutter", "assets", "sample", "sara_rahanjam.json")
-	raw, err := os.ReadFile(samplePath)
-	if err != nil {
-		t.Fatalf("read canonical sample: %v", err)
-	}
+	raw := []byte(`{"site":{"name":"AsanStarter smoke test","language":"en","direction":"ltr"},"pages":[{"id":"about","slug":"about","title":"About","published":true,"blocks":[]}]}`)
 	work := t.TempDir()
 	if err := os.WriteFile(filepath.Join(work, "content.json"), raw, 0600); err != nil {
 		t.Fatal(err)

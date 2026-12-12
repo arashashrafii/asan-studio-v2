@@ -784,6 +784,9 @@ function buildFlutterWeb() {
   ];
   const webHelp = spawnSync(flutter, ['build', 'web', '--help'], { encoding: 'utf8', env });
   const webFlags = ['build', 'web', '--release', '--no-pub'];
+  if (`${webHelp.stdout || ''}${webHelp.stderr || ''}`.includes('web-resources-cdn')) {
+    webFlags.push('--no-web-resources-cdn');
+  }
   if (`${webHelp.stdout || ''}${webHelp.stderr || ''}`.includes('wasm-dry-run')) {
     webFlags.push('--no-wasm-dry-run');
   }
