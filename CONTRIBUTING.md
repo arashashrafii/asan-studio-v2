@@ -24,6 +24,15 @@ There is no independent Go CMS database, server-side `content/content.json`, or 
 
 See [Publishing](docs/PUBLISHING.md) for host-specific details, incremental sync manifests, and OAuth PKCE settings.
 
+GitHub Pages sign-in uses a GitHub OAuth App configured on the Web host. Set
+`GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET` in the host environment.
+Register `https://<public-host>/api/github-oauth/callback` as the OAuth app's
+authorization callback URL; set `GITHUB_OAUTH_REDIRECT_URI` to that exact URL, or
+set `APP_URL` to the public origin and let the host derive the path. OAuth tokens
+are exchanged through short-lived in-memory sessions and are returned directly to
+Flutter, which stores them via `HostSecretStore`. The Web gateway does not persist
+or log OAuth tokens.
+
 ## Sample content
 
 **Start with Theme** fetches both AsanStarter sample files from its GitHub repository before saving a new site. When GitHub cannot be reached, setup uses the available local AsanStarter sample and tells the user. A missing or invalid file returned by GitHub stops the import and shows an error.
