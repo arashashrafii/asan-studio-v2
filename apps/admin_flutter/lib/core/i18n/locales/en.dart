@@ -798,5 +798,13 @@ const Map<String, String> enStrings = {
       'If you approved GitHub access in your browser but did not return automatically, paste the callback link below:',
   'github.manualOAuthLabel': 'GitHub Callback Link',
   'github.manualOAuthBtn': 'Complete Sign-In',
+  'github.deviceTitle': 'Connect GitHub',
+  'github.deviceInstructions':
+      'Open GitHub and enter this one-time code to authorize Asan Studio:',
+  'github.copyDeviceCode': 'Copy code',
+  'github.deviceCodeCopied': 'GitHub verification code copied.',
+  'github.openVerificationPage': 'Open GitHub',
+  'github.deviceLaunchFailed':
+      'Could not open GitHub. Copy the code and open the verification page manually.',
   'github.repoCreatedMsg': 'Repository "{repo}" created and selected.',
 };

@@ -9,6 +9,7 @@ import '../core/theme/design_tokens.dart';
 import '../models/theme_config.dart';
 import '../services/github_pages_publisher.dart';
 import '../state/studio_controller.dart';
+import 'github_device_authorization_dialog.dart';
 import 'studio_ui.dart';
 
 /// Crisp GitHub Octocat vector emblem for clean light/dark rendering without external assets.
@@ -564,8 +565,13 @@ class _GitHubSyncPanelState extends State<GitHubSyncPanel> {
       _localError = null;
       _localSuccess = null;
     });
-    await controller.connectGitHubWithOAuth(
-      repoName: _selectedRepo.trim(),
+    await runGitHubDeviceSignIn(
+      context,
+      cancel: controller.publishing.cancelPendingGitHubAuth,
+      connect: (prompt) => controller.connectGitHubWithOAuth(
+        repoName: _selectedRepo.trim(),
+        onDeviceAuthorization: prompt,
+      ),
     );
     if (!mounted) return;
     if (controller.isGitHubConnected) {

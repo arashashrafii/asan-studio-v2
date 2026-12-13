@@ -1551,12 +1551,14 @@ class StudioController extends ChangeNotifier {
   Future<void> connectGitHubWithOAuth({
     String? repoName,
     String? branch,
+    GitHubDeviceAuthorizationPrompt? onDeviceAuthorization,
   }) async {
     await _runBusy(
       () async {
         await publishing.connectGitHubWithOAuth(
           repoName: repoName,
           branch: branch,
+          onDeviceAuthorization: onDeviceAuthorization,
         );
         showMessage(_l10n.t('msg.ghConnected'));
       },
