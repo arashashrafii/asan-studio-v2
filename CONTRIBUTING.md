@@ -29,9 +29,14 @@ GitHub Pages sign-in uses a GitHub OAuth App configured on the Web host. Set
 Register `https://<public-host>/api/github-oauth/callback` as the OAuth app's
 authorization callback URL; set `GITHUB_OAUTH_REDIRECT_URI` to that exact URL, or
 set `APP_URL` to the public origin and let the host derive the path. OAuth tokens
-are exchanged through short-lived in-memory sessions and are returned directly to
-Flutter, which stores them via `HostSecretStore`. The Web gateway does not persist
-or log OAuth tokens.
+are exchanged through short-lived, one-time in-memory sessions (two minutes) and
+are returned directly to Flutter, which stores them via `HostSecretStore`. The Web
+gateway does not persist or log OAuth tokens.
+
+For local Web verification, register `http://127.0.0.1/api/github-oauth/callback`
+and set `GITHUB_OAUTH_REDIRECT_URI` to
+`http://127.0.0.1:46219/api/github-oauth/callback`. GitHub supports a loopback
+redirect port for local apps; use `127.0.0.1` instead of `localhost`.
 
 Native Android and iOS builds use GitHub's Device Flow directly, so they do not
 need a gateway or embedded client secret. Enable **Device Flow** in the same
