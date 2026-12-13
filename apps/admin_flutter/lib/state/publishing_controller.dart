@@ -616,11 +616,14 @@ class PublishingController {
   Future<GitHubPagesStatus> connectGitHubWithOAuth({
     String? repoName,
     String? branch,
+    GitHubDeviceAuthorizationPrompt? onDeviceAuthorization,
   }) async {
     clearError();
     progressMessage = 'Opening GitHub sign-in...';
     try {
-      final result = await gitHubOAuth.connect();
+      final result = await gitHubOAuth.connect(
+        onDeviceAuthorization: onDeviceAuthorization,
+      );
       gitHubStatus = await gitHub.connect(
         token: result.accessToken,
         repoName: repoName,

@@ -793,5 +793,13 @@ const Map<String, String> faStrings = {
       'اگر مجوز گیت‌هاب را در مرورگر تأیید کرده‌اید اما به‌صورت خودکار به برنامه برنگشتید، نشانی بازگشت را اینجا وارد کنید:',
   'github.manualOAuthLabel': 'نشانی بازگشت گیت‌هاب',
   'github.manualOAuthBtn': 'تکمیل ورود',
+  'github.deviceTitle': 'اتصال به گیت‌هاب',
+  'github.deviceInstructions':
+      'گیت‌هاب را باز کنید و این کد یک‌بارمصرف را برای تأیید آسان استادیو وارد کنید:',
+  'github.copyDeviceCode': 'کپی کد',
+  'github.deviceCodeCopied': 'کد تأیید گیت‌هاب کپی شد.',
+  'github.openVerificationPage': 'باز کردن گیت‌هاب',
+  'github.deviceLaunchFailed':
+      'باز کردن گیت‌هاب ممکن نشد. کد را کپی کنید و صفحه تأیید را دستی باز کنید.',
   'github.repoCreatedMsg': 'مخزن «{repo}» ساخته و انتخاب شد.',
 };

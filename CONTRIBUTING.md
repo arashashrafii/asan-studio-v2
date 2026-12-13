@@ -33,6 +33,14 @@ are exchanged through short-lived in-memory sessions and are returned directly t
 Flutter, which stores them via `HostSecretStore`. The Web gateway does not persist
 or log OAuth tokens.
 
+Native Android and iOS builds use GitHub's Device Flow directly, so they do not
+need a gateway or embedded client secret. Enable **Device Flow** in the same
+GitHub OAuth App settings and build with
+`--dart-define=GITHUB_OAUTH_CLIENT_ID=<client-id>`. This public client ID is
+included in the app binary; never put the OAuth client secret in a native build.
+Users approve access on GitHub with the displayed one-time code. The resulting
+token is kept in the platform's encrypted local credential store.
+
 ## Sample content
 
 **Start with Theme** fetches both AsanStarter sample files from its GitHub repository before saving a new site. When GitHub cannot be reached, setup uses the available local AsanStarter sample and tells the user. A missing or invalid file returned by GitHub stops the import and shows an error.

@@ -8,6 +8,7 @@ import '../core/theme/design_tokens.dart';
 import '../models/theme_config.dart';
 import '../services/github_pages_publisher.dart';
 import '../state/studio_controller.dart';
+import 'github_device_authorization_dialog.dart';
 import 'github_sync_panel.dart';
 import 'studio_ui.dart';
 
@@ -127,7 +128,10 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
       _error = null;
     });
     try {
-      await controller.connectGitHubWithOAuth();
+      await controller.connectGitHubWithOAuth(
+        onDeviceAuthorization: (authorization) =>
+            promptForGitHubDeviceAuthorization(context, authorization),
+      );
       if (!controller.isGitHubConnected) {
         throw Exception(
           controller.publishError ?? 'GitHub sign-in failed.',
