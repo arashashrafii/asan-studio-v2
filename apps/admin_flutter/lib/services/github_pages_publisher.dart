@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_client.dart';
 import 'host_secret_store.dart';
+import 'github_oauth_service.dart';
 import 'incremental_publish.dart';
 
 class GitHubPagesStatus {
@@ -142,6 +143,9 @@ class GitHubPagesPublisher {
   final HostSecretStore _secrets;
 
   String? _cachedToken;
+  Future<String?>? _tokenRead;
+  int _credentialRevision = 0;
+  final Future<GitHubTokenPair> Function(String)? refreshToken;
   String? _username;
   String? _repoName;
   String _branch = 'gh-pages';
@@ -149,9 +153,45 @@ class GitHubPagesPublisher {
 
   GitHubPagesPublisher({
     http.Client? httpClient,
+    this.refreshToken,
     HostSecretStore? secretStore,
   }) : _http = httpClient ?? http.Client(),
        _secrets = secretStore ?? PlatformHostSecretStore();
+
+  Future<String?> _currentToken() async {
+    final pending = _tokenRead;
+    if (pending != null) return pending;
+    final read = _readAndRefreshToken();
+    _tokenRead = read;
+    try {
+      return await read;
+    } finally {
+      _tokenRead = null;
+    }
+  }
+
+  Future<String?> _readAndRefreshToken() async {
+    final revision = _credentialRevision;
+    final raw = await _secrets.readSecret(_tokenKey);
+    if (revision != _credentialRevision || raw == null) return null;
+    if (!raw.startsWith('{')) return raw;
+    final pair = GitHubTokenPair.fromStorage(jsonDecode(raw) as Map<String, dynamic>);
+    final now = DateTime.now();
+    if (pair.expiresAt?.isAfter(now.add(const Duration(seconds: 30))) != false) {
+      return pair.accessToken;
+    }
+    final refresh = pair.refreshToken;
+    if (refresh == null || pair.refreshExpiresAt?.isAfter(now) == false) {
+      throw const ApiException('GitHub access expired. Sign in again.');
+    }
+    final rotate = refreshToken ?? GitHubOAuthService().refreshDeviceToken;
+    final rotated = await rotate(refresh);
+    if (revision != _credentialRevision) return null;
+    await _secrets.writeSecret(_tokenKey, rotated.encode());
+    if (revision != _credentialRevision) return null;
+    _cachedToken = rotated.accessToken;
+    return rotated.accessToken;
+  }
 
   bool get hasToken => _cachedToken != null && _cachedToken!.isNotEmpty;
 
@@ -232,7 +272,12 @@ class GitHubPagesPublisher {
     final prefs = await SharedPreferences.getInstance();
     _repoName = prefs.getString(_prefRepoKey);
     _branch = prefs.getString(_prefBranchKey) ?? 'gh-pages';
-    _cachedToken = await _secrets.readSecret(_tokenKey);
+    try {
+      _cachedToken = await _currentToken();
+    } catch (_) {
+      // Credentials can still be renewed later after a temporary outage.
+      _cachedToken = null;
+    }
     _username = prefs.getString(_prefUserKey);
     final authMode = prefs.getString(_prefAuthModeKey);
 
@@ -301,6 +346,7 @@ class GitHubPagesPublisher {
       throw const ApiException('Could not find that GitHub username.');
     }
 
+    _credentialRevision++;
     _cachedToken = null;
     await _secrets.deleteSecret(_tokenKey);
     _username = login;
@@ -353,6 +399,7 @@ class GitHubPagesPublisher {
     String? repoName,
     String? branch,
     String authMode = 'token',
+    GitHubTokenPair? tokenPair,
   }) async {
     final cleanToken = token.trim();
     if (cleanToken.isEmpty) {
@@ -360,7 +407,8 @@ class GitHubPagesPublisher {
     }
     final normalizedMode = authMode == 'oauth' ? 'oauth' : 'token';
     await _fetchUserAndRepos(cleanToken);
-    await _secrets.writeSecret(_tokenKey, cleanToken);
+    _credentialRevision++;
+    await _secrets.writeSecret(_tokenKey, tokenPair?.encode() ?? cleanToken);
     _cachedToken = cleanToken;
 
     final prefs = await SharedPreferences.getInstance();
@@ -427,7 +475,7 @@ class GitHubPagesPublisher {
     bool isPrivate = false,
     String description = 'Static site repository created by Asan Studio',
   }) async {
-    final token = _cachedToken ?? await _secrets.readSecret(_tokenKey);
+    final token = await _currentToken();
     if (token == null || token.isEmpty) {
       throw const ApiException('Sign in with GitHub or connect a token first.');
     }
@@ -463,6 +511,7 @@ class GitHubPagesPublisher {
   }
 
   Future<void> disconnect() async {
+    _credentialRevision++;
     _cachedToken = null;
     _username = null;
     _repositories = const [];
@@ -529,7 +578,7 @@ class GitHubPagesPublisher {
 
   /// Lists repositories accessible to the connected GitHub account or public repos for username.
   Future<List<GitHubRepoSummary>> listUserRepositories() async {
-    final token = _cachedToken ?? await _secrets.readSecret(_tokenKey);
+    final token = await _currentToken();
     if (token != null && token.isNotEmpty) {
       final reposList = await _requestList(
         'GET',
@@ -574,7 +623,7 @@ class GitHubPagesPublisher {
     String? subdirectory,
     bool requireAuth = false,
   }) async {
-    final token = _cachedToken ?? await _secrets.readSecret(_tokenKey);
+    final token = await _currentToken();
     if (requireAuth && (token == null || token.isEmpty)) {
       throw const ApiException('Connect your GitHub account first.');
     }
@@ -678,7 +727,7 @@ class GitHubPagesPublisher {
     String branch = 'gh-pages',
     void Function(String message)? onProgress,
   }) async {
-    final token = _cachedToken ?? await _secrets.readSecret(_tokenKey);
+    final token = await _currentToken();
     if (token == null || token.isEmpty) {
       throw const ApiException('Connect your GitHub account first.');
     }
@@ -990,7 +1039,7 @@ class GitHubPagesPublisher {
     String branch = 'main',
     Map<String, Uint8List>? localFiles,
   }) async {
-    final token = _cachedToken ?? await _secrets.readSecret(_tokenKey);
+    final token = await _currentToken();
     final rawTarget = (repoNameOverride?.trim().isNotEmpty ?? false)
         ? repoNameOverride!.trim()
         : (_repoName ?? '');
@@ -1156,7 +1205,7 @@ class GitHubPagesPublisher {
     String? branch,
     void Function(String message)? onProgress,
   }) async {
-    final token = _cachedToken ?? await _secrets.readSecret(_tokenKey);
+    final token = await _currentToken();
     final normalizedRepo = normalizeRepoReference(
       repoFullName,
       defaultOwner: _username,
@@ -1367,7 +1416,7 @@ class GitHubPagesPublisher {
     String? pruneThemePrefix,
     void Function(String message)? onProgress,
   }) async {
-    final token = _cachedToken ?? await _secrets.readSecret(_tokenKey);
+    final token = await _currentToken();
     if (token == null || token.isEmpty) {
       throw const ApiException('Connect your GitHub account first.');
     }

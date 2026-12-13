@@ -16,6 +16,36 @@ http.Response _json(Map<String, Object?> body, [int status = 200]) =>
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('refresh rotates token pair without a client secret', () async {
+    final now = DateTime.utc(2026, 12, 13);
+    final service = GitHubOAuthService(
+      deviceClientId: 'test-client',
+      now: () => now,
+      httpClient: MockClient((request) async {
+        expect(request.url, Uri.https('github.com', '/login/oauth/access_token'));
+        expect(request.bodyFields, {
+          'client_id': 'test-client',
+          'grant_type': 'refresh_token',
+          'refresh_token': 'old-refresh',
+        });
+        return _json({
+          'access_token': 'new-access',
+          'refresh_token': 'new-refresh',
+          'expires_in': 3600,
+          'refresh_token_expires_in': 7200,
+        });
+      }),
+    );
+    final result = await service.refreshDeviceToken('old-refresh');
+    final restored = GitHubTokenPair.fromStorage(
+      jsonDecode(result.encode()) as Map<String, dynamic>,
+    );
+    expect(restored.accessToken, 'new-access');
+    expect(restored.refreshToken, 'new-refresh');
+    expect(restored.expiresAt, now.add(const Duration(hours: 1)));
+    expect(restored.refreshExpiresAt, now.add(const Duration(hours: 2)));
+  });
+
   group('native GitHub Device Flow', () {
     test(
       'file-based native entry uses public client id and respects slow_down interval',

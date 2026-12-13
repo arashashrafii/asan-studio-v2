@@ -128,9 +128,12 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
       _error = null;
     });
     try {
-      await controller.connectGitHubWithOAuth(
-        onDeviceAuthorization: (authorization) =>
-            promptForGitHubDeviceAuthorization(context, authorization),
+      await runGitHubDeviceSignIn(
+        context,
+        cancel: controller.publishing.cancelPendingGitHubAuth,
+        connect: (prompt) => controller.connectGitHubWithOAuth(
+          onDeviceAuthorization: prompt,
+        ),
       );
       if (!controller.isGitHubConnected) {
         throw Exception(

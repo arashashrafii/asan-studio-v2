@@ -89,3 +89,51 @@ Future<bool> promptForGitHubDeviceAuthorization(
   );
   return approved == true;
 }
+
+/// Keep cancellation available while the app polls after opening GitHub.
+Future<void> runGitHubDeviceSignIn(
+  BuildContext context, {
+  required Future<void> Function(GitHubDeviceAuthorizationPrompt) connect,
+  required Future<void> Function() cancel,
+}) async {
+  DialogRoute<void>? progress;
+  try {
+    await connect((authorization) async {
+      if (!context.mounted ||
+          !await promptForGitHubDeviceAuthorization(context, authorization) ||
+          !context.mounted) {
+        return false;
+      }
+      final l10n = context.l10n;
+      final route = DialogRoute<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => PopScope(
+          canPop: false,
+          child: AlertDialog(
+            title: Text(l10n.t('github.deviceTitle')),
+            content: Text(l10n.t('github.deviceInstructions')),
+            actions: [
+              TextButton(
+                onPressed: () async {
+                  await cancel();
+                  final current = progress;
+                  if (current != null && current.isActive) {
+                    current.navigator?.removeRoute(current);
+                  }
+                },
+                child: Text(l10n.t('app.cancel')),
+              ),
+            ],
+          ),
+        ),
+      );
+      progress = route;
+      Navigator.of(context, rootNavigator: true).push(route);
+      return true;
+    });
+  } finally {
+    final route = progress;
+    if (route != null && route.isActive) route.navigator?.removeRoute(route);
+  }
+}

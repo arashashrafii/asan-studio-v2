@@ -565,10 +565,13 @@ class _GitHubSyncPanelState extends State<GitHubSyncPanel> {
       _localError = null;
       _localSuccess = null;
     });
-    await controller.connectGitHubWithOAuth(
-      repoName: _selectedRepo.trim(),
-      onDeviceAuthorization: (authorization) =>
-          promptForGitHubDeviceAuthorization(context, authorization),
+    await runGitHubDeviceSignIn(
+      context,
+      cancel: controller.publishing.cancelPendingGitHubAuth,
+      connect: (prompt) => controller.connectGitHubWithOAuth(
+        repoName: _selectedRepo.trim(),
+        onDeviceAuthorization: prompt,
+      ),
     );
     if (!mounted) return;
     if (controller.isGitHubConnected) {

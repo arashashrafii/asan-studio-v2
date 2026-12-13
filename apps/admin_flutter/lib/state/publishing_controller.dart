@@ -626,6 +626,7 @@ class PublishingController {
       );
       gitHubStatus = await gitHub.connect(
         token: result.accessToken,
+        tokenPair: result.tokenPair,
         repoName: repoName,
         branch: branch,
         authMode: 'oauth',
@@ -654,6 +655,7 @@ class PublishingController {
           await gitHubOAuth.completeAuthorizationWithCallback(callbackUrl);
       gitHubStatus = await gitHub.connect(
         token: result.accessToken,
+        tokenPair: result.tokenPair,
         repoName: repoName,
         branch: branch,
         authMode: 'oauth',

@@ -24,27 +24,21 @@ There is no independent Go CMS database, server-side `content/content.json`, or 
 
 See [Publishing](docs/PUBLISHING.md) for host-specific details, incremental sync manifests, and OAuth PKCE settings.
 
-GitHub Pages sign-in uses a GitHub OAuth App configured on the Web host. Set
-`GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET` in the host environment.
-Register `https://<public-host>/api/github-oauth/callback` as the OAuth app's
-authorization callback URL; set `GITHUB_OAUTH_REDIRECT_URI` to that exact URL, or
-set `APP_URL` to the public origin and let the host derive the path. OAuth tokens
-are exchanged through short-lived, one-time in-memory sessions (two minutes) and
-are returned directly to Flutter, which stores them via `HostSecretStore`. The Web
-gateway does not persist or log OAuth tokens.
+GitHub sign-in in native and locally served Web builds uses GitHub Device Flow.
+Enable Device Flow in a maintainer-owned GitHub OAuth App and build Flutter with
+`--dart-define=GITHUB_OAUTH_CLIENT_ID=<public-client-id>`. Users explicitly
+approve the displayed code on GitHub. Native builds contact GitHub directly.
+Web builds need the local Go host on a loopback origin. The host forwards only
+device authorization and token polling to fixed GitHub HTTPS endpoints, without
+a callback or client secret. A static Web deployment can author, preview, and
+export offline, but this sign-in flow requires the local host.
 
-For local Web verification, register `http://127.0.0.1/api/github-oauth/callback`
-and set `GITHUB_OAUTH_REDIRECT_URI` to
-`http://127.0.0.1:46219/api/github-oauth/callback`. GitHub supports a loopback
-redirect port for local apps; use `127.0.0.1` instead of `localhost`.
-
-Native Android and iOS builds use GitHub's Device Flow directly, so they do not
-need a gateway or embedded client secret. Enable **Device Flow** in the same
-GitHub OAuth App settings and build with
-`--dart-define=GITHUB_OAUTH_CLIENT_ID=<client-id>`. This public client ID is
-included in the app binary; never put the OAuth client secret in a native build.
-Users approve access on GitHub with the displayed one-time code. The resulting
-token is kept in the platform's encrypted local credential store.
+The current OAuth App requests `repo read:user` for existing private repository
+and account operations. The `repo` scope is broad and is not limited to a single
+repository. Organization policies can restrict access. A GitHub App can limit
+access to selected repositories through installation permissions, but requires
+validating repository creation and existing private import and publishing
+workflows before switching. Use dedicated test repositories for acceptance.
 
 ## Sample content
 

@@ -1,5 +1,4 @@
 import { GoogleGenAI, Type } from '@google/genai';
-import { createGitHubOAuthHandlers } from './github_oauth.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -1335,7 +1334,6 @@ function serveFirebaseConfig(res) {
 }
 
 export function createAiGatewayHandler({ goPort }) {
-  const githubOAuth = createGitHubOAuthHandlers();
   return async (req, res) => {
     const pathname = new URL(req.url || '/', 'http://127.0.0.1').pathname;
     if (
@@ -1346,8 +1344,7 @@ export function createAiGatewayHandler({ goPort }) {
     }
     const isNodeRoute =
       pathname.startsWith('/api/ai/') ||
-      pathname.startsWith('/api/fallback-publish/') ||
-      pathname.startsWith('/api/github-oauth/');
+      pathname.startsWith('/api/fallback-publish/');
 
     if (!isNodeRoute) {
       return proxyToGo(req, res, goPort);
@@ -1358,22 +1355,6 @@ export function createAiGatewayHandler({ goPort }) {
     }
 
     try {
-      if (req.method === 'GET' && pathname === '/api/github-oauth/status') {
-        return await githubOAuth.status(req, res);
-      }
-      if (req.method === 'GET' && pathname === '/api/github-oauth/url') {
-        return await githubOAuth.url(req, res);
-      }
-      if (
-        req.method === 'GET' &&
-        (pathname === '/api/github-oauth/callback' ||
-          pathname === '/api/github-oauth/callback/')
-      ) {
-        return await githubOAuth.callback(req, res);
-      }
-      if (req.method === 'POST' && pathname === '/api/github-oauth/exchange') {
-        return await githubOAuth.exchange(req, res);
-      }
       if (req.method === 'GET' && pathname === '/api/ai/status') {
         return sendJson(res, 200, {
           available: Boolean(getGeminiApiKey()),

@@ -31,7 +31,44 @@ class GitHubOAuthResult {
   final String accessToken;
   final String username;
 
-  const GitHubOAuthResult({required this.accessToken, required this.username});
+  final GitHubTokenPair? tokenPair;
+
+  const GitHubOAuthResult({
+    required this.accessToken,
+    required this.username,
+    this.tokenPair,
+  });
+}
+
+class GitHubTokenPair {
+  final String accessToken;
+  final String? refreshToken;
+  final DateTime? expiresAt;
+  final DateTime? refreshExpiresAt;
+
+  GitHubTokenPair.fromResponse(Map<String, dynamic> body, DateTime now)
+    : accessToken = body['access_token'] as String? ?? '',
+      refreshToken = body['refresh_token'] as String?,
+      expiresAt = _expiry(body['expires_in'], now),
+      refreshExpiresAt = _expiry(body['refresh_token_expires_in'], now);
+
+  GitHubTokenPair.fromStorage(Map<String, dynamic> body)
+    : accessToken = body['accessToken'] as String,
+      refreshToken = body['refreshToken'] as String?,
+      expiresAt = DateTime.tryParse(body['expiresAt'] as String? ?? ''),
+      refreshExpiresAt = DateTime.tryParse(
+        body['refreshExpiresAt'] as String? ?? '',
+      );
+
+  static DateTime? _expiry(Object? seconds, DateTime now) =>
+      seconds is int ? now.add(Duration(seconds: seconds)) : null;
+
+  String encode() => jsonEncode({
+    'accessToken': accessToken,
+    'refreshToken': refreshToken,
+    'expiresAt': expiresAt?.toIso8601String(),
+    'refreshExpiresAt': refreshExpiresAt?.toIso8601String(),
+  });
 }
 
 abstract interface class GitHubOAuthBridge {
@@ -264,13 +301,22 @@ class GitHubOAuthService {
 
   Uri _endpoint(String path) => _baseUri.resolve(path);
 
-  bool get _usesNativeDeviceFlow => !kIsWeb && _baseUri.scheme == 'file';
+  bool get _usesDeviceFlow => kIsWeb || _baseUri.scheme == 'file';
+
+  bool get _deviceFlowConfigured =>
+      _deviceClientId.isNotEmpty &&
+      (!kIsWeb ||
+          const {'localhost', '127.0.0.1', '::1'}.contains(_baseUri.host));
+
+  Uri _deviceEndpoint(String path) => kIsWeb
+      ? _endpoint('/api/github-device$path')
+      : Uri.https('github.com', path);
 
   Stream<String> get incomingCallbacks => _bridge.incomingCallbacks;
 
   Future<GitHubOAuthStatus> getStatus() async {
-    if (_usesNativeDeviceFlow) {
-      final status = GitHubOAuthStatus(configured: _deviceClientId.isNotEmpty);
+    if (_usesDeviceFlow) {
+      final status = GitHubOAuthStatus(configured: _deviceFlowConfigured);
       _lastStatus = status;
       return status;
     }
@@ -312,7 +358,7 @@ class GitHubOAuthService {
   Future<GitHubOAuthResult> connect({
     GitHubDeviceAuthorizationPrompt? onDeviceAuthorization,
   }) async {
-    if (_usesNativeDeviceFlow) {
+    if (_usesDeviceFlow) {
       return _connectWithDeviceFlow(onDeviceAuthorization);
     }
     if (_lastStatus != null && !_lastStatus!.configured) {
@@ -375,20 +421,48 @@ class GitHubOAuthService {
     return _completeWithCallbackAndState(rawCallback, state);
   }
 
+  Future<GitHubTokenPair> refreshDeviceToken(String refreshToken) async {
+    if (!_deviceFlowConfigured) {
+      throw const ApiException(
+        'GitHub sign-in configuration changed. Sign in again.',
+      );
+    }
+    final response = await _http
+        .post(
+          _deviceEndpoint('/login/oauth/access_token'),
+          headers: const {'Accept': 'application/json'},
+          body: {
+            'client_id': _deviceClientId,
+            'grant_type': 'refresh_token',
+            'refresh_token': refreshToken,
+          },
+        )
+        .timeout(const Duration(seconds: 15));
+    final body = _decodeOAuthJson(response);
+    final pair = GitHubTokenPair.fromResponse(body, _now());
+    if (response.statusCode != 200 ||
+        pair.accessToken.isEmpty ||
+        (pair.refreshToken ?? '').isEmpty ||
+        pair.expiresAt == null) {
+      throw const ApiException('Could not renew GitHub access. Sign in again.');
+    }
+    return pair;
+  }
+
   Future<GitHubOAuthResult> _connectWithDeviceFlow(
     GitHubDeviceAuthorizationPrompt? prompt,
   ) async {
     if (_deviceFlowCancellation != null) {
       throw const ApiException('GitHub sign-in is already in progress.');
     }
-    if (_deviceClientId.isEmpty) {
+    if (!_deviceFlowConfigured) {
       throw const ApiException(
-        'Native GitHub sign-in is not configured. Enable Device Flow for the GitHub OAuth App and build with --dart-define=GITHUB_OAUTH_CLIENT_ID=<client-id>.',
+        'GitHub sign-in requires a configured local build. Enable Device Flow for the GitHub OAuth App and build with --dart-define=GITHUB_OAUTH_CLIENT_ID=<client-id>.',
       );
     }
     if (prompt == null) {
       throw const ApiException(
-        'Native GitHub sign-in needs a screen to show the GitHub verification code.',
+        'GitHub sign-in needs a screen to show the GitHub verification code.',
       );
     }
 
@@ -397,7 +471,7 @@ class GitHubOAuthService {
     try {
       final codeResponse = await _http
           .post(
-            Uri.https('github.com', '/login/device/code'),
+            _deviceEndpoint('/login/device/code'),
             headers: const {
               'Accept': 'application/json',
               'Content-Type': 'application/x-www-form-urlencoded',
@@ -467,7 +541,7 @@ class GitHubOAuthService {
         if (_now().isAfter(expiresAt)) break;
         final tokenResponse = await _http
             .post(
-              Uri.https('github.com', '/login/oauth/access_token'),
+              _deviceEndpoint('/login/oauth/access_token'),
               headers: const {
                 'Accept': 'application/json',
                 'Content-Type': 'application/x-www-form-urlencoded',
@@ -515,6 +589,7 @@ class GitHubOAuthService {
           return GitHubOAuthResult(
             accessToken: accessToken,
             username: username,
+            tokenPair: GitHubTokenPair.fromResponse(tokenBody, _now()),
           );
         }
 
