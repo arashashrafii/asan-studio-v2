@@ -40,6 +40,15 @@ access to selected repositories through installation permissions, but requires
 validating repository creation and existing private import and publishing
 workflows before switching. Use dedicated test repositories for acceptance.
 
+AI theme and content generation normally needs no server-side key: the user can
+save their own Gemini API key in Settings, where it is kept only in the local
+secret store (encrypted on native platforms, browser storage on loopback Web,
+tab memory on hosted Web) and sent per request to the local gateway in the
+`X-Gemini-Api-Key` header. The gateway uses that key only for the current
+request and never stores or logs it. A server-side `GEMINI_API_KEY` remains an
+optional fallback for shared deployments. With a personal key saved, AI
+features do not require Google sign-in.
+
 ## Sample content
 
 **Start with Theme** fetches both AsanStarter sample files from its GitHub repository before saving a new site. When GitHub cannot be reached, setup uses the available local AsanStarter sample and tells the user. A missing or invalid file returned by GitHub stops the import and shows an error.

@@ -10,6 +10,9 @@ Future<bool> ensureAiGoogleSignIn(
   BuildContext context,
   StudioController controller,
 ) async {
+  // A user-saved Gemini API key in Settings is enough to use AI features;
+  // Google sign-in is only needed when no personal key is configured.
+  if (controller.hasGeminiApiKey) return true;
   final existing = controller.accountEmail?.trim() ?? '';
   if (existing.isNotEmpty) return true;
   final l10n = context.l10n;

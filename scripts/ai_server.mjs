@@ -21,8 +21,15 @@ function getGeminiApiKey() {
   ).trim();
 }
 
-function getAiClient() {
-  const apiKey = getGeminiApiKey();
+export function resolveGeminiApiKey(req) {
+  const raw = req?.headers?.['x-gemini-api-key'];
+  const headerKey = (Array.isArray(raw) ? raw[0] : raw || '').trim();
+  if (headerKey && headerKey.length <= 512) return headerKey;
+  return getGeminiApiKey();
+}
+
+function getAiClient(req) {
+  const apiKey = resolveGeminiApiKey(req);
   if (!apiKey) return null;
   return new GoogleGenAI({
     apiKey,
@@ -34,7 +41,7 @@ function sendMissingGeminiKey(res) {
   return sendJson(res, 422, {
     code: 'GEMINI_KEY_MISSING',
     error:
-      'GEMINI_API_KEY is not configured on the server. Add GEMINI_API_KEY in Settings > Secrets and restart the server.',
+      'No Gemini API key is available. Add your own Gemini API key in Asan Studio Settings, or configure GEMINI_API_KEY on the server.',
   });
 }
 
@@ -506,7 +513,7 @@ Role: Asan Studio Collection Architect (CollectionV2).
 };
 
 async function handleAiChat(req, res) {
-  const ai = getAiClient();
+  const ai = getAiClient(req);
   if (!ai) {
     return sendMissingGeminiKey(res);
   }
@@ -609,7 +616,7 @@ async function handleAiChat(req, res) {
 }
 
 async function handleAiGenerateImage(req, res) {
-  const ai = getAiClient();
+  const ai = getAiClient(req);
   if (!ai) {
     return sendMissingGeminiKey(res);
   }
@@ -665,7 +672,7 @@ function formatConversationTranscript(chatHistory) {
 }
 
 async function handleAiGenerateTheme(req, res) {
-  const ai = getAiClient();
+  const ai = getAiClient(req);
   if (!ai) {
     return sendMissingGeminiKey(res);
   }
@@ -730,7 +737,7 @@ async function handleAiGenerateTheme(req, res) {
 }
 
 async function handleAiGeneratePage(req, res) {
-  const ai = getAiClient();
+  const ai = getAiClient(req);
   if (!ai) {
     return sendMissingGeminiKey(res);
   }
@@ -811,7 +818,7 @@ async function handleAiGeneratePage(req, res) {
 }
 
 async function handleAiGenerateCollections(req, res) {
-  const ai = getAiClient();
+  const ai = getAiClient(req);
   if (!ai) {
     return sendMissingGeminiKey(res);
   }
@@ -1357,7 +1364,7 @@ export function createAiGatewayHandler({ goPort }) {
     try {
       if (req.method === 'GET' && pathname === '/api/ai/status') {
         return sendJson(res, 200, {
-          available: Boolean(getGeminiApiKey()),
+          available: Boolean(resolveGeminiApiKey(req)),
           model: FREE_GEMINI_MODEL,
           fallbackPublish: {
             cloudflare: Boolean(

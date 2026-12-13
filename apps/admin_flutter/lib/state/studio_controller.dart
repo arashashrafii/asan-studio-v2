@@ -207,6 +207,14 @@ class StudioController extends ChangeNotifier {
     } else {
       _l10n = StudioLocalizations.setActive(_localeCode);
     }
+    // Warm the cached personal-key flag without blocking startup on the
+    // platform secret store; listeners are refreshed once it resolves.
+    unawaited(
+      _aiService
+          .loadGeminiApiKey()
+          .then((_) => notifyListeners())
+          .catchError((Object _) {}),
+    );
 
     await mediaService.hydrate();
     final savedTheme = await themeModeStorage?.readThemeMode();
@@ -287,6 +295,21 @@ class StudioController extends ChangeNotifier {
       _aiStatus = await _aiService.getStatus();
       notifyListeners();
     } catch (_) {}
+  }
+
+  /// Whether the user saved their own Gemini API key in Settings.
+  bool get hasGeminiApiKey => _aiService.hasCachedGeminiApiKey;
+
+  Future<void> saveGeminiApiKey(String key) async {
+    await _aiService.saveGeminiApiKey(key);
+    notifyListeners();
+    await loadAiStatus();
+  }
+
+  Future<void> clearGeminiApiKey() async {
+    await _aiService.clearGeminiApiKey();
+    notifyListeners();
+    await loadAiStatus();
   }
 
   void _upsertDiscoveredTheme(InstalledTheme incoming) {

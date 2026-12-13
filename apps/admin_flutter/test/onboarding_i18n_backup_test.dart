@@ -227,6 +227,7 @@ void main() {
         api: api,
         publishing: publishing,
         aiService: AiAssistantService(
+          secretStore: _MemorySecretStore(),
           httpClient: aiHttpClient ??
               MockClient((req) async {
                 if (req.url.path == '/api/ai/status') {
