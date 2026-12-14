@@ -97,6 +97,18 @@ class _FakeGitHubRepoServer {
   int repoMetadataReads = 0;
   final List<String> mutationRequests = [];
   bool denyNextBlobCreate = false;
+  final Map<String, Uint8List> altThemeFiles = {};
+  final Map<String, Uint8List> altBlobsBySha = {};
+
+  void seedAltThemeFiles(Map<String, Uint8List> files) {
+    altThemeFiles.clear();
+    altBlobsBySha.clear();
+    files.forEach((path, bytes) {
+      final sha = IncrementalPublishHelper.computeGitBlobSha1(bytes);
+      altThemeFiles[path] = bytes;
+      altBlobsBySha[sha] = bytes;
+    });
+  }
   String commitSha = 'commit-initial';
   String commitMessage = 'Initial Asan Studio commit';
   String treeSha = 'tree-initial';
@@ -122,6 +134,58 @@ class _FakeGitHubRepoServer {
               path == '/user/repos' ||
               path.startsWith('/orgs/'))) {
         mutationRequests.add('$method $path');
+      }
+
+      if (path.startsWith('/repos/$owner/other-theme')) {
+        if (method == 'GET' && path == '/repos/$owner/other-theme') {
+          return http.Response(
+            jsonEncode({
+              'full_name': '$owner/other-theme',
+              'name': 'other-theme',
+              'private': true,
+              'permissions': {'push': true},
+              'default_branch': branch,
+              'html_url': 'https://github.com/$owner/other-theme',
+              'owner': {'login': owner},
+            }),
+            200,
+          );
+        }
+        if (method == 'GET' &&
+            path.startsWith('/repos/$owner/other-theme/git/trees/')) {
+          return http.Response(
+            jsonEncode({
+              'sha': treeSha,
+              'tree': [
+                for (final entry in altThemeFiles.entries)
+                  {
+                    'path': entry.key,
+                    'type': 'blob',
+                    'size': entry.value.length,
+                    'sha': IncrementalPublishHelper.computeGitBlobSha1(entry.value),
+                  },
+              ],
+            }),
+            200,
+          );
+        }
+        if (method == 'GET' &&
+            path.startsWith('/repos/$owner/other-theme/git/blobs/')) {
+          final sha = path.split('/').last;
+          final bytes = altBlobsBySha[sha];
+          if (bytes == null) {
+            return http.Response(jsonEncode({'message': 'Blob not found'}), 404);
+          }
+          return http.Response(
+            jsonEncode({
+              'sha': sha,
+              'encoding': 'base64',
+              'content': base64Encode(bytes),
+            }),
+            200,
+          );
+        }
+        return http.Response(jsonEncode({'message': 'Unhandled: $method $path'}), 404);
       }
 
       if (method == 'GET' && path == '/user') {
@@ -571,6 +635,73 @@ void main() {
           ),
         ),
       );
+    });
+
+    test('public theme source does not bind backup; private source binds once and a later import from another repo does not redirect it', () async {
+      SharedPreferences.setMockInitialValues({});
+      final server = _FakeGitHubRepoServer();
+      Map<String, Uint8List> themeFiles(String id, String name) => {
+            'theme.json': Uint8List.fromList(
+              utf8.encode(
+                jsonEncode({
+                  'id': id,
+                  'name': name,
+                  'version': '1.0.0',
+                  'studioContractVersion': '1',
+                }),
+              ),
+            ),
+            'hugo.toml': Uint8List.fromList(utf8.encode("baseURL = '/'\n")),
+            'layouts/index.html': Uint8List.fromList(
+              utf8.encode('<html>$name</html>'),
+            ),
+          };
+      server.isPrivate = false;
+      server.seedFiles(themeFiles('pub-theme', 'Pub Theme'));
+      server.seedAltThemeFiles(themeFiles('alt-theme', 'Alt Theme'));
+
+      final httpClient = server.createClient();
+      final store = OfflineStore();
+      final pub = GitHubPagesPublisher(
+        httpClient: httpClient,
+        secretStore: _MemorySecretStore(),
+      );
+      final ctrl = StudioController(
+        store: store,
+        mediaService: OfflineMediaService(store),
+        api: StudioApiClient(httpClient: httpClient, store: store),
+        publishing: PublishingController(
+          api: StudioApiClient(httpClient: httpClient, store: store),
+          gitHub: pub,
+        ),
+      );
+      await ctrl.init();
+      await ctrl.initializeSite('new-site', siteName: 'Bind Studio');
+      await ctrl.connectGitHub(
+        token: 'gho_synthetic_oauth_token',
+        repoName: 'arash/my-studio',
+      );
+      expect(ctrl.gitHubBackupRepositoryName, isNull);
+
+      // Public source: import succeeds but never becomes the backup destination.
+      final pubImported = await ctrl.importThemeFromGitHub(
+        repoFullName: 'arash/my-studio',
+      );
+      expect(pubImported.id, 'pub-theme');
+      expect(ctrl.gitHubBackupRepositoryName, isNull);
+
+      // Same source now private+writable: successful import binds it.
+      server.isPrivate = true;
+      await ctrl.importThemeFromGitHub(repoFullName: 'arash/my-studio');
+      expect(ctrl.gitHubBackupRepositoryName, 'arash/my-studio');
+
+      // A later import from a different private writable repo must not
+      // silently redirect the already selected backup destination.
+      final altImported = await ctrl.importThemeFromGitHub(
+        repoFullName: 'arash/other-theme',
+      );
+      expect(altImported.id, 'alt-theme');
+      expect(ctrl.gitHubBackupRepositoryName, 'arash/my-studio');
     });
 
     test('pullSourceAndData restores content + theme bundles and skips unsafe traversal paths', () async {
