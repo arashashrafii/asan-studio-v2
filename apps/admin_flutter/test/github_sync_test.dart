@@ -92,6 +92,7 @@ class _FakeGitHubRepoServer {
   final Map<String, Uint8List> blobsBySha = {};
   bool repoExists = true;
   bool isPrivate = true;
+  bool denyNextBlobCreate = false;
   String commitSha = 'commit-initial';
   String commitMessage = 'Initial Asan Studio commit';
   String treeSha = 'tree-initial';
@@ -227,6 +228,13 @@ class _FakeGitHubRepoServer {
         );
       }
       if (method == 'POST' && path == '/repos/$owner/$repo/git/blobs') {
+        if (denyNextBlobCreate) {
+          denyNextBlobCreate = false;
+          return http.Response(
+            jsonEncode({'message': 'Resource not accessible by integration'}),
+            403,
+          );
+        }
         final body = jsonDecode(req.body) as Map<String, dynamic>;
         final bytes = Uint8List.fromList(base64Decode(body['content'] as String));
         final sha = IncrementalPublishHelper.computeGitBlobSha1(bytes);
@@ -302,6 +310,66 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('GitHub Sync Status, Push/Update, and Pull', () {
+    test('backup denied by GitHub leaves existing tree intact and retry updates snapshot', () async {
+      SharedPreferences.setMockInitialValues({});
+      final server = _FakeGitHubRepoServer();
+      final existingReadme = Uint8List.fromList(utf8.encode('Original project notes'));
+      final priorBackup = Uint8List.fromList(utf8.encode('{"snapshot":"previous"}'));
+      server.seedFiles({
+        'README.md': existingReadme,
+        'backup/studio-content.json': priorBackup,
+        'themes/other-project/theme.json': Uint8List.fromList(
+          utf8.encode('{"id":"other-project"}'),
+        ),
+      });
+      final originalPaths = server.blobsByPath.keys.toSet();
+      final publisher = GitHubPagesPublisher(
+        httpClient: server.createClient(),
+        secretStore: _MemorySecretStore(),
+      );
+      await publisher.connect(token: 'gho_synthetic_oauth_token', repoName: 'arash/my-studio');
+
+      final expectedSnapshot = '{"snapshot":"current"}';
+      final files = {
+        'themes/current-project/theme.json': Uint8List.fromList(
+          utf8.encode('{"id":"current-project"}'),
+        ),
+        'backup/studio-content.json': Uint8List.fromList(utf8.encode(expectedSnapshot)),
+      };
+
+      server.denyNextBlobCreate = true;
+      await expectLater(
+        publisher.backupSourceAndData(
+          files: files,
+          derivedRepoSlug: 'my-studio',
+          repoNameOverride: 'arash/my-studio',
+        ),
+        throwsA(isA<ApiException>()),
+      );
+      expect(server.blobsByPath.keys.toSet(), originalPaths);
+      expect(server.blobsByPath['backup/studio-content.json'], priorBackup);
+      expect(server.blobsByPath['README.md'], existingReadme);
+
+      final result = await publisher.backupSourceAndData(
+        files: files,
+        derivedRepoSlug: 'my-studio',
+        repoNameOverride: 'arash/my-studio',
+      );
+      expect(result.verified, isTrue);
+      expect(server.isPrivate, isTrue);
+      expect(server.blobsByPath.keys, containsAll([
+        'README.md',
+        'themes/other-project/theme.json',
+        'themes/current-project/theme.json',
+        'backup/studio-content.json',
+      ]));
+      expect(
+        utf8.decode(server.blobsByPath['backup/studio-content.json']!),
+        expectedSnapshot,
+      );
+      expect(server.blobsByPath['README.md'], existingReadme);
+    });
+
     test('inspectRepoSyncStatus detects new repo, exact sync, and local modifications', () async {
       SharedPreferences.setMockInitialValues({});
       final server = _FakeGitHubRepoServer()..repoExists = false;
