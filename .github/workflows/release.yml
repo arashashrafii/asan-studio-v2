@@ -1,4 +1,4 @@
-name: Asan Studio Build & Release (Flutter Web/Android/iOS, Embedded Hugo)
+name: Asan Studio Build & Release (Android/iOS/Linux/Windows/macOS/Web, Embedded Hugo)
 
 on:
   push:
@@ -14,12 +14,28 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  FLUTTER_VERSION: '3.50.1'
+  GO_VERSION: '1.25.5'
+  NODE_VERSION: '24'
+  CLOUDFLARE_OAUTH_CLIENT_ID: ${{ vars.CLOUDFLARE_OAUTH_CLIENT_ID || '19daf717fdf794dfcc0020abfc08dcd7' }}
+  CLOUDFLARE_OAUTH_REDIRECT_URI: ${{ vars.CLOUDFLARE_OAUTH_REDIRECT_URI || 'https://asan-studio.raynab.ir/oauth/callback' }}
+  CLOUDFLARE_OAUTH_REDIRECT_HOST: ${{ vars.CLOUDFLARE_OAUTH_REDIRECT_HOST || 'asan-studio.raynab.ir' }}
+  GITHUB_OAUTH_CLIENT_ID: ${{ vars.GITHUB_OAUTH_CLIENT_ID }}
+
 jobs:
   prepare:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
       version: ${{ steps.meta.outputs.version }}
+      build_name: ${{ steps.meta.outputs.build_name }}
+      build_number: ${{ steps.meta.outputs.build_number }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -36,12 +52,22 @@ jobs:
             TAG="v${PUBSPEC_VER:-1.0.0}"
           fi
           VERSION="${TAG#v}"
+          PUBSPEC_CORE=$(grep -E '^version:' apps/admin_flutter/pubspec.yaml | awk '{print $2}' | cut -d'+' -f1 | cut -d'-' -f1)
+          if [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            BUILD_NAME="$VERSION"
+          else
+            BUILD_NAME="${PUBSPEC_CORE:-1.0.0}"
+          fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "build_name=$BUILD_NAME" >> "$GITHUB_OUTPUT"
+          echo "build_number=${{ github.run_number }}" >> "$GITHUB_OUTPUT"
 
+  # ── Flutter Web bundle (also feeds the Web host packages below) ────────────
   build-flutter-web:
     needs: prepare
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -49,19 +75,19 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.50.1'
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: 'stable'
 
       - name: Setup Go for browser Hugo
         uses: actions/setup-go@v5
         with:
-          go-version: '1.25.5'
+          go-version: ${{ env.GO_VERSION }}
           cache-dependency-path: apps/server_go/engine/go.sum
 
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - name: Build browser Hugo engine
         run: |
@@ -71,17 +97,17 @@ jobs:
 
       - name: Build Flutter Web release bundle
         working-directory: apps/admin_flutter
-        env:
-          CLOUDFLARE_OAUTH_CLIENT_ID: ${{ vars.CLOUDFLARE_OAUTH_CLIENT_ID || '19daf717fdf794dfcc0020abfc08dcd7' }}
-          CLOUDFLARE_OAUTH_REDIRECT_URI: ${{ vars.CLOUDFLARE_OAUTH_REDIRECT_URI || 'https://asan-studio.raynab.ir/oauth/callback' }}
         run: |
           dart run tool/configure_runners.dart web
           flutter pub get
           flutter analyze --no-fatal-infos
           flutter test --dart-define=ASAN_PUBLIC_CI=true
           flutter build web --release --no-web-resources-cdn \
+            --build-name=${{ needs.prepare.outputs.build_name }} \
+            --build-number=${{ needs.prepare.outputs.build_number }} \
             --dart-define="CLOUDFLARE_OAUTH_CLIENT_ID=$CLOUDFLARE_OAUTH_CLIENT_ID" \
-            --dart-define="CLOUDFLARE_OAUTH_REDIRECT_URI=$CLOUDFLARE_OAUTH_REDIRECT_URI"
+            --dart-define="CLOUDFLARE_OAUTH_REDIRECT_URI=$CLOUDFLARE_OAUTH_REDIRECT_URI" \
+            --dart-define="GITHUB_OAUTH_CLIENT_ID=$GITHUB_OAUTH_CLIENT_ID"
           mkdir -p ../../release-artifacts
           tar -czf ../../release-artifacts/asan-studio-web-${{ needs.prepare.outputs.version }}.tar.gz -C build/web .
 
@@ -91,9 +117,86 @@ jobs:
           name: web-bundle
           path: release-artifacts/*.tar.gz
 
+  # ── Go Web host packages (Web bundle + loopback relay host, per OS/arch) ───
+  build-web-host:
+    needs: [prepare, build-flutter-web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: linux
+            arch: amd64
+            asset: linux-amd64
+            ext: ''
+          - os: linux
+            arch: arm64
+            asset: linux-arm64
+            ext: ''
+          - os: darwin
+            arch: arm64
+            asset: macos-arm64
+            ext: ''
+          - os: darwin
+            arch: amd64
+            asset: macos-amd64
+            ext: ''
+          - os: windows
+            arch: amd64
+            asset: windows-amd64
+            ext: '.exe'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+
+      - name: Download Web bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: web-bundle
+          path: web-bundle-download
+
+      - name: Package Web host (${{ matrix.asset }})
+        env:
+          MATRIX_OS: ${{ matrix.os }}
+          MATRIX_ARCH: ${{ matrix.arch }}
+          MATRIX_ASSET: ${{ matrix.asset }}
+          MATRIX_EXT: ${{ matrix.ext }}
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          STAGE="release-artifacts/web-host-$MATRIX_ASSET-$RELEASE_VERSION"
+          mkdir -p "$STAGE/apps/admin_flutter/build/web" \
+                   "$STAGE/apps/admin_flutter/assets/branding"
+          cp apps/admin_flutter/pubspec.yaml "$STAGE/apps/admin_flutter/pubspec.yaml"
+          cp -R apps/admin_flutter/assets/branding/. "$STAGE/apps/admin_flutter/assets/branding/"
+          tar -xzf web-bundle-download/*.tar.gz -C "$STAGE/apps/admin_flutter/build/web"
+          (cd apps/server_go && CGO_ENABLED=0 GOOS="$MATRIX_OS" GOARCH="$MATRIX_ARCH" \
+            go build -trimpath -ldflags '-s -w' \
+            -o "$GITHUB_WORKSPACE/$STAGE/asan-studio$MATRIX_EXT" ./cmd/studio)
+          chmod +x "$STAGE/asan-studio$MATRIX_EXT"
+          tar -czf "release-artifacts/asan-studio-web-host-$MATRIX_ASSET-$RELEASE_VERSION.tar.gz" \
+            -C release-artifacts "web-host-$MATRIX_ASSET-$RELEASE_VERSION"
+          rm -rf "$STAGE"
+          ls -lh release-artifacts
+
+      - name: Upload Web host artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-host-${{ matrix.asset }}
+          path: release-artifacts/*.tar.gz
+
+  # ── Android APK + AAB ───────────────────────────────────────────────────────
   build-flutter-android-apk:
     needs: prepare
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -110,14 +213,17 @@ jobs:
       - name: Setup Go for embedded Hugo
         uses: actions/setup-go@v5
         with:
-          go-version: '1.25.5'
+          go-version: ${{ env.GO_VERSION }}
           cache-dependency-path: apps/server_go/engine/go.sum
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.50.1'
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: 'stable'
+
+      - name: Stage public theme assets
+        run: bash scripts/prepare-theme-assets.sh --public-ci
 
       - name: Configure Flutter Android runner, embedded Hugo & SVG launcher icons
         env:
@@ -151,35 +257,42 @@ jobs:
             done
           fi
 
-      - name: Build Flutter Android APK
+      - name: Build Flutter Android APK & AAB
         working-directory: apps/admin_flutter
-        env:
-          CLOUDFLARE_OAUTH_CLIENT_ID: ${{ vars.CLOUDFLARE_OAUTH_CLIENT_ID || '19daf717fdf794dfcc0020abfc08dcd7' }}
-          CLOUDFLARE_OAUTH_REDIRECT_URI: ${{ vars.CLOUDFLARE_OAUTH_REDIRECT_URI || 'https://asan-studio.raynab.ir/oauth/callback' }}
-          CLOUDFLARE_OAUTH_REDIRECT_HOST: ${{ vars.CLOUDFLARE_OAUTH_REDIRECT_HOST || 'asan-studio.raynab.ir' }}
         run: |
           flutter pub get
           flutter analyze --no-fatal-infos
-          flutter test
+          flutter test --dart-define=ASAN_PUBLIC_CI=true
           flutter build apk --release \
+            --build-name=${{ needs.prepare.outputs.build_name }} \
+            --build-number=${{ needs.prepare.outputs.build_number }} \
             --dart-define="CLOUDFLARE_OAUTH_CLIENT_ID=$CLOUDFLARE_OAUTH_CLIENT_ID" \
-            --dart-define="CLOUDFLARE_OAUTH_REDIRECT_URI=$CLOUDFLARE_OAUTH_REDIRECT_URI"
-          APK_FILE="build/app/outputs/flutter-apk/app-release.apk"
-          test -f "$APK_FILE"
+            --dart-define="CLOUDFLARE_OAUTH_REDIRECT_URI=$CLOUDFLARE_OAUTH_REDIRECT_URI" \
+            --dart-define="GITHUB_OAUTH_CLIENT_ID=$GITHUB_OAUTH_CLIENT_ID"
+          flutter build appbundle --release \
+            --build-name=${{ needs.prepare.outputs.build_name }} \
+            --build-number=${{ needs.prepare.outputs.build_number }} \
+            --dart-define="CLOUDFLARE_OAUTH_CLIENT_ID=$CLOUDFLARE_OAUTH_CLIENT_ID" \
+            --dart-define="CLOUDFLARE_OAUTH_REDIRECT_URI=$CLOUDFLARE_OAUTH_REDIRECT_URI" \
+            --dart-define="GITHUB_OAUTH_CLIENT_ID=$GITHUB_OAUTH_CLIENT_ID"
           mkdir -p ../../release-artifacts
-          cp "$APK_FILE" ../../release-artifacts/asan-studio.apk
-          ls -lh ../../release-artifacts/asan-studio.apk
+          cp build/app/outputs/flutter-apk/app-release.apk \
+            ../../release-artifacts/asan-studio-android-${{ needs.prepare.outputs.version }}.apk
+          cp build/app/outputs/bundle/release/app-release.aab \
+            ../../release-artifacts/asan-studio-android-${{ needs.prepare.outputs.version }}.aab
+          ls -lh ../../release-artifacts/
 
-      - name: Upload Android APK artifact
+      - name: Upload Android artifacts
         uses: actions/upload-artifact@v4
         with:
           name: android-apk
-          path: release-artifacts/asan-studio.apk
+          path: release-artifacts/*
 
+  # ── iOS unsigned IPA ────────────────────────────────────────────────────────
   build-flutter-ios-app:
     needs: prepare
-    continue-on-error: true
     runs-on: macos-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -187,32 +300,34 @@ jobs:
       - name: Setup Go for embedded Hugo
         uses: actions/setup-go@v5
         with:
-          go-version: '1.25.5'
+          go-version: ${{ env.GO_VERSION }}
           cache-dependency-path: apps/server_go/engine/go.sum
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.50.1'
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: 'stable'
+
+      - name: Stage public theme assets
+        run: bash scripts/prepare-theme-assets.sh --public-ci
 
       - name: Build unsigned Flutter iOS IPA
         working-directory: apps/admin_flutter
-        env:
-          CLOUDFLARE_OAUTH_CLIENT_ID: ${{ vars.CLOUDFLARE_OAUTH_CLIENT_ID || '19daf717fdf794dfcc0020abfc08dcd7' }}
-          CLOUDFLARE_OAUTH_REDIRECT_URI: ${{ vars.CLOUDFLARE_OAUTH_REDIRECT_URI || 'https://asan-studio.raynab.ir/oauth/callback' }}
-          CLOUDFLARE_OAUTH_REDIRECT_HOST: ${{ vars.CLOUDFLARE_OAUTH_REDIRECT_HOST || 'asan-studio.raynab.ir' }}
         run: |
           dart run tool/configure_runners.dart ios
           flutter pub get
           flutter build ios --release --no-codesign \
+            --build-name=${{ needs.prepare.outputs.build_name }} \
+            --build-number=${{ needs.prepare.outputs.build_number }} \
             --dart-define="CLOUDFLARE_OAUTH_CLIENT_ID=$CLOUDFLARE_OAUTH_CLIENT_ID" \
-            --dart-define="CLOUDFLARE_OAUTH_REDIRECT_URI=$CLOUDFLARE_OAUTH_REDIRECT_URI"
+            --dart-define="CLOUDFLARE_OAUTH_REDIRECT_URI=$CLOUDFLARE_OAUTH_REDIRECT_URI" \
+            --dart-define="GITHUB_OAUTH_CLIENT_ID=$GITHUB_OAUTH_CLIENT_ID"
           bash tool/build_hugo_engine.sh ios || true
           mkdir -p ../../release-artifacts/ios-build/Payload
           cp -R build/ios/iphoneos/Runner.app ../../release-artifacts/ios-build/Payload/
           cd ../../release-artifacts/ios-build
-          zip -r ../asan-studio-unsigned.ipa Payload
+          zip -r ../asan-studio-ios-${{ needs.prepare.outputs.version }}-unsigned.ipa Payload
           rm -rf ../ios-build
 
       - name: Upload iOS artifact
@@ -221,10 +336,203 @@ jobs:
           name: ios-app
           path: release-artifacts/*.ipa
 
-  publish-github-release:
-    needs: [prepare, build-flutter-web, build-flutter-android-apk, build-flutter-ios-app]
-    if: ${{ !cancelled() && (needs.build-flutter-android-apk.result == 'success' || needs.build-flutter-web.result == 'success') }}
+  # ── Linux desktop bundle ────────────────────────────────────────────────────
+  build-flutter-linux:
+    needs: prepare
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go for embedded Hugo
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: apps/server_go/engine/go.sum
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: 'stable'
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config \
+            libgtk-3-dev liblzma-dev libstdc++-dev
+
+      - name: Stage public theme assets
+        run: bash scripts/prepare-theme-assets.sh --public-ci
+
+      - name: Configure runner & build embedded Hugo (desktop)
+        run: |
+          (cd apps/admin_flutter && dart run tool/configure_runners.dart linux)
+          bash apps/admin_flutter/tool/build_hugo_engine.sh desktop
+
+      - name: Build Flutter Linux release bundle
+        working-directory: apps/admin_flutter
+        run: |
+          flutter pub get
+          flutter build linux --release \
+            --build-name=${{ needs.prepare.outputs.build_name }} \
+            --build-number=${{ needs.prepare.outputs.build_number }} \
+            --dart-define="CLOUDFLARE_OAUTH_CLIENT_ID=$CLOUDFLARE_OAUTH_CLIENT_ID" \
+            --dart-define="CLOUDFLARE_OAUTH_REDIRECT_URI=$CLOUDFLARE_OAUTH_REDIRECT_URI" \
+            --dart-define="GITHUB_OAUTH_CLIENT_ID=$GITHUB_OAUTH_CLIENT_ID"
+          test -f build/hugo/libasan_hugo.so
+          mkdir -p build/linux/x64/release/bundle/lib
+          cp build/hugo/libasan_hugo.so build/linux/x64/release/bundle/lib/
+          STAGE="../../release-artifacts/asan-studio-linux-x64-${{ needs.prepare.outputs.version }}"
+          mkdir -p "$STAGE"
+          cp -R build/linux/x64/release/bundle/. "$STAGE/"
+          tar -czf "../../release-artifacts/asan-studio-linux-x64-${{ needs.prepare.outputs.version }}.tar.gz" \
+            -C ../../release-artifacts "asan-studio-linux-x64-${{ needs.prepare.outputs.version }}"
+          rm -rf "$STAGE"
+          ls -lh ../../release-artifacts/
+
+      - name: Upload Linux artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-bundle
+          path: release-artifacts/*.tar.gz
+
+  # ── Windows desktop bundle ──────────────────────────────────────────────────
+  build-flutter-windows:
+    needs: prepare
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go for embedded Hugo
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: apps/server_go/engine/go.sum
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: 'stable'
+
+      - name: Setup MinGW GCC for Go cgo
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          install: mingw-w64-x86_64-gcc
+          path-type: inherit
+
+      - name: Stage public theme assets
+        shell: pwsh
+        run: |
+          $zip = 'apps/admin_flutter/assets/themes/asan-starter-1.0.0.zip'
+          New-Item -ItemType Directory -Force -Path `
+            (Split-Path $zip), `
+            'apps/admin_flutter/assets/sample', `
+            'apps/admin_flutter/assets/sample_media', `
+            'apps/site/themes/asan-starter' | Out-Null
+          if (!(Test-Path $zip)) {
+            curl.exe -fsSL 'https://github.com/arashashrafii/asan-starter-theme/releases/download/v1.0.0/asan-starter-1.0.0.zip' -o $zip
+            if ($LASTEXITCODE -ne 0) { throw "Theme bundle download failed ($LASTEXITCODE)" }
+          }
+          Expand-Archive -Force $zip -DestinationPath 'apps/site/themes/asan-starter'
+
+      - name: Build embedded Hugo (desktop DLL)
+        shell: bash
+        run: |
+          gcc --version
+          bash apps/admin_flutter/tool/build_hugo_engine.sh desktop
+          ls -lh apps/admin_flutter/build/hugo/
+
+      - name: Build Flutter Windows release bundle
+        working-directory: apps/admin_flutter
+        shell: pwsh
+        run: |
+          dart run tool/configure_runners.dart windows
+          flutter pub get
+          flutter build windows --release `
+            --build-name=${{ needs.prepare.outputs.build_name }} `
+            --build-number=${{ needs.prepare.outputs.build_number }} `
+            --dart-define="CLOUDFLARE_OAUTH_CLIENT_ID=$env:CLOUDFLARE_OAUTH_CLIENT_ID" `
+            --dart-define="CLOUDFLARE_OAUTH_REDIRECT_URI=$env:CLOUDFLARE_OAUTH_REDIRECT_URI" `
+            --dart-define="GITHUB_OAUTH_CLIENT_ID=$env:GITHUB_OAUTH_CLIENT_ID"
+          if (!(Test-Path 'build/windows/x64/runner/Release/asan_studio.exe')) { throw 'Windows build output missing' }
+          Copy-Item 'build/hugo/asan_hugo.dll' 'build/windows/x64/runner/Release/asan_hugo.dll' -Force
+          New-Item -ItemType Directory -Force -Path '../../release-artifacts' | Out-Null
+          Compress-Archive -Force `
+            -Path 'build/windows/x64/runner/Release/*' `
+            -DestinationPath "../../release-artifacts/asan-studio-windows-x64-${{ needs.prepare.outputs.version }}.zip"
+          Get-ChildItem '../../release-artifacts'
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-bundle
+          path: release-artifacts/*.zip
+
+  # ── macOS desktop app (Apple Silicon, ad-hoc signed) ────────────────────────
+  build-flutter-macos:
+    needs: prepare
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go for embedded Hugo
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: apps/server_go/engine/go.sum
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: 'stable'
+
+      - name: Stage public theme assets
+        run: bash scripts/prepare-theme-assets.sh --public-ci
+
+      - name: Build Flutter macOS release app
+        working-directory: apps/admin_flutter
+        run: |
+          dart run tool/configure_runners.dart macos
+          bash tool/build_hugo_engine.sh desktop
+          flutter pub get
+          flutter build macos --release \
+            --build-name=${{ needs.prepare.outputs.build_name }} \
+            --build-number=${{ needs.prepare.outputs.build_number }} \
+            --dart-define="CLOUDFLARE_OAUTH_CLIENT_ID=$CLOUDFLARE_OAUTH_CLIENT_ID" \
+            --dart-define="CLOUDFLARE_OAUTH_REDIRECT_URI=$CLOUDFLARE_OAUTH_REDIRECT_URI" \
+            --dart-define="GITHUB_OAUTH_CLIENT_ID=$GITHUB_OAUTH_CLIENT_ID"
+          APP="build/macos/Build/Products/Release/asan_studio.app"
+          test -d "$APP"
+          test -f build/hugo/libasan_hugo.dylib
+          mkdir -p "$APP/Contents/Frameworks"
+          cp build/hugo/libasan_hugo.dylib "$APP/Contents/Frameworks/"
+          codesign --force --timestamp=none --sign - "$APP/Contents/Frameworks/libasan_hugo.dylib" || true
+          mkdir -p ../../release-artifacts
+          ditto -c -k --keepParent "$APP" \
+            "../../release-artifacts/asan-studio-macos-arm64-${{ needs.prepare.outputs.version }}.zip"
+          ls -lh ../../release-artifacts/
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-app
+          path: release-artifacts/*.zip
+
+  # ── Publish the GitHub Release ──────────────────────────────────────────────
+  publish-github-release:
+    needs: [prepare, build-flutter-web, build-web-host, build-flutter-android-apk, build-flutter-ios-app, build-flutter-linux, build-flutter-windows, build-flutter-macos]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Download all build artifacts
         uses: actions/download-artifact@v4
@@ -236,8 +544,10 @@ jobs:
         run: |
           mkdir -p all-artifacts
           cd all-artifacts
-          if compgen -G "*" > /dev/null; then
-            sha256sum * > SHA256SUMS.txt
+          shopt -s nullglob
+          files=(*)
+          if (( ${#files[@]} > 0 )); then
+            sha256sum "${files[@]}" > SHA256SUMS.txt
           fi
           ls -lh
 
@@ -252,6 +562,26 @@ jobs:
           body: |
             ### Official Asan Studio Builds (${{ needs.prepare.outputs.tag }})
 
-            - **Android (`asan-studio.apk`)**: Standalone Flutter & Dart APK (with embedded offline Hugo engine).
-            - **iOS (`asan-studio-unsigned.ipa`)**: Standalone Flutter & Dart iOS build.
-            - **Flutter Web (`asan-studio-web-*.tar.gz`)**: Standalone Flutter Web dashboard bundle (with embedded Hugo WebAssembly engine).
+            Offline-first CMS with the embedded Hugo engine — editing, preview, `.zip` export, and publishing work 100% offline on every build below.
+
+            | Platform | Asset |
+            | --- | --- |
+            | Android (APK, sideload) | `asan-studio-android-${{ needs.prepare.outputs.version }}.apk` |
+            | Android (AAB, for Play Store upload) | `asan-studio-android-${{ needs.prepare.outputs.version }}.aab` |
+            | iOS (unsigned IPA) | `asan-studio-ios-${{ needs.prepare.outputs.version }}-unsigned.ipa` |
+            | Linux x64 | `asan-studio-linux-x64-${{ needs.prepare.outputs.version }}.tar.gz` |
+            | Windows x64 | `asan-studio-windows-x64-${{ needs.prepare.outputs.version }}.zip` |
+            | macOS arm64 (ad-hoc signed) | `asan-studio-macos-arm64-${{ needs.prepare.outputs.version }}.zip` |
+            | Flutter Web bundle | `asan-studio-web-${{ needs.prepare.outputs.version }}.tar.gz` |
+            | Web host + bundle (Linux/macOS/Windows) | `asan-studio-web-host-*.tar.gz` |
+
+            **Install notes**
+
+            - **Android:** install the APK directly. The AAB is for a signed Play Store upload.
+            - **iOS:** the IPA is unsigned — sign it with your own certificate/provisioning profile (e.g. AltStore/SideStore) before installing.
+            - **macOS:** unsigned/ad-hoc — right-click the app and choose *Open* on first launch, or run `xattr -dr com.apple.quarantine Asan\ Studio.app`.
+            - **Windows:** unsigned — SmartScreen may warn; choose *More info → Run anyway*.
+            - **Linux:** extract, install GTK 3 runtime libraries if prompted by your distro, then run `./asan_studio`.
+            - **Web:** extract the Web bundle and serve it statically, or use a matching `web-host` package (extract → run `./asan-studio` → open `http://127.0.0.1:46219`) for the loopback OAuth/CORS relay (GitHub sign-in from Web).
+
+            Verify downloads against `SHA256SUMS.txt`.
