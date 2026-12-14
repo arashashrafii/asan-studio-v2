@@ -268,12 +268,20 @@ jobs:
           flutter pub get
           flutter analyze --no-fatal-infos
           flutter test --dart-define=ASAN_PUBLIC_CI=true
+          # Maven Central occasionally rate-limits shared runner IPs (HTTP
+          # 429); one retry reuses the warm Gradle cache and usually passes.
           flutter build apk --release \
             --build-name=${{ needs.prepare.outputs.build_name }} \
             --build-number=${{ needs.prepare.outputs.build_number }} \
             --dart-define="CLOUDFLARE_OAUTH_CLIENT_ID=$CLOUDFLARE_OAUTH_CLIENT_ID" \
             --dart-define="CLOUDFLARE_OAUTH_REDIRECT_URI=$CLOUDFLARE_OAUTH_REDIRECT_URI" \
-            --dart-define="GITHUB_OAUTH_CLIENT_ID=$GITHUB_OAUTH_CLIENT_ID"
+            --dart-define="GITHUB_OAUTH_CLIENT_ID=$GITHUB_OAUTH_CLIENT_ID" \
+          || { sleep 30; flutter build apk --release \
+            --build-name=${{ needs.prepare.outputs.build_name }} \
+            --build-number=${{ needs.prepare.outputs.build_number }} \
+            --dart-define="CLOUDFLARE_OAUTH_CLIENT_ID=$CLOUDFLARE_OAUTH_CLIENT_ID" \
+            --dart-define="CLOUDFLARE_OAUTH_REDIRECT_URI=$CLOUDFLARE_OAUTH_REDIRECT_URI" \
+            --dart-define="GITHUB_OAUTH_CLIENT_ID=$GITHUB_OAUTH_CLIENT_ID"; }
           flutter build appbundle --release \
             --build-name=${{ needs.prepare.outputs.build_name }} \
             --build-number=${{ needs.prepare.outputs.build_number }} \

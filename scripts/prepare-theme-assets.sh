@@ -43,7 +43,10 @@ if [[ ! -f "$bundle" ]]; then
       "$scratch/asan-starter-repo/layouts" \
       "$scratch/asan-starter-repo/static" \
       "$themes/asan-starter/"
-    (cd "$themes/asan-starter" && python3 -c "import os,zipfile; z=zipfile.ZipFile('$bundle','w',zipfile.ZIP_DEFLATED); [z.write(os.path.join(r,f), os.path.relpath(os.path.join(r,f),'.').replace(os.sep,'/')) for r,_,fs in os.walk('.') for f in sorted(fs)]; z.close()")
+    # Write via a path relative to $themes/asan-starter: MinGW/MSYS2 Python
+    # cannot open MSYS-style absolute paths such as /d/.../bundle.zip.
+    bundle_zip_rel="../../../admin_flutter/assets/themes/asan-starter-1.0.0.zip"
+    (cd "$themes/asan-starter" && python3 -c "import os,zipfile; z=zipfile.ZipFile('$bundle_zip_rel','w',zipfile.ZIP_DEFLATED); [z.write(os.path.join(r,f), os.path.relpath(os.path.join(r,f),'.').replace(os.sep,'/')) for r,_,fs in os.walk('.') for f in sorted(fs)]; z.close()")
   fi
 else
   unzip -oq "$bundle" -d "$themes/asan-starter"
