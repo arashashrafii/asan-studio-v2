@@ -272,6 +272,83 @@ void main() {
       );
     });
 
+    test('token guard requires HTTPS GitHub destinations on the default port', () async {
+      final seen = <http.Request>[];
+      final inner = MockClient((request) async {
+        seen.add(request);
+        return http.Response('ok', 200);
+      });
+      final guard = GitHubTokenDestinationGuard(inner);
+      const auth = {'Authorization': 'Bearer secret-token'};
+
+      await guard.get(Uri.parse('http://raw.githubusercontent.com/o/r/main/assets/studio.json'), headers: auth);
+      await guard.get(Uri.parse('https://raw.githubusercontent.com:8443/o/r/main/assets/studio.json'), headers: auth);
+      await guard.get(Uri.parse('https://api.github.com/repos/o/r'), headers: auth);
+
+      expect(seen[0].headers, isNot(contains('authorization')), reason: 'plain HTTP must not receive the token');
+      expect(seen[1].headers, isNot(contains('authorization')), reason: 'non-default port must not receive the token');
+      expect(seen[2].headers['authorization'], 'Bearer secret-token');
+      expect(
+        isAllowedGitHubTokenDestination(Uri.parse('http://api.github.com/repos/o/r')),
+        isFalse,
+      );
+      expect(
+        isAllowedGitHubRedirectDestination(Uri.parse('http://objects.githubusercontent.com/signed')),
+        isFalse,
+      );
+      expect(
+        isAllowedGitHubRedirectDestination(Uri.parse('https://objects.githubusercontent.com/signed')),
+        isTrue,
+      );
+    });
+
+    test('redirect downgrade to HTTP is refused', () async {
+      final requests = <http.Request>[];
+      final client = MockClient((request) async {
+        requests.add(request);
+        return http.Response('', 302, headers: {'location': 'http://objects.githubusercontent.com/signed/sample.json'});
+      });
+      await expectLater(
+        ThemeSampleService.fetchSampleFromGitHub(
+          repoFullName: 'owner/sample-repo', targetLang: 'en',
+          samplePath: 'assets/studio.json', client: client,
+          accessToken: 'secret-token',
+        ),
+        throwsA(isA<ApiException>().having(
+          (e) => e.message, 'message', contains('untrusted destination'),
+        )),
+      );
+      expect(requests, hasLength(1));
+    });
+
+    test('guard converts redirect-after-POST to a bodiless GET without the token', () async {
+      final seen = <http.Request>[];
+      final inner = MockClient((request) async {
+        seen.add(request);
+        if (seen.length == 1) {
+          return http.Response('', 302, headers: {'location': 'https://api.github.com/repos/o/r'});
+        }
+        return http.Response('done', 200);
+      });
+      final guard = GitHubTokenDestinationGuard(inner);
+      final request = http.Request('POST', Uri.parse('https://api.github.com/repos/o/r/contents'))
+        ..headers['Authorization'] = 'Bearer secret-token'
+        ..headers['Content-Type'] = 'application/json'
+        ..body = '{"x":1}';
+      final response = await http.Response.fromStream(await guard.send(request));
+
+      expect(response.statusCode, 200);
+      expect(seen, hasLength(2));
+      expect(seen[0].followRedirects, isFalse);
+      expect(seen[0].method, 'POST');
+      expect(seen[0].body, '{"x":1}');
+      expect(seen[0].headers['authorization'], 'Bearer secret-token');
+      expect(seen[1].method, 'GET');
+      expect(seen[1].body, isEmpty);
+      expect(seen[1].headers, isNot(contains('authorization')));
+      expect(seen[1].headers, isNot(contains('content-type')));
+    });
+
     test('parses Contract v1 studio.json into rich ContentV2', () {
       final sampleJson = File(
         '../../apps/site/themes/asan-starter/assets/studio.json',

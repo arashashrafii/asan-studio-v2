@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 
@@ -17,8 +19,25 @@ const Set<String> githubRedirectHosts = {
   'media.githubusercontent.com',
 };
 
+/// The bearer token may only be sent over HTTPS to a GitHub host on its
+/// default port. Plain HTTP or a non-standard port never receives it, even
+/// when the host name matches an allowed GitHub host.
 bool isAllowedGitHubTokenDestination(Uri uri) =>
+    uri.scheme.toLowerCase() == 'https' &&
+    uri.port == 443 &&
     githubTokenHosts.contains(uri.host.toLowerCase());
+
+/// A redirect may only be followed to an HTTPS GitHub content host on its
+/// default port (still without the bearer token).
+bool isAllowedGitHubRedirectDestination(Uri uri) =>
+    uri.scheme.toLowerCase() == 'https' &&
+    uri.port == 443 &&
+    githubRedirectHosts.contains(uri.host.toLowerCase());
+
+bool _sameOrigin(Uri a, Uri b) =>
+    a.scheme.toLowerCase() == b.scheme.toLowerCase() &&
+    a.host.toLowerCase() == b.host.toLowerCase() &&
+    a.port == b.port;
 
 /// HTTP client wrapper that keeps the GitHub bearer token on GitHub hosts.
 ///
@@ -46,10 +65,8 @@ class GitHubTokenDestinationGuard extends http.BaseClient {
     if (kIsWeb) {
       final response = await _inner.send(request);
       if (response case http.BaseResponseWithUrl(:final url)) {
-        final redirected = url.host.toLowerCase() !=
-            request.url.host.toLowerCase();
-        if (redirected &&
-            !githubRedirectHosts.contains(url.host.toLowerCase())) {
+        final redirected = !_sameOrigin(url, request.url);
+        if (redirected && !isAllowedGitHubRedirectDestination(url)) {
           try {
             await response.stream.drain<void>();
           } catch (_) {}
@@ -65,17 +82,33 @@ class GitHubTokenDestinationGuard extends http.BaseClient {
     }
 
     request.followRedirects = false;
-    final bodyBytes = await request.finalize().toBytes();
+    var bodyBytes = await request.finalize().toBytes();
     var url = request.url;
     var method = request.method;
     var headers = Map<String, String>.from(request.headers);
     for (var redirects = 0; ; redirects++) {
-      final current = http.Request(method, url)..headers.addAll(headers);
-      if (!isAllowedGitHubTokenDestination(url)) {
+      final current = http.Request(method, url)
+        ..headers.addAll(headers)
+        ..followRedirects = false;
+      if (redirects > 0 || !isAllowedGitHubTokenDestination(url)) {
         current.headers.remove('authorization');
       }
       if (bodyBytes.isNotEmpty) current.bodyBytes = bodyBytes;
       final response = await _inner.send(current);
+      if (response case http.BaseResponseWithUrl(url: final finalUrl)) {
+        if (!_sameOrigin(finalUrl, url) &&
+            !isAllowedGitHubRedirectDestination(finalUrl)) {
+          try {
+            await response.stream.drain<void>();
+          } catch (_) {}
+          throw ApiException(
+            'GitHub redirected the request to an untrusted destination '
+            '(${finalUrl.host}). Refusing to use that response; check the '
+            'repository source and try again.',
+            statusCode: response.statusCode,
+          );
+        }
+      }
       final location = response.headers['location'];
       if (!_redirectStatuses.contains(response.statusCode) ||
           location == null) {
@@ -85,7 +118,7 @@ class GitHubTokenDestinationGuard extends http.BaseClient {
       try {
         await response.stream.drain<void>();
       } catch (_) {}
-      if (!githubRedirectHosts.contains(target.host.toLowerCase())) {
+      if (!isAllowedGitHubRedirectDestination(target)) {
         throw ApiException(
           'GitHub redirected the request to an untrusted destination '
           '(${target.host}). Refusing to follow it; check the repository '
@@ -100,11 +133,19 @@ class GitHubTokenDestinationGuard extends http.BaseClient {
         );
       }
       url = target;
-      // Never forward the bearer token across a redirect.
+      // Never forward the bearer token across a redirect. Header names are
+      // matched case-insensitively because this plain map preserves the
+      // caller's original casing.
       headers = Map<String, String>.from(headers)
-        ..remove('authorization');
+        ..removeWhere((key, _) => key.toLowerCase() == 'authorization');
       if (response.statusCode != 307 && response.statusCode != 308) {
         method = 'GET';
+        bodyBytes = Uint8List(0);
+        headers.removeWhere(
+          (key, _) =>
+              key.toLowerCase() == 'content-length' ||
+              key.toLowerCase() == 'content-type',
+        );
       }
     }
   }
