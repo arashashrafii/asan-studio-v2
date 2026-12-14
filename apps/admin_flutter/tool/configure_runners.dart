@@ -315,7 +315,7 @@ Future<void> _configureMacos(Directory appDir) async {
   } else {
     plist = plist.replaceFirstMapped(
       RegExp(r'(<key>CFBundleName</key>\s*<string>[^<]*</string>)'),
-      (m) => '$m\n\t<key>CFBundleDisplayName</key>\n\t<string>Asan Studio</string>',
+      (m) => '${m.group(0)}\n\t<key>CFBundleDisplayName</key>\n\t<string>Asan Studio</string>',
     );
   }
   await plistFile.writeAsString(plist);

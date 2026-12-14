@@ -195,7 +195,9 @@ jobs:
   # ── Android APK + AAB ───────────────────────────────────────────────────────
   build-flutter-android-apk:
     needs: prepare
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-24.04 images ship a working preinstalled Android SDK
+    # (sdkmanager, platforms, build-tools, NDK) under $ANDROID_HOME.
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - name: Checkout repository
@@ -206,9 +208,6 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
 
       - name: Setup Go for embedded Hugo
         uses: actions/setup-go@v5
@@ -232,7 +231,13 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          export PATH="$PATH:$SDK_ROOT/cmdline-tools/latest/bin:$SDK_ROOT/platform-tools"
           yes | flutter doctor --android-licenses >/dev/null 2>&1 || true
+          if command -v sdkmanager >/dev/null 2>&1; then
+            yes | sdkmanager --licenses >/dev/null 2>&1 || true
+            sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools" >/dev/null 2>&1 || true
+          fi
           (cd apps/admin_flutter && dart run tool/configure_runners.dart android)
           NDK_ROOT=""
           if [ -d "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/ndk" ]; then
@@ -339,7 +344,9 @@ jobs:
   # ── Linux desktop bundle ────────────────────────────────────────────────────
   build-flutter-linux:
     needs: prepare
-    runs-on: ubuntu-latest
+    # Pinned: Flutter's documented Linux deps (libstdc++-13-dev etc.) match
+    # the 24.04 image; ubuntu-latest (26.04) has no libstdc++-dev candidate.
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - name: Checkout repository
@@ -361,7 +368,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y clang cmake ninja-build pkg-config \
-            libgtk-3-dev liblzma-dev libstdc++-dev
+            libgtk-3-dev liblzma-dev g++
 
       - name: Stage public theme assets
         run: bash scripts/prepare-theme-assets.sh --public-ci
@@ -423,23 +430,15 @@ jobs:
         uses: msys2/setup-msys2@v2
         with:
           msystem: MINGW64
-          install: mingw-w64-x86_64-gcc
+          # unzip/git/python are needed by scripts/prepare-theme-assets.sh
+          # (it falls back to cloning the theme repo and zipping it locally
+          # when no published theme bundle artifact exists).
+          install: mingw-w64-x86_64-gcc unzip git mingw-w64-x86_64-python
           path-type: inherit
 
       - name: Stage public theme assets
-        shell: pwsh
-        run: |
-          $zip = 'apps/admin_flutter/assets/themes/asan-starter-1.0.0.zip'
-          New-Item -ItemType Directory -Force -Path `
-            (Split-Path $zip), `
-            'apps/admin_flutter/assets/sample', `
-            'apps/admin_flutter/assets/sample_media', `
-            'apps/site/themes/asan-starter' | Out-Null
-          if (!(Test-Path $zip)) {
-            curl.exe -fsSL 'https://github.com/arashashrafii/asan-starter-theme/releases/download/v1.0.0/asan-starter-1.0.0.zip' -o $zip
-            if ($LASTEXITCODE -ne 0) { throw "Theme bundle download failed ($LASTEXITCODE)" }
-          }
-          Expand-Archive -Force $zip -DestinationPath 'apps/site/themes/asan-starter'
+        shell: msys2 {0}
+        run: bash scripts/prepare-theme-assets.sh --public-ci
 
       - name: Build embedded Hugo (desktop DLL)
         shell: bash
