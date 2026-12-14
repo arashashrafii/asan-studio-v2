@@ -718,6 +718,14 @@ const Map<String, String> faStrings = {
   'publish.resultDestination': 'مقصد: {name}',
   'publish.resultTitle': 'نتیجهٔ انتشار',
   'publish.resultDefaultMsg': 'انتشار سایت با موفقیت انجام شد.',
+  'publish.backupAfterPublishTitle': 'پشتیبان‌گیری خصوصی در GitHub',
+  'publish.backupAfterPublishSuccess':
+      'دادهٔ پروژه پس از انتشار در {repo} پشتیبان‌گیری شد.',
+  'publish.backupAfterPublishUnchanged':
+      'دادهٔ پروژه نسبت به آخرین پشتیبان موفق تغییری نکرده است؛ فایل اضافه‌ای نوشته نشد.',
+  'publish.backupAfterPublishFailed':
+      'سایت منتشر شد، اما پشتیبان‌گیری خصوصی در GitHub کامل نشد. مشکل زیر را برطرف کنید و فقط پشتیبان‌گیری را دوباره امتحان کنید؛ سایت دوباره منتشر نمی‌شود.',
+  'publish.backupRetryBtn': 'تلاش مجدد فقط پشتیبان‌گیری',
   'publish.statTotal': 'کل فایل‌ها: {count}',
   'publish.statUploaded': 'آپلودشده: {count}',
   'publish.statUnchanged': 'بدون تغییر: {count}',
