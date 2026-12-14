@@ -302,6 +302,42 @@ void main() {
     expect(apiRequests.every((request) => request.headers['authorization'] == 'Bearer mock-private-token'), isTrue);
   });
 
+  test('Settings invalid JSON import preserves content and reports an error', () async {
+    const valid = '{"site":{"name":"Sample","language":"en"},"pages":[{"id":"p1","slug":"home","title":"Kept Version","published":true}],"collections":[]}';
+    var invalid = false;
+    final client = MockClient((request) async {
+      if (request.url.host != 'raw.githubusercontent.com') {
+        return http.Response('{"message":"Not Found"}', 404);
+      }
+      return invalid ? http.Response('not json{{{', 200) : http.Response(valid, 200);
+    });
+    final controller = await createTestController(
+      httpClient: client,
+      gitHubPublisher: GitHubPagesPublisher(httpClient: client),
+    );
+
+    expect(await controller.importThemeExampleData(githubRepo: 'owner/sample-repo'), isTrue);
+    final previous = (await OfflineStore().readOfflineContent())!.toJson();
+
+    invalid = true;
+    expect(await controller.importThemeExampleData(githubRepo: 'owner/sample-repo'), isFalse);
+    expect(controller.messageIsError, isTrue);
+    expect(controller.message, contains('invalid sample file'));
+    expect((await OfflineStore().readOfflineContent())!.toJson(), previous);
+  });
+
+  test('AsanStarter invalid GitHub sample stops setup without saving a site', () async {
+    final client = MockClient((_) async => http.Response('not json{{{', 200));
+    final controller = await createTestController(fresh: true, httpClient: client);
+
+    await controller.initializeSite('sample', themeId: 'asan-starter');
+
+    expect(await OfflineStore().readOfflineContent(), isNull);
+    expect(controller.needsSetup, isTrue);
+    expect(controller.message, contains('invalid sample file'));
+    expect(controller.messageIsError, isTrue);
+  });
+
   test('AsanStarter uses the bundled samples when GitHub is unreachable', () async {
     final client = MockClient((_) async => throw http.ClientException('Offline'));
     final controller = await createTestController(fresh: true, httpClient: client);

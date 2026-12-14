@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import '../models/content_v2.dart';
 import 'api_client.dart';
 import 'github_pages_publisher.dart';
+import 'github_token_destination_guard.dart';
 import 'host_secret_store.dart';
 import 'theme_sample_cache_stub.dart'
     if (dart.library.js_interop) 'theme_sample_cache_web.dart' as sample_cache;
@@ -28,12 +29,36 @@ class ThemeSampleService {
     }
   }
 
-  static Map<String, String> _freshHeaders(String? accessToken) => {
+  static Map<String, String> _freshHeaders(Uri uri, String? accessToken) => {
         'Cache-Control': 'no-cache, no-store, max-age=0',
         'Pragma': 'no-cache',
-        if (accessToken != null && accessToken.isNotEmpty)
+        if (accessToken != null &&
+            accessToken.isNotEmpty &&
+            isAllowedGitHubTokenDestination(uri))
           'Authorization': 'Bearer $accessToken',
       };
+
+  static ApiException _accessError(int statusCode) {
+    if (statusCode >= 500) {
+      return ApiException(
+        'GitHub could not access the selected repository (HTTP $statusCode) '
+        'because GitHub returned a server error. Try again later.',
+        statusCode: statusCode,
+      );
+    }
+    return ApiException(
+      'GitHub could not access the selected repository (HTTP $statusCode). '
+      'Sign in to GitHub with access to this repository, or check the '
+      'repository name and branch, then try again.',
+      statusCode: statusCode,
+    );
+  }
+
+  static ApiException _invalidSampleError(String repo, String candidate) =>
+      ApiException(
+        'GitHub returned an invalid sample file ($candidate) in repository '
+        '"$repo". Fix or replace that file in the repository, then try again.',
+      );
 
   static Future<String?> readGitHubAccessToken() =>
       PlatformHostSecretStore().readSecret('github.pages.token');
@@ -65,7 +90,7 @@ class ThemeSampleService {
     http.Client? client,
     String? accessToken,
   }) async {
-    final httpClient = client ?? http.Client();
+    final httpClient = GitHubTokenDestinationGuard(client ?? http.Client());
     final repo = GitHubPagesPublisher.normalizeRepoReference(repository);
     Future<ContentV2?> fetch(String filename, String language) async {
       final uri = Uri.https('raw.githubusercontent.com', '$repo/$branch/assets/$filename');
@@ -73,7 +98,7 @@ class ThemeSampleService {
       final http.Response response;
       try {
         response = await httpClient
-            .get(_freshUri(uri), headers: _freshHeaders(accessToken))
+            .get(_freshUri(uri), headers: _freshHeaders(uri, accessToken))
             .timeout(const Duration(seconds: 8));
       } on TimeoutException {
         return null;
@@ -81,21 +106,19 @@ class ThemeSampleService {
         return null;
       }
       if (response.statusCode == 401 || response.statusCode == 403 || response.statusCode >= 500) {
-        throw ApiException('GitHub could not access the selected repository (HTTP ${response.statusCode}).', statusCode: response.statusCode);
+        throw _accessError(response.statusCode);
       }
       if (response.statusCode != 200) {
-        throw ApiException('GitHub could not provide $filename (HTTP ${response.statusCode}).');
+        throw ApiException('GitHub could not find $filename in the selected repository (HTTP ${response.statusCode}). Check the repository name and branch, then try again.', statusCode: response.statusCode);
       }
       final ContentV2 sample;
       try {
         sample = parseSample(utf8.decode(response.bodyBytes), targetLang: language);
-      } on FormatException {
-        throw ApiException('GitHub returned an invalid sample file: $filename.');
-      } on TypeError {
-        throw ApiException('GitHub returned an invalid sample file: $filename.');
+      } catch (_) {
+        throw ApiException('GitHub returned an invalid sample file: $filename. Fix or replace that file in the repository, then try again.');
       }
       if (sample.pages.isEmpty && sample.collections.isEmpty) {
-        throw ApiException('GitHub returned an empty sample file: $filename.');
+        throw ApiException('GitHub returned an empty sample file: $filename. Fix or replace that file in the repository, then try again.');
       }
       return sample;
     }
@@ -491,7 +514,7 @@ class ThemeSampleService {
     String? accessToken,
     GitHubPagesPublisher? publisher,
   }) async {
-    final httpClient = client ?? http.Client();
+    final httpClient = GitHubTokenDestinationGuard(client ?? http.Client());
     final cleanRepo = GitHubPagesPublisher.normalizeRepoReference(repoFullName);
     final targetBranch = (branch != null && branch.trim().isNotEmpty) ? branch.trim() : 'main';
 
@@ -527,6 +550,7 @@ class ThemeSampleService {
     }
 
     // 1. Direct raw HTTP requests to GitHub (fast, no rate-limit on public files)
+    String? invalidCandidate;
     for (final candidate in candidates) {
       try {
         final rawUri = Uri.parse(
@@ -535,16 +559,21 @@ class ThemeSampleService {
         await _evictSample(rawUri);
         final freshUri = _freshUri(rawUri);
         final res = await httpClient
-            .get(freshUri, headers: _freshHeaders(accessToken))
+            .get(freshUri, headers: _freshHeaders(rawUri, accessToken))
             .timeout(const Duration(seconds: 8));
         if (res.statusCode == 401 || res.statusCode == 403 || res.statusCode >= 500) {
-          throw ApiException('GitHub could not access the selected repository (HTTP ${res.statusCode}).', statusCode: res.statusCode);
+          throw _accessError(res.statusCode);
         }
         if (res.statusCode == 200 && res.bodyBytes.isNotEmpty) {
-          final decoded = jsonDecode(utf8.decode(res.bodyBytes));
-          final parsed = parseSample(decoded, targetLang: targetLang);
-          if (parsed.pages.isNotEmpty || parsed.collections.isNotEmpty) {
-            return parsed;
+          try {
+            final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+            final parsed = parseSample(decoded, targetLang: targetLang);
+            if (parsed.pages.isNotEmpty || parsed.collections.isNotEmpty) {
+              return parsed;
+            }
+            invalidCandidate ??= candidate;
+          } catch (_) {
+            invalidCandidate ??= candidate;
           }
         }
       } on ApiException {
@@ -565,11 +594,19 @@ class ThemeSampleService {
         return fromFiles;
       }
     } on ApiException {
+      if (invalidCandidate != null) {
+        throw _invalidSampleError(cleanRepo, invalidCandidate);
+      }
       rethrow;
     } catch (_) {}
 
+    if (invalidCandidate != null) {
+      throw _invalidSampleError(cleanRepo, invalidCandidate);
+    }
     throw ApiException(
-      'No example data (studio.json or sample.json) found in GitHub repository "$cleanRepo".',
+      'No example data (studio.json or sample.json) found in GitHub repository "$cleanRepo". '
+      'Check the repository name and branch (and your access for a private '
+      'repository), then try again.',
     );
   }
 }

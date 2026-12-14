@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_client.dart';
+import 'github_token_destination_guard.dart';
 import 'host_secret_store.dart';
 import 'github_oauth_service.dart';
 import 'incremental_publish.dart';
@@ -161,7 +162,7 @@ class GitHubPagesPublisher {
     http.Client? httpClient,
     this.refreshToken,
     HostSecretStore? secretStore,
-  }) : _http = httpClient ?? http.Client(),
+  }) : _http = GitHubTokenDestinationGuard(httpClient ?? http.Client()),
        _secrets = secretStore ?? PlatformHostSecretStore();
 
   Future<String?> _currentToken() async {
