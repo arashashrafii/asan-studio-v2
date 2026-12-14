@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:asan_studio/core/interfaces/studio_interfaces.dart';
 import 'package:asan_studio/main.dart';
+import 'package:asan_studio/models/content_v2.dart';
 import 'package:asan_studio/models/theme_config.dart';
 import 'package:asan_studio/services/api_client.dart';
 import 'package:asan_studio/services/github_pages_publisher.dart';
@@ -779,7 +780,12 @@ void main() {
           if (path == '/repos/theme-author/secret-studio-theme') {
             expect(req.headers['Authorization'], 'Bearer ghp_private_token');
             return http.Response(
-              jsonEncode({'full_name': 'theme-author/secret-studio-theme', 'default_branch': 'main'}),
+              jsonEncode({
+                'full_name': 'theme-author/secret-studio-theme',
+                'default_branch': 'main',
+                'private': true,
+                'permissions': {'push': true},
+              }),
               200,
             );
           }
@@ -863,6 +869,120 @@ void main() {
         expect(imported.name, 'Private Noir');
         expect(controller.selectedTheme.id, 'private-noir');
         expect(await store.readInstalledThemeBundle('private-noir'), isNotNull);
+        expect(
+          controller.gitHubBackupRepositoryName,
+          'theme-author/secret-studio-theme',
+          reason: 'A verified private writable source should bind as the initial backup destination.',
+        );
+
+        // Reimporting a theme must not replace the already bound backup destination.
+        await controller.importThemeFromGitHub(repoFullName: repos.first.fullName);
+        expect(
+          controller.gitHubBackupRepositoryName,
+          'theme-author/secret-studio-theme',
+          reason: 'A later successful theme import must preserve the selected backup destination.',
+        );
+
+        // Theme installation does not seed customer content; create a test item
+        // through the normal editor path before exercising local authoring.
+        final collection = controller.createCollection(
+          name: 'Projects',
+          slug: 'projects',
+          kind: 'content',
+          layout: 'grid',
+          loading: 'show-more',
+        );
+        final item = controller.createItem(collection.id, title: 'Original item');
+        controller.updateItem(item.copyWith(published: true));
+        final publishedItem = controller.findItem(item.id)!;
+        controller.updateItem(publishedItem.copyWith(title: 'Edited locally'));
+        final homePage = controller.createPage(title: 'Projects overview', slug: 'projects-overview');
+        controller.updatePage(homePage.copyWith(
+          published: true,
+          blocks: [
+            CollectionViewPageBlock(
+              collectionId: collection.id,
+              itemId: item.id,
+            ),
+          ],
+        ));
+        expect(await controller.saveContent(), isTrue);
+        final saved = await store.readOfflineContent();
+        expect(saved!.items.single.title, 'Edited locally');
+
+        await controller.buildLocalSite();
+        expect(controller.previewAvailable, isTrue);
+        expect(controller.previewFiles, isNotNull);
+        final previewHtml = controller.previewFiles!.values
+            .map(utf8.decode)
+            .join('\n');
+        expect(previewHtml, contains('Edited locally'));
+
+        // Provider access failures and incompatible themes remain distinguishable.
+        final deniedClient = MockClient((req) async {
+          if (req.url.path == '/user') {
+            return http.Response(jsonEncode({'login': 'theme-author'}), 200);
+          }
+          if (req.url.path == '/user/repos') {
+            return http.Response(jsonEncode([
+              {
+                'full_name': 'theme-author/private-theme',
+                'name': 'private-theme',
+                'owner': {'login': 'theme-author'},
+                'private': true,
+                'default_branch': 'main',
+              },
+            ]), 200);
+          }
+          return http.Response(jsonEncode({'message': 'Not Found'}), 404);
+        });
+        final deniedApi = StudioApiClient(
+          httpClient: MockClient((_) async => http.Response('[]', 200)),
+          store: store,
+          localThemeLister: () async => const [bundledAsanStarterTheme],
+          hugoBuilder: (contentJson, media, {String themeId = 'asan-starter'}) async => {
+            'index.html': Uint8List.fromList(utf8.encode('<html>$themeId</html>')),
+          },
+        );
+        final deniedController = StudioController(
+          store: store,
+          mediaService: OfflineMediaService(store),
+          api: deniedApi,
+          publishing: PublishingController(
+            api: deniedApi,
+            gitHub: GitHubPagesPublisher(
+              httpClient: deniedClient,
+              secretStore: _InMemorySecretStore(),
+            ),
+          ),
+        );
+        await deniedController.connectGitHub(token: 'synthetic_fake_token');
+        String? deniedMessage;
+        try {
+          await deniedController.importThemeFromGitHub(
+            repoFullName: 'theme-author/private-theme',
+          );
+        } on ApiException catch (error) {
+          deniedMessage = error.message;
+        }
+        expect(deniedMessage, contains('404'));
+        expect(deniedMessage, isNot(contains('studioContractVersion')));
+
+        String? incompatibleMessage;
+        try {
+          await api.importCustomThemeFiles({
+            'theme.json': Uint8List.fromList(utf8.encode(jsonEncode({
+              'id': 'future-theme',
+              'name': 'Future Theme',
+              'studioContractVersion': '2',
+            }))),
+            'hugo.toml': Uint8List.fromList(utf8.encode('baseURL = "/"')),
+            'layouts/index.html': Uint8List.fromList(utf8.encode('<html></html>')),
+          });
+        } on ApiException catch (error) {
+          incompatibleMessage = error.message;
+        }
+        expect(incompatibleMessage, contains('Unsupported or missing studioContractVersion'));
       },
     );
   });

@@ -9,6 +9,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:asan_studio/core/i18n/studio_localizations.dart';
 import 'package:asan_studio/main.dart';
+import 'package:asan_studio/screens/setup_screen.dart';
+import 'package:asan_studio/screens/settings_screen.dart';
 import 'package:asan_studio/services/ai_assistant_service.dart';
 import 'package:asan_studio/services/api_client.dart';
 import 'package:asan_studio/services/google_auth_bridge.dart';
@@ -21,7 +23,6 @@ import 'package:asan_studio/services/pure_dart_zip.dart';
 import 'package:asan_studio/state/publishing_controller.dart';
 import 'package:asan_studio/state/studio_controller.dart';
 import 'package:asan_studio/widgets/account_signin_dialog.dart';
-import 'package:asan_studio/widgets/ai_workflow_dialogs.dart';
 
 class _MemorySecretStore implements HostSecretStore {
   final Map<String, String> _data = {};
@@ -131,7 +132,13 @@ void main() {
         }
         if (req.method == 'GET' && path == '/repos/artist-user/my-studio-backup') {
           return http.Response(
-            jsonEncode({'name': 'my-studio-backup', 'default_branch': 'main'}),
+            jsonEncode({
+              'full_name': 'artist-user/my-studio-backup',
+              'name': 'my-studio-backup',
+              'private': true,
+              'permissions': {'push': true},
+              'default_branch': 'main',
+            }),
             200,
           );
         }
@@ -182,6 +189,7 @@ void main() {
 
       final res = await publisher.backupSourceAndData(
         derivedRepoSlug: 'my-studio-backup',
+        repoNameOverride: 'artist-user/my-studio-backup',
         files: {
           'themes/noir/theme.json': Uint8List.fromList(utf8.encode('{"id":"noir"}')),
           'backup/studio-content.json': Uint8List.fromList(utf8.encode('{"site":{}}')),
@@ -226,6 +234,7 @@ void main() {
         api: api,
         publishing: publishing,
         aiService: AiAssistantService(
+          secretStore: _MemorySecretStore(),
           httpClient: aiHttpClient ??
               MockClient((req) async {
                 if (req.url.path == '/api/ai/status') {
@@ -256,6 +265,31 @@ void main() {
       expect(find.byKey(const ValueKey('setup_ai_onboarding_card')), findsNothing);
       expect(find.byKey(const ValueKey('setup_google_signin_btn')), findsNothing);
       expect(find.byType(TextField), findsOneWidget); // Only the Site Name field
+    });
+
+    testWidgets('Settings GitHub backup opens OAuth flow without a PAT field', (tester) async {
+      final controller = await buildController(initializeSite: true);
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: SettingsScreen(controller: controller),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final backupButton = find.byKey(const ValueKey('settings_github_backup_btn'));
+      await tester.ensureVisible(backupButton);
+      await tester.tap(backupButton);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('github_backup_dialog')), findsOneWidget);
+      expect(find.byKey(const ValueKey('gh_oauth_signin_btn')), findsOneWidget);
+      expect(find.text('Access Token'), findsNothing);
+      expect(find.textContaining('Personal Access Token'), findsNothing);
     });
 
     testWidgets('ensureAiGoogleSignIn prompts inline Google sign-in when signed out and unlocks AI once signed in', (tester) async {
@@ -345,20 +379,7 @@ void main() {
       addTearDown(controller.dispose);
 
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Builder(
-              builder: (context) => ElevatedButton(
-                onPressed: () => showAiThemeGeneratorDialog(
-                  context,
-                  controller,
-                  applyImmediately: false,
-                ),
-                child: const Text('Open Theme AI'),
-              ),
-            ),
-          ),
-        ),
+        MaterialApp(home: SetupScreen(controller: controller)),
       );
 
       // Tapping Theme AI while signed out prompts Google sign-in first.
@@ -368,7 +389,9 @@ void main() {
           );
       addTearDown(() => debugOverrideGoogleSignIn = null);
 
-      await tester.tap(find.text('Open Theme AI'));
+      final themeAiButton = find.byKey(const ValueKey('setup_ai_theme_btn'));
+      await tester.ensureVisible(themeAiButton);
+      await tester.tap(themeAiButton);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('google_signin_oauth_button')), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('google_signin_oauth_button')));
@@ -390,6 +413,8 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('ai_theme_connect_github_btn')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('gh_oauth_signin_btn')), findsOneWidget);
+      expect(find.text('Access Token'), findsNothing);
+      expect(find.textContaining('Personal Access Token'), findsNothing);
 
       await tester.tap(find.byKey(const ValueKey('ai_theme_done_btn')));
       await tester.pumpAndSettle();

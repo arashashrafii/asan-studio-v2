@@ -275,6 +275,19 @@ const Map<String, String> enStrings = {
   'settings.dirRtl': 'Right to Left (RTL)',
   'settings.themeSectionTitle': 'Website Theme & Design',
   'settings.backupSectionTitle': 'Backup & Data Portability',
+  'settings.geminiKeyTitle': 'Gemini API Key',
+  'settings.geminiKeySubtitle':
+      'Use your own Gemini API key for AI theme and content generation. It is stored only on this device.',
+  'settings.geminiKeyLabel': 'Gemini API Key',
+  'settings.geminiKeyHint': 'AIza...',
+  'settings.geminiKeySaved': 'A personal key is saved on this device.',
+  'settings.geminiKeySaveBtn': 'Save Key',
+  'settings.geminiKeyClearBtn': 'Remove Key',
+  'settings.geminiKeySavedMsg': 'Gemini API key saved on this device.',
+  'settings.geminiKeyClearedMsg': 'Gemini API key removed from this device.',
+  'settings.geminiKeyGuide':
+      'No key yet? Create one in Google AI Studio, copy it, then paste it here and save. If you sign in with Google and your deployment provides a key, no personal key is needed.',
+  'settings.geminiKeyCreateBtn': 'Create a key in Google AI Studio',
   'settings.openSetupTitle': 'First-Run Setup Screen',
   'settings.openSetupSubtitle': 'Return to the initial setup screen to choose or generate a theme and start a new site',
   'settings.openSetupBtn': 'Open Setup Screen',
@@ -710,6 +723,14 @@ const Map<String, String> enStrings = {
   'publish.resultDestination': 'Destination: {name}',
   'publish.resultTitle': 'Publish Result',
   'publish.resultDefaultMsg': 'Site published successfully.',
+  'publish.backupAfterPublishTitle': 'Private GitHub Backup',
+  'publish.backupAfterPublishSuccess':
+      'Project snapshot backed up to {repo} after publishing.',
+  'publish.backupAfterPublishUnchanged':
+      'Project snapshot unchanged since the last successful backup; no additional files were written.',
+  'publish.backupAfterPublishFailed':
+      'The site was published, but the private GitHub backup did not complete. Fix the problem below and retry only the backup — the site will not be published again.',
+  'publish.backupRetryBtn': 'Retry Backup Only',
   'publish.statTotal': 'Total files: {count}',
   'publish.statUploaded': 'Uploaded: {count}',
   'publish.statUnchanged': 'Unchanged: {count}',
@@ -788,6 +809,9 @@ const Map<String, String> enStrings = {
   'github.accountLabel': 'GitHub account',
   'github.switchAccount': 'Switch account',
   'github.repositoriesLabel': 'Repository',
+  'github.backupDestinationHint':
+      'Choose an existing private repository where your account has write access.',
+  'github.backupViaSettingsBtn': 'Configure private backup in Settings',
   'github.newRepoNameLabel': 'New repository name',
   'github.createRepoBtn': 'Create Repository',
   'github.syncHeading': 'Sync to GitHub',
@@ -798,5 +822,13 @@ const Map<String, String> enStrings = {
       'If you approved GitHub access in your browser but did not return automatically, paste the callback link below:',
   'github.manualOAuthLabel': 'GitHub Callback Link',
   'github.manualOAuthBtn': 'Complete Sign-In',
+  'github.deviceTitle': 'Connect GitHub',
+  'github.deviceInstructions':
+      'Open GitHub and enter this one-time code to authorize Asan Studio:',
+  'github.copyDeviceCode': 'Copy code',
+  'github.deviceCodeCopied': 'GitHub verification code copied.',
+  'github.openVerificationPage': 'Open GitHub',
+  'github.deviceLaunchFailed':
+      'Could not open GitHub. Copy the code and open the verification page manually.',
   'github.repoCreatedMsg': 'Repository "{repo}" created and selected.',
 };

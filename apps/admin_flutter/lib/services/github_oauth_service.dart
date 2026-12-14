@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -16,10 +17,7 @@ class GitHubOAuthStatus {
   final bool configured;
   final String? callbackUrl;
 
-  const GitHubOAuthStatus({
-    required this.configured,
-    this.callbackUrl,
-  });
+  const GitHubOAuthStatus({required this.configured, this.callbackUrl});
 
   factory GitHubOAuthStatus.fromJson(Map<String, dynamic> json) {
     return GitHubOAuthStatus(
@@ -33,9 +31,43 @@ class GitHubOAuthResult {
   final String accessToken;
   final String username;
 
+  final GitHubTokenPair? tokenPair;
+
   const GitHubOAuthResult({
     required this.accessToken,
     required this.username,
+    this.tokenPair,
+  });
+}
+
+class GitHubTokenPair {
+  final String accessToken;
+  final String? refreshToken;
+  final DateTime? expiresAt;
+  final DateTime? refreshExpiresAt;
+
+  GitHubTokenPair.fromResponse(Map<String, dynamic> body, DateTime now)
+    : accessToken = body['access_token'] as String? ?? '',
+      refreshToken = body['refresh_token'] as String?,
+      expiresAt = _expiry(body['expires_in'], now),
+      refreshExpiresAt = _expiry(body['refresh_token_expires_in'], now);
+
+  GitHubTokenPair.fromStorage(Map<String, dynamic> body)
+    : accessToken = body['accessToken'] as String,
+      refreshToken = body['refreshToken'] as String?,
+      expiresAt = DateTime.tryParse(body['expiresAt'] as String? ?? ''),
+      refreshExpiresAt = DateTime.tryParse(
+        body['refreshExpiresAt'] as String? ?? '',
+      );
+
+  static DateTime? _expiry(Object? seconds, DateTime now) =>
+      seconds is int ? now.add(Duration(seconds: seconds)) : null;
+
+  String encode() => jsonEncode({
+    'accessToken': accessToken,
+    'refreshToken': refreshToken,
+    'expiresAt': expiresAt?.toIso8601String(),
+    'refreshExpiresAt': refreshExpiresAt?.toIso8601String(),
   });
 }
 
@@ -53,6 +85,21 @@ abstract interface class GitHubOAuthBridge {
 }
 
 const _ghPendingKey = 'github.oauth.pending';
+const _githubDeviceGrantType = 'urn:ietf:params:oauth:grant-type:device_code';
+const _githubDeviceClientId = String.fromEnvironment('GITHUB_OAUTH_CLIENT_ID');
+
+class GitHubDeviceAuthorization {
+  final String verificationUri;
+  final String userCode;
+
+  const GitHubDeviceAuthorization({
+    required this.verificationUri,
+    required this.userCode,
+  });
+}
+
+typedef GitHubDeviceAuthorizationPrompt =
+    Future<bool> Function(GitHubDeviceAuthorization authorization);
 
 class MethodChannelGitHubOAuthBridge implements GitHubOAuthBridge {
   static const _channel = MethodChannel('com.asanstudio/github_oauth');
@@ -62,7 +109,7 @@ class MethodChannelGitHubOAuthBridge implements GitHubOAuthBridge {
   bool _handlerBound = false;
 
   MethodChannelGitHubOAuthBridge({HostSecretStore? secretStore})
-      : _secrets = secretStore ?? PlatformHostSecretStore() {
+    : _secrets = secretStore ?? PlatformHostSecretStore() {
     _ensureHandlerBound();
   }
 
@@ -111,7 +158,9 @@ class MethodChannelGitHubOAuthBridge implements GitHubOAuthBridge {
         mode: LaunchMode.externalApplication,
       );
       if (!launched) {
-        throw const ApiException('Could not launch browser for GitHub sign-in.');
+        throw const ApiException(
+          'Could not launch browser for GitHub sign-in.',
+        );
       }
       throw const ApiException(
         'GitHub sign-in opened in browser. Approve access and return to Asan Studio, or paste the callback link below.',
@@ -146,7 +195,7 @@ class LocalNativeGitHubOAuthBridge implements GitHubOAuthBridge {
   final HostSecretStore _secrets;
 
   LocalNativeGitHubOAuthBridge({HostSecretStore? secretStore})
-      : _secrets = secretStore ?? PlatformHostSecretStore();
+    : _secrets = secretStore ?? PlatformHostSecretStore();
 
   @override
   Stream<String> get incomingCallbacks => const Stream.empty();
@@ -208,11 +257,10 @@ class WebGitHubOAuthBridge implements GitHubOAuthBridge {
   Future<String> launchAuthorization({
     required String authUrl,
     required String expectedState,
-  }) =>
-      gh_web.launchGitHubAuthorization(
-        authUrl: authUrl,
-        expectedState: expectedState,
-      );
+  }) => gh_web.launchGitHubAuthorization(
+    authUrl: authUrl,
+    expectedState: expectedState,
+  );
 
   @override
   Future<String?> takePendingCallback() async => null;
@@ -231,21 +279,47 @@ class GitHubOAuthService {
   final http.Client _http;
   final Uri _baseUri;
   final GitHubOAuthBridge _bridge;
+  final String _deviceClientId;
+  final Future<void> Function(Duration duration) _wait;
+  final DateTime Function() _now;
   GitHubOAuthStatus? _lastStatus;
+  Completer<void>? _deviceFlowCancellation;
 
   GitHubOAuthService({
     http.Client? httpClient,
     Uri? baseUri,
     GitHubOAuthBridge? bridge,
-  })  : _http = httpClient ?? http.Client(),
-        _baseUri = baseUri ?? Uri.base,
-        _bridge = bridge ?? _defaultGitHubOAuthBridge();
+    String? deviceClientId,
+    Future<void> Function(Duration duration)? wait,
+    DateTime Function()? now,
+  }) : _http = httpClient ?? http.Client(),
+       _baseUri = baseUri ?? Uri.base,
+       _bridge = bridge ?? _defaultGitHubOAuthBridge(),
+       _deviceClientId = deviceClientId ?? _githubDeviceClientId,
+       _wait = wait ?? Future<void>.delayed,
+       _now = now ?? DateTime.now;
 
   Uri _endpoint(String path) => _baseUri.resolve(path);
+
+  bool get _usesDeviceFlow => kIsWeb || _baseUri.scheme == 'file';
+
+  bool get _deviceFlowConfigured =>
+      _deviceClientId.isNotEmpty &&
+      (!kIsWeb ||
+          const {'localhost', '127.0.0.1', '::1'}.contains(_baseUri.host));
+
+  Uri _deviceEndpoint(String path) => kIsWeb
+      ? _endpoint('/api/github-device$path')
+      : Uri.https('github.com', path);
 
   Stream<String> get incomingCallbacks => _bridge.incomingCallbacks;
 
   Future<GitHubOAuthStatus> getStatus() async {
+    if (_usesDeviceFlow) {
+      final status = GitHubOAuthStatus(configured: _deviceFlowConfigured);
+      _lastStatus = status;
+      return status;
+    }
     try {
       final resp = await _http
           .get(
@@ -271,13 +345,22 @@ class GitHubOAuthService {
   }
 
   Future<void> cancelPendingAuthorization() async {
+    final cancellation = _deviceFlowCancellation;
+    if (cancellation != null && !cancellation.isCompleted) {
+      cancellation.complete();
+    }
     await _bridge.deletePending();
     if (kIsWeb) {
       gh_web.cancelGitHubAuthorization();
     }
   }
 
-  Future<GitHubOAuthResult> connect() async {
+  Future<GitHubOAuthResult> connect({
+    GitHubDeviceAuthorizationPrompt? onDeviceAuthorization,
+  }) async {
+    if (_usesDeviceFlow) {
+      return _connectWithDeviceFlow(onDeviceAuthorization);
+    }
     if (_lastStatus != null && !_lastStatus!.configured) {
       final fresh = await getStatus();
       if (!fresh.configured) {
@@ -338,6 +421,263 @@ class GitHubOAuthService {
     return _completeWithCallbackAndState(rawCallback, state);
   }
 
+  Future<GitHubTokenPair> refreshDeviceToken(String refreshToken) async {
+    if (!_deviceFlowConfigured) {
+      throw const ApiException(
+        'GitHub sign-in configuration changed. Sign in again.',
+      );
+    }
+    final response = await _http
+        .post(
+          _deviceEndpoint('/login/oauth/access_token'),
+          headers: const {'Accept': 'application/json'},
+          body: {
+            'client_id': _deviceClientId,
+            'grant_type': 'refresh_token',
+            'refresh_token': refreshToken,
+          },
+        )
+        .timeout(const Duration(seconds: 15));
+    final body = _decodeOAuthJson(response);
+    final pair = GitHubTokenPair.fromResponse(body, _now());
+    if (response.statusCode != 200 ||
+        pair.accessToken.isEmpty ||
+        (pair.refreshToken ?? '').isEmpty ||
+        pair.expiresAt == null) {
+      throw const ApiException('Could not renew GitHub access. Sign in again.');
+    }
+    return pair;
+  }
+
+  Future<GitHubOAuthResult> _connectWithDeviceFlow(
+    GitHubDeviceAuthorizationPrompt? prompt,
+  ) async {
+    if (_deviceFlowCancellation != null) {
+      throw const ApiException('GitHub sign-in is already in progress.');
+    }
+    if (!_deviceFlowConfigured) {
+      throw const ApiException(
+        'GitHub sign-in requires a configured local build. Enable Device Flow for the GitHub OAuth App and build with --dart-define=GITHUB_OAUTH_CLIENT_ID=<client-id>.',
+      );
+    }
+    if (prompt == null) {
+      throw const ApiException(
+        'GitHub sign-in needs a screen to show the GitHub verification code.',
+      );
+    }
+
+    final cancellation = Completer<void>();
+    _deviceFlowCancellation = cancellation;
+    try {
+      final codeResponse = await _http
+          .post(
+            _deviceEndpoint('/login/device/code'),
+            headers: const {
+              'Accept': 'application/json',
+              'Content-Type': 'application/x-www-form-urlencoded',
+            },
+            body: Uri(
+              queryParameters: {
+                'client_id': _deviceClientId,
+                'scope': 'repo read:user',
+              },
+            ).query,
+          )
+          .timeout(const Duration(seconds: 15));
+      _throwIfDeviceFlowCancelled(cancellation);
+      final codeBody = _decodeOAuthJson(codeResponse);
+      final codeError = (codeBody['error'] as String? ?? '').trim();
+      if (codeError == 'device_flow_disabled') {
+        throw const ApiException(
+          'GitHub Device Flow is disabled for this OAuth App. Enable it in the app settings and try again.',
+        );
+      }
+      if (codeResponse.statusCode < 200 || codeResponse.statusCode >= 300) {
+        _throwForDeviceFlowError(codeResponse.statusCode, codeBody);
+      }
+      final deviceCode = (codeBody['device_code'] as String? ?? '').trim();
+      final userCode = (codeBody['user_code'] as String? ?? '').trim();
+      final verificationUri = (codeBody['verification_uri'] as String? ?? '')
+          .trim();
+      final expiresIn = codeBody['expires_in'];
+      final intervalValue = codeBody['interval'];
+      if (deviceCode.isEmpty || userCode.isEmpty || verificationUri.isEmpty) {
+        throw const ApiException(
+          'GitHub returned an incomplete device authorization response.',
+        );
+      }
+      final parsedVerificationUri = Uri.tryParse(verificationUri);
+      if (parsedVerificationUri == null ||
+          parsedVerificationUri.scheme != 'https' ||
+          parsedVerificationUri.host != 'github.com') {
+        throw const ApiException(
+          'GitHub returned an invalid device verification URL.',
+        );
+      }
+      final lifetime = expiresIn is num ? expiresIn.toInt() : 900;
+      var interval = intervalValue is num ? intervalValue.toInt() : 5;
+      if (lifetime <= 0 || interval <= 0) {
+        throw const ApiException(
+          'GitHub returned invalid device authorization timing.',
+        );
+      }
+      // GitHub's expiry countdown starts with the device-code response, not
+      // after the user has opened the verification page.
+      final expiresAt = _now().add(Duration(seconds: lifetime));
+
+      final approved = await prompt(
+        GitHubDeviceAuthorization(
+          verificationUri: verificationUri,
+          userCode: userCode,
+        ),
+      );
+      _throwIfDeviceFlowCancelled(cancellation);
+      if (!approved) {
+        throw const ApiException('GitHub sign-in was cancelled.');
+      }
+
+      while (_now().isBefore(expiresAt)) {
+        await _waitForDeviceInterval(Duration(seconds: interval), cancellation);
+        if (_now().isAfter(expiresAt)) break;
+        final tokenResponse = await _http
+            .post(
+              _deviceEndpoint('/login/oauth/access_token'),
+              headers: const {
+                'Accept': 'application/json',
+                'Content-Type': 'application/x-www-form-urlencoded',
+              },
+              body: Uri(
+                queryParameters: {
+                  'client_id': _deviceClientId,
+                  'device_code': deviceCode,
+                  'grant_type': _githubDeviceGrantType,
+                },
+              ).query,
+            )
+            .timeout(const Duration(seconds: 15));
+        _throwIfDeviceFlowCancelled(cancellation);
+        final tokenBody = _decodeOAuthJson(tokenResponse);
+        final accessToken = (tokenBody['access_token'] as String? ?? '').trim();
+        if (tokenResponse.statusCode >= 200 &&
+            tokenResponse.statusCode < 300 &&
+            accessToken.isNotEmpty) {
+          final userResponse = await _http
+              .get(
+                Uri.https('api.github.com', '/user'),
+                headers: {
+                  'Accept': 'application/vnd.github+json',
+                  'Authorization': 'Bearer $accessToken',
+                  'X-GitHub-Api-Version': '2022-11-28',
+                },
+              )
+              .timeout(const Duration(seconds: 15));
+          _throwIfDeviceFlowCancelled(cancellation);
+          final userBody = _decodeOAuthJson(userResponse);
+          if (userResponse.statusCode < 200 || userResponse.statusCode >= 300) {
+            throw ApiException(
+              'Could not verify the GitHub account (HTTP ${userResponse.statusCode}).',
+              statusCode: userResponse.statusCode,
+            );
+          }
+          final username = (userBody['login'] as String? ?? '').trim();
+          if (username.isEmpty) {
+            throw const ApiException(
+              'GitHub sign-in succeeded but did not return an account name.',
+            );
+          }
+          _throwIfDeviceFlowCancelled(cancellation);
+          return GitHubOAuthResult(
+            accessToken: accessToken,
+            username: username,
+            tokenPair: GitHubTokenPair.fromResponse(tokenBody, _now()),
+          );
+        }
+
+        final error = (tokenBody['error'] as String? ?? '').trim();
+        switch (error) {
+          case 'authorization_pending':
+            break;
+          case 'slow_down':
+            final serverInterval = tokenBody['interval'];
+            interval = math.max(
+              interval + 5,
+              serverInterval is num ? serverInterval.toInt() : 0,
+            );
+            break;
+          case 'access_denied':
+            throw const ApiException(
+              'GitHub access was denied or cancelled. You can try signing in again.',
+            );
+          case 'expired_token':
+          case 'token_expired':
+            throw const ApiException(
+              'GitHub device code expired. Start sign-in again to get a new code.',
+            );
+          case 'device_flow_disabled':
+            throw const ApiException(
+              'GitHub Device Flow is disabled for this OAuth App. Enable it in the app settings and try again.',
+            );
+          default:
+            if (tokenResponse.statusCode < 200 ||
+                tokenResponse.statusCode >= 300) {
+              _throwForDeviceFlowError(tokenResponse.statusCode, tokenBody);
+            }
+            throw const ApiException('GitHub device sign-in failed.');
+        }
+      }
+      throw const ApiException(
+        'GitHub device code expired. Start sign-in again to get a new code.',
+      );
+    } on TimeoutException {
+      throw const ApiException(
+        'GitHub sign-in timed out. Check your connection and try again.',
+      );
+    } finally {
+      if (identical(_deviceFlowCancellation, cancellation)) {
+        _deviceFlowCancellation = null;
+      }
+    }
+  }
+
+  Future<void> _waitForDeviceInterval(
+    Duration interval,
+    Completer<void> cancellation,
+  ) async {
+    final completed = await Future.any<bool>([
+      _wait(interval).then((_) => false),
+      cancellation.future.then((_) => true),
+    ]);
+    if (completed) {
+      throw const ApiException('GitHub sign-in was cancelled.');
+    }
+  }
+
+  void _throwIfDeviceFlowCancelled(Completer<void> cancellation) {
+    if (cancellation.isCompleted) {
+      throw const ApiException('GitHub sign-in was cancelled.');
+    }
+  }
+
+  Map<String, dynamic> _decodeOAuthJson(http.Response response) {
+    try {
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      if (decoded is Map<String, dynamic>) return decoded;
+    } on Object {
+      // The caller reports a generic protocol error without logging response data.
+    }
+    throw const ApiException('GitHub returned an invalid OAuth response.');
+  }
+
+  Never _throwForDeviceFlowError(int statusCode, Map<String, dynamic> body) {
+    if (statusCode < 200 || statusCode >= 300) {
+      throw ApiException(
+        'GitHub OAuth request failed (HTTP $statusCode).',
+        statusCode: statusCode,
+      );
+    }
+    throw StateError('Expected an unsuccessful HTTP status.');
+  }
+
   Future<GitHubOAuthResult> connectWithPopup() => connect();
 
   Future<GitHubOAuthResult?> completePendingAuthorization() async {
@@ -390,7 +730,8 @@ class GitHubOAuthService {
     }
 
     final parsed = Uri.tryParse(trimmed);
-    if (parsed != null && (parsed.hasScheme || parsed.queryParameters.isNotEmpty)) {
+    if (parsed != null &&
+        (parsed.hasScheme || parsed.queryParameters.isNotEmpty)) {
       if (parsed.hasScheme &&
           parsed.scheme.toLowerCase() == 'asanstudio' &&
           (parsed.host.toLowerCase() != 'github-oauth' ||
@@ -402,7 +743,9 @@ class GitHubOAuthService {
       final incomingState = (params['state'] ?? '').trim();
       if (incomingState.isNotEmpty && incomingState != expectedState) {
         await _bridge.deletePending();
-        throw const ApiException('GitHub OAuth state mismatch. Please try again.');
+        throw const ApiException(
+          'GitHub OAuth state mismatch. Please try again.',
+        );
       }
       if (incomingState.isNotEmpty) {
         callbackState = incomingState;

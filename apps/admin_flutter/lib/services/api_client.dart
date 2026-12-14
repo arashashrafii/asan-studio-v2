@@ -1306,6 +1306,7 @@ class StudioApiClient implements StudioApiGateway {
   Future<InstalledTheme> importCustomThemeFiles(
     Map<String, Uint8List> rawFiles, {
     String? repository,
+    String? sourceSubdirectory,
     bool requireHugoEngine = false,
   }) async {
     final Map<String, Uint8List> files;
@@ -1415,6 +1416,10 @@ class StudioApiClient implements StudioApiGateway {
       previewUrl: previewUrl,
       previewBytes: previewBytes,
       repository: repository?.trim(),
+      sourceSubdirectory: (sourceSubdirectory ?? '')
+          .trim()
+          .replaceAll('\\', '/')
+          .replaceAll(RegExp(r'^/+|/+$'), ''),
       tokens: tokens.isEmpty ? bundledAsanStarterTheme.tokens : tokens,
     );
 

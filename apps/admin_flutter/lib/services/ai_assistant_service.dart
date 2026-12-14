@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import '../models/content_v2.dart';
 import '../models/theme_config.dart';
 import 'api_client.dart';
+import 'host_secret_store.dart';
 import 'local_hugo_engine.dart';
 import 'offline_store.dart';
 import 'pure_dart_zip.dart';
@@ -220,22 +221,77 @@ class AiGeneratedCollectionDef {
       );
 }
 
+const _geminiApiKeySecretKey = 'gemini.api_key';
+
 class AiAssistantService {
   final http.Client _http;
   final Uri _baseUri;
+  final HostSecretStore _secretStore;
+  String? _cachedGeminiApiKey;
+  bool _geminiApiKeyLoaded = false;
 
-  AiAssistantService({http.Client? httpClient, Uri? baseUri})
-      : _http = httpClient ?? http.Client(),
-        _baseUri = baseUri ?? Uri.base;
+  AiAssistantService({
+    http.Client? httpClient,
+    Uri? baseUri,
+    HostSecretStore? secretStore,
+  }) : _http = httpClient ?? http.Client(),
+       _baseUri = baseUri ?? Uri.base,
+       _secretStore = secretStore ?? PlatformHostSecretStore();
 
   Uri _endpoint(String path) => _baseUri.resolve(path);
 
-  Map<String, String> _headers(String? userEmail) => {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-        if (userEmail != null && userEmail.trim().isNotEmpty)
-          'X-Studio-User': userEmail.trim(),
-      };
+  /// Whether the user has saved their own Gemini API key in this app.
+  /// Synchronous view of the value loaded via [loadGeminiApiKey] or a save.
+  bool get hasCachedGeminiApiKey =>
+      _geminiApiKeyLoaded && (_cachedGeminiApiKey?.trim().isNotEmpty ?? false);
+
+  Future<void> loadGeminiApiKey() async {
+    if (_geminiApiKeyLoaded) return;
+    String? value;
+    try {
+      value = (await _secretStore.readSecret(_geminiApiKeySecretKey))?.trim();
+    } catch (_) {
+      value = null;
+    }
+    _cachedGeminiApiKey = (value == null || value.isEmpty) ? null : value;
+    _geminiApiKeyLoaded = true;
+  }
+
+  Future<bool> hasGeminiApiKey() async {
+    await loadGeminiApiKey();
+    return hasCachedGeminiApiKey;
+  }
+
+  Future<void> saveGeminiApiKey(String key) async {
+    final clean = key.trim();
+    if (clean.isEmpty) {
+      await clearGeminiApiKey();
+      return;
+    }
+    await _secretStore.writeSecret(_geminiApiKeySecretKey, clean);
+    _cachedGeminiApiKey = clean;
+    _geminiApiKeyLoaded = true;
+  }
+
+  Future<void> clearGeminiApiKey() async {
+    try {
+      await _secretStore.deleteSecret(_geminiApiKeySecretKey);
+    } catch (_) {}
+    _cachedGeminiApiKey = null;
+    _geminiApiKeyLoaded = true;
+  }
+
+  Future<Map<String, String>> _headers(String? userEmail) async {
+    await loadGeminiApiKey();
+    final geminiKey = _cachedGeminiApiKey?.trim() ?? '';
+    return {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+      if (userEmail != null && userEmail.trim().isNotEmpty)
+        'X-Studio-User': userEmail.trim(),
+      if (geminiKey.isNotEmpty) 'X-Gemini-Api-Key': geminiKey,
+    };
+  }
 
   Future<Map<String, dynamic>> _postJson(
     String path,
@@ -246,7 +302,7 @@ class AiAssistantService {
     final response = await _http
         .post(
           _endpoint(path),
-          headers: _headers(userEmail),
+          headers: await _headers(userEmail),
           body: jsonEncode(body),
         )
         .timeout(timeout);
@@ -261,7 +317,7 @@ class AiAssistantService {
           rawBody.trimLeft().toLowerCase().startsWith('<html');
       if (looksHtml) {
         throw ApiException(
-          'AI server gateway is temporarily unavailable or restarting (HTTP ${response.statusCode}). Please check server configuration (GEMINI_API_KEY) and try again.',
+          'AI server gateway is temporarily unavailable or restarting (HTTP ${response.statusCode}). Please check the local Web host configuration and try again.',
           statusCode: response.statusCode,
         );
       }
@@ -281,7 +337,10 @@ class AiAssistantService {
 
   Future<AiStatus> getStatus() async {
     final response = await _http
-        .get(_endpoint('/api/ai/status'), headers: const {'Accept': 'application/json'})
+        .get(
+          _endpoint('/api/ai/status'),
+          headers: await _headers(null),
+        )
         .timeout(const Duration(seconds: 8));
     if (response.statusCode != 200) {
       return const AiStatus(
@@ -567,36 +626,4 @@ class AiAssistantService {
     );
   }
 
-  Future<CloudflarePublishResult> backupGitHubFallback({
-    String googleEmail = '',
-    String? githubUsername,
-    required String siteName,
-    String? repoName,
-    String branch = 'main',
-    required Map<String, Uint8List> files,
-  }) async {
-    final json = await _postJson(
-      '/api/fallback-publish/github-backup',
-      {
-        if (googleEmail.isNotEmpty) 'googleEmail': googleEmail,
-        if (githubUsername != null && githubUsername.isNotEmpty)
-          'githubUsername': githubUsername,
-        if (repoName != null && repoName.isNotEmpty) 'repoName': repoName,
-        'siteName': siteName,
-        'branch': branch,
-        'files': _encodePublishFiles(files),
-      },
-      userEmail: googleEmail.isEmpty ? null : googleEmail,
-      timeout: const Duration(minutes: 3),
-    );
-    return CloudflarePublishResult(
-      url: json['url'] as String? ?? '',
-      verified: json['verified'] as bool? ?? true,
-      message: json['message'] as String?,
-      projectName: json['projectName'] as String?,
-      providerId: 'github-pages',
-      totalFiles: (json['totalFiles'] as num?)?.toInt() ?? files.length,
-      uploadedFiles: (json['uploadedFiles'] as num?)?.toInt() ?? files.length,
-    );
-  }
 }

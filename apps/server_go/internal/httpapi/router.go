@@ -13,15 +13,20 @@ type Server struct {
 	rootDir string
 }
 
-// NewWebRelayServer serves the compiled Flutter Web bundle alongside stateless
-// same-origin browser relays for Cloudflare OAuth/Pages, ArvanCloud S3, and FTP/FTPS.
+// NewWebRelayServer serves the compiled Flutter Web bundle alongside same-origin
+// stateless browser relays.
 // All CMS storage, Hugo site generation, previewing, and ZIP exports run client-side in Flutter.
 func NewWebRelayServer(rootDir string) http.Handler {
+	return newWebRelayServer(rootDir, http.DefaultTransport)
+}
+
+func newWebRelayServer(rootDir string, githubTransport http.RoundTripper) http.Handler {
 	s := &Server{rootDir: rootDir}
 
 	mux := http.NewServeMux()
 	mux.Handle("/api/cloudflare-pages/", cloudflarePagesProxy(http.DefaultTransport))
 	mux.Handle("/api/cloudflare-oauth/", cloudflareOAuthProxy(http.DefaultTransport))
+	mux.Handle("/api/github-device/", githubDeviceRelay(githubTransport))
 	mux.Handle("/api/arvan-s3/", arvanS3Proxy(http.DefaultTransport))
 	mux.Handle("/api/publish/ftp", handleFtpPublish())
 	mux.HandleFunc("/api/", s.handleAPINotFound)

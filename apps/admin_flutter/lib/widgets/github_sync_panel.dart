@@ -9,6 +9,7 @@ import '../core/theme/design_tokens.dart';
 import '../models/theme_config.dart';
 import '../services/github_pages_publisher.dart';
 import '../state/studio_controller.dart';
+import 'github_device_authorization_dialog.dart';
 import 'studio_ui.dart';
 
 /// Crisp GitHub Octocat vector emblem for clean light/dark rendering without external assets.
@@ -421,6 +422,7 @@ class GitHubSyncPanel extends StatefulWidget {
   final StudioController controller;
   final InstalledTheme? themeOverride;
   final bool showPagesPublishButton;
+  final bool backupDestinationMode;
   final Uri? liveUrl;
   final Widget? footerSection;
   final void Function(String repoFullName)? onRepoChanged;
@@ -430,6 +432,7 @@ class GitHubSyncPanel extends StatefulWidget {
     required this.controller,
     this.themeOverride,
     this.showPagesPublishButton = false,
+    this.backupDestinationMode = false,
     this.liveUrl,
     this.footerSection,
     this.onRepoChanged,
@@ -487,12 +490,20 @@ class _GitHubSyncPanelState extends State<GitHubSyncPanel> {
       _newRepoController.text = siteSlug;
     }
     if (_selectedRepo.isEmpty) {
-      final saved = (controller.gitHubStatus?.repoName ?? '').trim();
-      _selectedRepo = saved.isNotEmpty ? saved : siteSlug;
+      final saved = (widget.backupDestinationMode
+              ? controller.gitHubBackupRepositoryName
+              : controller.gitHubStatus?.repoName)
+          ?.trim() ?? '';
+      _selectedRepo = saved.isNotEmpty
+          ? saved
+          : (widget.backupDestinationMode ? '' : siteSlug);
     }
   }
 
   String _resolvedRepoTarget() {
+    if (widget.backupDestinationMode && _selectedRepo.trim().isEmpty) {
+      return '';
+    }
     final owner = controller.gitHubStatus?.username ?? '';
     final fallbackSlug = controller.derivedCloudflareProjectName.isNotEmpty
         ? controller.derivedCloudflareProjectName
@@ -505,6 +516,7 @@ class _GitHubSyncPanelState extends State<GitHubSyncPanel> {
       );
       return '${resolved.owner}/${resolved.repo}';
     }
+    if (widget.backupDestinationMode) return _selectedRepo.trim();
     return _selectedRepo.trim().isNotEmpty
         ? _selectedRepo.trim()
         : fallbackSlug;
@@ -522,10 +534,15 @@ class _GitHubSyncPanelState extends State<GitHubSyncPanel> {
       setState(() {
         _repos = list;
         _loadingRepos = false;
-        final saved = (controller.gitHubStatus?.repoName ?? '').trim();
+        final saved = (widget.backupDestinationMode
+                ? controller.gitHubBackupRepositoryName
+                : controller.gitHubStatus?.repoName)
+            ?.trim() ?? '';
         if (saved.isNotEmpty) {
           _selectedRepo = saved;
-        } else if (_selectedRepo.isEmpty && list.isNotEmpty) {
+        } else if (!widget.backupDestinationMode &&
+            _selectedRepo.isEmpty &&
+            list.isNotEmpty) {
           _selectedRepo = list.first.fullName;
         }
       });
@@ -542,7 +559,8 @@ class _GitHubSyncPanelState extends State<GitHubSyncPanel> {
   Future<void> _inspectSync() async {
     if (!controller.isGitHubConnected ||
         !controller.hasGitHubToken ||
-        _checkingSync) {
+        _checkingSync ||
+        !_resolvedRepoTarget().contains('/')) {
       return;
     }
     setState(() => _checkingSync = true);
@@ -564,8 +582,15 @@ class _GitHubSyncPanelState extends State<GitHubSyncPanel> {
       _localError = null;
       _localSuccess = null;
     });
-    await controller.connectGitHubWithOAuth(
-      repoName: _selectedRepo.trim(),
+    await runGitHubDeviceSignIn(
+      context,
+      cancel: controller.publishing.cancelPendingGitHubAuth,
+      connect: (prompt) => controller.connectGitHubWithOAuth(
+        repoName: widget.backupDestinationMode || _selectedRepo.trim().isEmpty
+            ? null
+            : _selectedRepo.trim(),
+        onDeviceAuthorization: prompt,
+      ),
     );
     if (!mounted) return;
     if (controller.isGitHubConnected) {
@@ -586,7 +611,9 @@ class _GitHubSyncPanelState extends State<GitHubSyncPanel> {
     });
     await controller.completeGitHubCallback(
       raw,
-      repoName: _selectedRepo.trim(),
+      repoName: widget.backupDestinationMode || _selectedRepo.trim().isEmpty
+          ? null
+          : _selectedRepo.trim(),
     );
     if (!mounted) return;
     if (controller.isGitHubConnected) {
@@ -626,7 +653,9 @@ class _GitHubSyncPanelState extends State<GitHubSyncPanel> {
           'repo': created.fullName,
         });
       });
-      widget.onRepoChanged?.call(created.fullName);
+      if (!widget.backupDestinationMode) {
+        widget.onRepoChanged?.call(created.fullName);
+      }
       unawaited(_inspectSync());
     } catch (e) {
       if (!mounted) return;
@@ -649,7 +678,6 @@ class _GitHubSyncPanelState extends State<GitHubSyncPanel> {
         theme: widget.themeOverride,
         repoName: target,
         branch: 'main',
-        createPrivate: _createPrivateRepo,
       );
       if (!mounted) return;
       final repoName = (res.projectName ?? '').trim();
@@ -663,7 +691,9 @@ class _GitHubSyncPanelState extends State<GitHubSyncPanel> {
             });
       });
       if (repoName.isNotEmpty) {
-        widget.onRepoChanged?.call(repoName);
+        if (!widget.backupDestinationMode) {
+          widget.onRepoChanged?.call(repoName);
+        }
       }
       unawaited(_loadReposAndInspect());
     } catch (e) {
@@ -783,11 +813,14 @@ class _GitHubSyncPanelState extends State<GitHubSyncPanel> {
           );
         }
 
+        final eligibleRepos = widget.backupDestinationMode
+            ? _repos.where((r) => r.isPrivate && r.canPush).toList()
+            : _repos;
         final dropdownItems = <String>[
-          for (final r in _repos) r.fullName,
+          for (final r in eligibleRepos) r.fullName,
           if (!_repos.any(
             (r) => r.fullName.toLowerCase() == targetRepo.toLowerCase(),
-          ))
+          ) && targetRepo.isNotEmpty)
             targetRepo,
         ];
 
@@ -899,10 +932,11 @@ class _GitHubSyncPanelState extends State<GitHubSyncPanel> {
             // Repository selector dropdown
             DropdownButtonFormField<String>(
               key: const ValueKey('gh_repo_dropdown'),
-              initialValue: dropdownItems.firstWhere(
-                (item) => item.toLowerCase() == targetRepo.toLowerCase(),
-                orElse: () => dropdownItems.first,
-              ),
+              initialValue: dropdownItems
+                  .where(
+                    (item) => item.toLowerCase() == targetRepo.toLowerCase(),
+                  )
+                  .firstOrNull,
               decoration: InputDecoration(
                 labelText: l10n.t('github.repositoriesLabel'),
                 prefixIcon: const Icon(Icons.bookmarks_outlined, size: 18),
@@ -927,14 +961,42 @@ class _GitHubSyncPanelState extends State<GitHubSyncPanel> {
                         _localError = null;
                         _localSuccess = null;
                       });
-                      controller.selectGitHubRepository(selected);
-                      widget.onRepoChanged?.call(selected);
-                      unawaited(_inspectSync());
+                      if (widget.backupDestinationMode) {
+                        unawaited(() async {
+                          try {
+                            await controller.selectGitHubBackupRepository(
+                              selected,
+                            );
+                            if (!mounted) return;
+                            setState(() => _selectedRepo = selected);
+                            unawaited(_inspectSync());
+                          } catch (e) {
+                            if (mounted) {
+                              setState(() => _localError = e.toString());
+                            }
+                          }
+                        }());
+                      } else {
+                        controller.selectGitHubRepository(selected);
+                        widget.onRepoChanged?.call(selected);
+                        unawaited(_inspectSync());
+                      }
                     },
             ),
+            if (widget.backupDestinationMode && _selectedRepo.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: StudioSpacing.xs),
+                child: Text(
+                  l10n.t('github.backupDestinationHint'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
             const SizedBox(height: StudioSpacing.sm),
 
             // Single field pre-filled with website name + Create Repository button
+            if (!widget.backupDestinationMode)
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1108,12 +1170,25 @@ class _GitHubSyncPanelState extends State<GitHubSyncPanel> {
                     spacing: StudioSpacing.sm,
                     runSpacing: StudioSpacing.sm,
                     children: [
-                      FilledButton.icon(
-                        key: const ValueKey('gh_push_sync_btn'),
-                        onPressed: controller.busy ? null : _pushSync,
-                        icon: const Icon(Icons.cloud_upload_outlined, size: 18),
-                        label: Text(l10n.t('github.pushUpdateBtn')),
-                      ),
+                      if (widget.showPagesPublishButton)
+                        TextButton.icon(
+                          key: const ValueKey('gh_backup_settings_btn'),
+                          onPressed: controller.busy
+                              ? null
+                              : () => controller.goTo('settings'),
+                          icon: const Icon(Icons.lock_outline_rounded, size: 18),
+                          label: Text(l10n.t('github.backupViaSettingsBtn')),
+                        )
+                      else
+                        FilledButton.icon(
+                          key: const ValueKey('gh_push_sync_btn'),
+                          onPressed:
+                              controller.busy || !targetRepo.contains('/')
+                                  ? null
+                                  : _pushSync,
+                          icon: const Icon(Icons.cloud_upload_outlined, size: 18),
+                          label: Text(l10n.t('github.pushUpdateBtn')),
+                        ),
                       OutlinedButton.icon(
                         key: const ValueKey('gh_pull_sync_btn'),
                         onPressed: controller.busy || !targetRepo.contains('/')

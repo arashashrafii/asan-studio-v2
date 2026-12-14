@@ -273,6 +273,19 @@ const Map<String, String> faStrings = {
   'settings.dirRtl': 'راست‌به‌چپ (RTL)',
   'settings.themeSectionTitle': 'قالب و طراحی سایت',
   'settings.backupSectionTitle': 'پشتیبان‌گیری و انتقال داده',
+  'settings.geminiKeyTitle': 'کلید API جمینای',
+  'settings.geminiKeySubtitle':
+      'برای ساخت قالب و محتوای هوش مصنوعی از کلید شخصی جمینای خودتان استفاده کنید. این کلید فقط روی همین دستگاه ذخیره می‌شود.',
+  'settings.geminiKeyLabel': 'کلید API جمینای',
+  'settings.geminiKeyHint': 'AIza...',
+  'settings.geminiKeySaved': 'یک کلید شخصی روی این دستگاه ذخیره شده است.',
+  'settings.geminiKeySaveBtn': 'ذخیره کلید',
+  'settings.geminiKeyClearBtn': 'حذف کلید',
+  'settings.geminiKeySavedMsg': 'کلید API جمینای روی این دستگاه ذخیره شد.',
+  'settings.geminiKeyClearedMsg': 'کلید API جمینای از این دستگاه حذف شد.',
+  'settings.geminiKeyGuide':
+      'هنوز کلید ندارید؟ در Google AI Studio یک کلید بسازید، آن را کپی کنید و اینجا بچسبانید و ذخیره کنید. اگر با Google وارد شوید و محیط استقرارتان کلید ارائه کند، نیازی به کلید شخصی نیست.',
+  'settings.geminiKeyCreateBtn': 'ساخت کلید در Google AI Studio',
   'settings.openSetupTitle': 'صفحه راه‌اندازی اولیه',
   'settings.openSetupSubtitle': 'بازگشت به صفحه اولین اجرا برای انتخاب یا ساخت قالب و شروع یک سایت جدید',
   'settings.openSetupBtn': 'باز کردن صفحه اولین اجرا',
@@ -705,6 +718,14 @@ const Map<String, String> faStrings = {
   'publish.resultDestination': 'مقصد: {name}',
   'publish.resultTitle': 'نتیجهٔ انتشار',
   'publish.resultDefaultMsg': 'انتشار سایت با موفقیت انجام شد.',
+  'publish.backupAfterPublishTitle': 'پشتیبان‌گیری خصوصی در GitHub',
+  'publish.backupAfterPublishSuccess':
+      'دادهٔ پروژه پس از انتشار در {repo} پشتیبان‌گیری شد.',
+  'publish.backupAfterPublishUnchanged':
+      'دادهٔ پروژه نسبت به آخرین پشتیبان موفق تغییری نکرده است؛ فایل اضافه‌ای نوشته نشد.',
+  'publish.backupAfterPublishFailed':
+      'سایت منتشر شد، اما پشتیبان‌گیری خصوصی در GitHub کامل نشد. مشکل زیر را برطرف کنید و فقط پشتیبان‌گیری را دوباره امتحان کنید؛ سایت دوباره منتشر نمی‌شود.',
+  'publish.backupRetryBtn': 'تلاش مجدد فقط پشتیبان‌گیری',
   'publish.statTotal': 'کل فایل‌ها: {count}',
   'publish.statUploaded': 'آپلودشده: {count}',
   'publish.statUnchanged': 'بدون تغییر: {count}',
@@ -783,6 +804,9 @@ const Map<String, String> faStrings = {
   'github.accountLabel': 'حساب گیت‌هاب',
   'github.switchAccount': 'تغییر حساب',
   'github.repositoriesLabel': 'مخزن',
+  'github.backupDestinationHint':
+      'یک مخزن خصوصی موجود انتخاب کنید که حساب شما دسترسی نوشتن به آن دارد.',
+  'github.backupViaSettingsBtn': 'تنظیم نسخه پشتیبان خصوصی در تنظیمات',
   'github.newRepoNameLabel': 'نام مخزن جدید',
   'github.createRepoBtn': 'ساخت مخزن جدید',
   'github.syncHeading': 'همگام‌سازی با گیت‌هاب',
@@ -793,5 +817,13 @@ const Map<String, String> faStrings = {
       'اگر مجوز گیت‌هاب را در مرورگر تأیید کرده‌اید اما به‌صورت خودکار به برنامه برنگشتید، نشانی بازگشت را اینجا وارد کنید:',
   'github.manualOAuthLabel': 'نشانی بازگشت گیت‌هاب',
   'github.manualOAuthBtn': 'تکمیل ورود',
+  'github.deviceTitle': 'اتصال به گیت‌هاب',
+  'github.deviceInstructions':
+      'گیت‌هاب را باز کنید و این کد یک‌بارمصرف را برای تأیید آسان استادیو وارد کنید:',
+  'github.copyDeviceCode': 'کپی کد',
+  'github.deviceCodeCopied': 'کد تأیید گیت‌هاب کپی شد.',
+  'github.openVerificationPage': 'باز کردن گیت‌هاب',
+  'github.deviceLaunchFailed':
+      'باز کردن گیت‌هاب ممکن نشد. کد را کپی کنید و صفحه تأیید را دستی باز کنید.',
   'github.repoCreatedMsg': 'مخزن «{repo}» ساخته و انتخاب شد.',
 };

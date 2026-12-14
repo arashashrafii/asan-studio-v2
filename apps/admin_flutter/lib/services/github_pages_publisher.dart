@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_client.dart';
 import 'host_secret_store.dart';
+import 'github_oauth_service.dart';
 import 'incremental_publish.dart';
 
 class GitHubPagesStatus {
@@ -31,6 +32,7 @@ class GitHubRepoSummary {
   final String name;
   final String owner;
   final bool isPrivate;
+  final bool canPush;
   final String defaultBranch;
   final String description;
   final String htmlUrl;
@@ -40,6 +42,7 @@ class GitHubRepoSummary {
     required this.name,
     required this.owner,
     required this.isPrivate,
+    this.canPush = false,
     required this.defaultBranch,
     this.description = '',
     this.htmlUrl = '',
@@ -49,6 +52,7 @@ class GitHubRepoSummary {
     final fullName = (json['full_name'] as String? ?? '').trim();
     final parts = fullName.split('/');
     final ownerMap = json['owner'];
+    final permissions = json['permissions'];
     final owner = ownerMap is Map<String, dynamic>
         ? (ownerMap['login'] as String? ?? (parts.isNotEmpty ? parts.first : ''))
         : (parts.isNotEmpty ? parts.first : '');
@@ -59,6 +63,7 @@ class GitHubRepoSummary {
       name: name,
       owner: owner,
       isPrivate: json['private'] == true,
+      canPush: permissions is Map && permissions['push'] == true,
       defaultBranch: defaultBranch.isEmpty ? 'main' : defaultBranch,
       description: (json['description'] as String? ?? '').trim(),
       htmlUrl: (json['html_url'] as String? ?? '').trim(),
@@ -134,6 +139,7 @@ class GitHubPagesPublisher {
   static const _apiRoot = 'https://api.github.com';
   static const _tokenKey = 'github.pages.token';
   static const _prefRepoKey = 'studio-github-repo-v1';
+  static const _prefBackupRepoKey = 'studio-github-backup-repo-v1';
   static const _prefBranchKey = 'studio-github-branch-v1';
   static const _prefUserKey = 'studio-github-user-v1';
   static const _prefAuthModeKey = 'studio-github-auth-mode-v1';
@@ -142,16 +148,56 @@ class GitHubPagesPublisher {
   final HostSecretStore _secrets;
 
   String? _cachedToken;
+  Future<String?>? _tokenRead;
+  int _credentialRevision = 0;
+  final Future<GitHubTokenPair> Function(String)? refreshToken;
   String? _username;
   String? _repoName;
+  String? _backupRepoName;
   String _branch = 'gh-pages';
   List<String> _repositories = const [];
 
   GitHubPagesPublisher({
     http.Client? httpClient,
+    this.refreshToken,
     HostSecretStore? secretStore,
   }) : _http = httpClient ?? http.Client(),
        _secrets = secretStore ?? PlatformHostSecretStore();
+
+  Future<String?> _currentToken() async {
+    final pending = _tokenRead;
+    if (pending != null) return pending;
+    final read = _readAndRefreshToken();
+    _tokenRead = read;
+    try {
+      return await read;
+    } finally {
+      _tokenRead = null;
+    }
+  }
+
+  Future<String?> _readAndRefreshToken() async {
+    final revision = _credentialRevision;
+    final raw = await _secrets.readSecret(_tokenKey);
+    if (revision != _credentialRevision || raw == null) return null;
+    if (!raw.startsWith('{')) return raw;
+    final pair = GitHubTokenPair.fromStorage(jsonDecode(raw) as Map<String, dynamic>);
+    final now = DateTime.now();
+    if (pair.expiresAt?.isAfter(now.add(const Duration(seconds: 30))) != false) {
+      return pair.accessToken;
+    }
+    final refresh = pair.refreshToken;
+    if (refresh == null || pair.refreshExpiresAt?.isAfter(now) == false) {
+      throw const ApiException('GitHub access expired. Sign in again.');
+    }
+    final rotate = refreshToken ?? GitHubOAuthService().refreshDeviceToken;
+    final rotated = await rotate(refresh);
+    if (revision != _credentialRevision) return null;
+    await _secrets.writeSecret(_tokenKey, rotated.encode());
+    if (revision != _credentialRevision) return null;
+    _cachedToken = rotated.accessToken;
+    return rotated.accessToken;
+  }
 
   bool get hasToken => _cachedToken != null && _cachedToken!.isNotEmpty;
 
@@ -231,8 +277,14 @@ class GitHubPagesPublisher {
   Future<GitHubPagesStatus> loadStatus() async {
     final prefs = await SharedPreferences.getInstance();
     _repoName = prefs.getString(_prefRepoKey);
+    _backupRepoName = prefs.getString(_prefBackupRepoKey);
     _branch = prefs.getString(_prefBranchKey) ?? 'gh-pages';
-    _cachedToken = await _secrets.readSecret(_tokenKey);
+    try {
+      _cachedToken = await _currentToken();
+    } catch (_) {
+      // Credentials can still be renewed later after a temporary outage.
+      _cachedToken = null;
+    }
     _username = prefs.getString(_prefUserKey);
     final authMode = prefs.getString(_prefAuthModeKey);
 
@@ -301,6 +353,7 @@ class GitHubPagesPublisher {
       throw const ApiException('Could not find that GitHub username.');
     }
 
+    _credentialRevision++;
     _cachedToken = null;
     await _secrets.deleteSecret(_tokenKey);
     _username = login;
@@ -353,6 +406,7 @@ class GitHubPagesPublisher {
     String? repoName,
     String? branch,
     String authMode = 'token',
+    GitHubTokenPair? tokenPair,
   }) async {
     final cleanToken = token.trim();
     if (cleanToken.isEmpty) {
@@ -360,7 +414,8 @@ class GitHubPagesPublisher {
     }
     final normalizedMode = authMode == 'oauth' ? 'oauth' : 'token';
     await _fetchUserAndRepos(cleanToken);
-    await _secrets.writeSecret(_tokenKey, cleanToken);
+    _credentialRevision++;
+    await _secrets.writeSecret(_tokenKey, tokenPair?.encode() ?? cleanToken);
     _cachedToken = cleanToken;
 
     final prefs = await SharedPreferences.getInstance();
@@ -427,7 +482,7 @@ class GitHubPagesPublisher {
     bool isPrivate = false,
     String description = 'Static site repository created by Asan Studio',
   }) async {
-    final token = _cachedToken ?? await _secrets.readSecret(_tokenKey);
+    final token = await _currentToken();
     if (token == null || token.isEmpty) {
       throw const ApiException('Sign in with GitHub or connect a token first.');
     }
@@ -462,7 +517,110 @@ class GitHubPagesPublisher {
     return created;
   }
 
+  String? get backupRepositoryName => _backupRepoName;
+
+  Future<GitHubRepoSummary> verifyPrivateWritableRepository(
+    String repoFullName,
+  ) async {
+    final token = _cachedToken ?? await _secrets.readSecret(_tokenKey);
+    if (token == null || token.isEmpty) {
+      throw const ApiException(
+        'Sign in with GitHub before selecting a backup destination.',
+      );
+    }
+    final normalized = normalizeRepoReference(repoFullName, defaultOwner: _username);
+    if (normalized.isEmpty || !normalized.contains('/')) {
+      throw const ApiException(
+        'Select an existing GitHub repository as the backup destination.',
+      );
+    }
+    return _verifyPrivateWritableRepository(normalized, token: token);
+  }
+
+  Future<GitHubRepoSummary> _verifyPrivateWritableRepository(
+    String repoFullName, {
+    required String token,
+  }) async {
+    Map<String, dynamic> metadata;
+    try {
+      metadata = await _requestJson(
+        'GET',
+        '/repos/$repoFullName',
+        token: token,
+      );
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) {
+        throw ApiException(
+          'Backup repository "$repoFullName" was not found. Select an existing private repository with write access.',
+          statusCode: 404,
+        );
+      }
+      if (e.statusCode == 403) {
+        throw ApiException(
+          'GitHub denied access to "$repoFullName". Sign in with an account that can access and write to this private repository.',
+          statusCode: 403,
+        );
+      }
+      rethrow;
+    }
+    final summary = GitHubRepoSummary.fromJson(metadata);
+    if (!summary.isPrivate) {
+      throw ApiException(
+        '"$repoFullName" is public. Choose a private GitHub repository for backups.',
+      );
+    }
+    if (!summary.canPush) {
+      throw ApiException(
+        'GitHub does not report write access to "$repoFullName". Grant push access or choose another private repository.',
+      );
+    }
+    return summary;
+  }
+
+  Future<Map<String, dynamic>> _requestBackupMutation(
+    String repoFullName,
+    String method,
+    String path, {
+    required String token,
+    Map<String, dynamic>? body,
+  }) async {
+    await _verifyPrivateWritableRepository(repoFullName, token: token);
+    try {
+      return await _requestJson(method, path, token: token, body: body);
+    } on ApiException catch (e) {
+      if (e.statusCode == 403) {
+        throw ApiException(
+          'GitHub denied a backup write to "$repoFullName". Grant push access to this account or choose another private repository. Details: ${e.message}',
+          statusCode: 403,
+        );
+      }
+      if (e.statusCode == 401) {
+        throw ApiException(
+          'GitHub sign-in expired before the backup write. Sign in again and retry.',
+          statusCode: 401,
+        );
+      }
+      rethrow;
+    }
+  }
+
+  Future<GitHubPagesStatus> selectBackupRepository(String repoFullName) async {
+    final verified = await verifyPrivateWritableRepository(repoFullName);
+    _backupRepoName = verified.fullName;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefBackupRepoKey, _backupRepoName!);
+    return GitHubPagesStatus(
+      connected: hasToken,
+      username: _username,
+      repoName: _repoName,
+      branch: _branch,
+      repositories: _repositories,
+      authMode: prefs.getString(_prefAuthModeKey),
+    );
+  }
+
   Future<void> disconnect() async {
+    _credentialRevision++;
     _cachedToken = null;
     _username = null;
     _repositories = const [];
@@ -529,7 +687,7 @@ class GitHubPagesPublisher {
 
   /// Lists repositories accessible to the connected GitHub account or public repos for username.
   Future<List<GitHubRepoSummary>> listUserRepositories() async {
-    final token = _cachedToken ?? await _secrets.readSecret(_tokenKey);
+    final token = await _currentToken();
     if (token != null && token.isNotEmpty) {
       final reposList = await _requestList(
         'GET',
@@ -575,7 +733,9 @@ class GitHubPagesPublisher {
     bool requireAuth = false,
     String? accessToken,
   }) async {
-    final token = accessToken ?? _cachedToken ?? await _secrets.readSecret(_tokenKey);
+    final token = (accessToken != null && accessToken.isNotEmpty)
+        ? accessToken
+        : await _currentToken();
     if (requireAuth && (token == null || token.isEmpty)) {
       throw const ApiException('Connect your GitHub account first.');
     }
@@ -679,7 +839,7 @@ class GitHubPagesPublisher {
     String branch = 'gh-pages',
     void Function(String message)? onProgress,
   }) async {
-    final token = _cachedToken ?? await _secrets.readSecret(_tokenKey);
+    final token = await _currentToken();
     if (token == null || token.isEmpty) {
       throw const ApiException('Connect your GitHub account first.');
     }
@@ -991,7 +1151,7 @@ class GitHubPagesPublisher {
     String branch = 'main',
     Map<String, Uint8List>? localFiles,
   }) async {
-    final token = _cachedToken ?? await _secrets.readSecret(_tokenKey);
+    final token = await _currentToken();
     final rawTarget = (repoNameOverride?.trim().isNotEmpty ?? false)
         ? repoNameOverride!.trim()
         : (_repoName ?? '');
@@ -1157,7 +1317,7 @@ class GitHubPagesPublisher {
     String? branch,
     void Function(String message)? onProgress,
   }) async {
-    final token = _cachedToken ?? await _secrets.readSecret(_tokenKey);
+    final token = await _currentToken();
     final normalizedRepo = normalizeRepoReference(
       repoFullName,
       defaultOwner: _username,
@@ -1364,21 +1524,27 @@ class GitHubPagesPublisher {
     String? repoNameOverride,
     String branch = 'main',
     String commitMessage = 'Back up theme source & CMS data via Asan Studio',
-    bool createPrivate = false,
     String? pruneThemePrefix,
+    Set<String>? protectedRepoPaths,
     void Function(String message)? onProgress,
   }) async {
-    final token = _cachedToken ?? await _secrets.readSecret(_tokenKey);
+    final token = await _currentToken();
     if (token == null || token.isEmpty) {
       throw const ApiException('Connect your GitHub account first.');
     }
     if (_username == null || _username!.isEmpty) {
       await _fetchUserAndRepos(token);
     }
+    final selectedBackupRepo = (repoNameOverride?.trim().isNotEmpty ?? false)
+        ? repoNameOverride!.trim()
+        : _backupRepoName;
+    if (selectedBackupRepo == null || selectedBackupRepo.trim().isEmpty) {
+      throw const ApiException(
+        'Choose a private GitHub backup repository with write access first.',
+      );
+    }
     final resolved = resolveTargetOwnerAndRepo(
-      (repoNameOverride?.trim().isNotEmpty ?? false)
-          ? repoNameOverride
-          : _repoName,
+      selectedBackupRepo,
       defaultOwner: _username!,
       fallbackSlug: derivedRepoSlug,
     );
@@ -1386,40 +1552,20 @@ class GitHubPagesPublisher {
     final repo = resolved.repo;
     final targetBranch = branch.trim().isNotEmpty ? branch.trim() : 'main';
 
-    final prefs = await SharedPreferences.getInstance();
-    _repoName = '$owner/$repo';
-    await prefs.setString(_prefRepoKey, _repoName!);
+    final fullName = '$owner/$repo';
 
     final preparedFiles = IncrementalPublishHelper.validateBuildFiles(files);
     if (preparedFiles.isEmpty) {
       throw const ApiException('No theme or backup files to upload.');
     }
 
-    onProgress?.call('Checking GitHub repository ($owner/$repo)...');
-    Map<String, dynamic>? repoMeta;
-    try {
-      repoMeta = await _requestJson('GET', '/repos/$owner/$repo', token: token);
-    } on ApiException catch (e) {
-      if (e.statusCode != 404) rethrow;
-      onProgress?.call('Creating GitHub repository "$owner/$repo"...');
-      repoMeta = await _createRepositoryOnHost(
-        owner: owner,
-        repo: repo,
-        token: token,
-        isPrivate: createPrivate,
-        description: 'Asan Studio site, theme source & backups',
-      );
-      final createdSummary = GitHubRepoSummary.fromJson({
-        ...repoMeta,
-        if (!repoMeta.containsKey('full_name')) 'full_name': '$owner/$repo',
-      });
-      _repositories = [
-        createdSummary.fullName,
-        ..._repositories.where((r) => r != createdSummary.fullName),
-      ];
-    }
+    onProgress?.call('Checking private GitHub backup repository ($fullName)...');
+    final repoSummary = await verifyPrivateWritableRepository(fullName);
+    _backupRepoName = fullName;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefBackupRepoKey, fullName);
 
-    final defaultBranch = (repoMeta['default_branch'] as String?) ?? 'main';
+    final defaultBranch = repoSummary.defaultBranch;
     String? headCommitSha;
     var branchExists = true;
     try {
@@ -1452,7 +1598,8 @@ class GitHubPagesPublisher {
 
       if (seedSha == null) {
         onProgress?.call('Initializing GitHub backup branch...');
-        final initResp = await _requestJson(
+        final initResp = await _requestBackupMutation(
+          fullName,
           'PUT',
           '/repos/$owner/$repo/contents/.gitkeep',
           token: token,
@@ -1526,6 +1673,30 @@ class GitHubPagesPublisher {
             .toList()
           ..sort());
 
+    // Fail closed when backup paths overlap protected theme source files
+    // in the same repository: never overwrite or prune a source file.
+    // Identical-content overlaps are not in modifiedPaths/deletedPaths and
+    // therefore stay untouched.
+    if (protectedRepoPaths != null && protectedRepoPaths.isNotEmpty) {
+      final collisions = <String>[
+        for (final path in modifiedPaths)
+          if (protectedRepoPaths.contains(path)) path,
+        for (final path in deletedPaths)
+          if (protectedRepoPaths.contains(path)) path,
+      ]..sort();
+      if (collisions.isNotEmpty) {
+        final shown = collisions.take(5).join(', ');
+        final suffix = collisions.length > 5 ? ', …' : '';
+        throw ApiException(
+          'Refusing to overwrite theme source files in backup repository '
+          '"$fullName" at: $shown$suffix. Backup paths overlap the theme '
+          'source in this repository; choose a different private backup '
+          'repository, or publish the theme source from a layout that '
+          'stays separate from the backup paths.',
+        );
+      }
+    }
+
     final repoTreeUrl = 'https://github.com/$owner/$repo/tree/$targetBranch';
     final pathsToUpload = [...addedPaths, ...modifiedPaths];
     if (pathsToUpload.isEmpty && deletedPaths.isEmpty && branchExists) {
@@ -1548,7 +1719,8 @@ class GitHubPagesPublisher {
     for (var i = 0; i < pathsToUpload.length; i++) {
       final path = pathsToUpload[i];
       onProgress?.call('Pushing changes to GitHub (${i + 1} / ${pathsToUpload.length})...');
-      final blobResp = await _requestJson(
+      final blobResp = await _requestBackupMutation(
+        fullName,
         'POST',
         '/repos/$owner/$repo/git/blobs',
         token: token,
@@ -1584,7 +1756,8 @@ class GitHubPagesPublisher {
         },
     ];
 
-    final newTreeResp = await _requestJson(
+    final newTreeResp = await _requestBackupMutation(
+      fullName,
       'POST',
       '/repos/$owner/$repo/git/trees',
       token: token,
@@ -1595,7 +1768,8 @@ class GitHubPagesPublisher {
     final effectiveMsg = commitMessage.trim().isNotEmpty
         ? commitMessage.trim()
         : 'Update theme source & site data via Asan Studio';
-    final newCommitResp = await _requestJson(
+    final newCommitResp = await _requestBackupMutation(
+      fullName,
       'POST',
       '/repos/$owner/$repo/git/commits',
       token: token,
@@ -1608,14 +1782,16 @@ class GitHubPagesPublisher {
     final newCommitSha = newCommitResp['sha'] as String;
 
     if (branchExists) {
-      await _requestJson(
+      await _requestBackupMutation(
+        fullName,
         'PATCH',
         '/repos/$owner/$repo/git/refs/heads/$targetBranch',
         token: token,
         body: {'sha': newCommitSha, 'force': true},
       );
     } else {
-      await _requestJson(
+      await _requestBackupMutation(
+        fullName,
         'POST',
         '/repos/$owner/$repo/git/refs',
         token: token,

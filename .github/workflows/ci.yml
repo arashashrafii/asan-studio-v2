@@ -53,6 +53,7 @@ jobs:
         run: |
           bash scripts/prepare-theme-assets.sh --public-ci
           npm ci
+          node --test scripts/test/github-backup-fail-closed.test.mjs
           bash apps/admin_flutter/tool/build_hugo_engine.sh web
       - name: Configure Flutter Web runner
         working-directory: apps/admin_flutter

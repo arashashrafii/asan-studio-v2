@@ -15,9 +15,11 @@ import 'package:asan_studio/models/content_v2.dart';
 import 'package:asan_studio/screens/dashboard_shell.dart';
 import 'package:asan_studio/screens/page_editor_screen.dart';
 import 'package:asan_studio/screens/pages_screen.dart';
+import 'package:asan_studio/services/ai_assistant_service.dart';
 import 'package:asan_studio/services/api_client.dart';
 import 'package:asan_studio/services/google_auth_bridge.dart';
 import 'package:asan_studio/services/github_pages_publisher.dart';
+import 'package:asan_studio/services/host_secret_store.dart';
 import 'package:asan_studio/services/offline_media_service.dart';
 import 'package:asan_studio/services/offline_store.dart';
 import 'package:asan_studio/state/studio_controller.dart';
@@ -109,6 +111,20 @@ class _WidgetPublishingApi extends StudioApiClient {
   }
 }
 
+class _MemorySecretStore implements HostSecretStore {
+  final Map<String, String> _data = {};
+
+  @override
+  Future<void> deleteSecret(String key) async => _data.remove(key);
+
+  @override
+  Future<String?> readSecret(String key) async => _data[key];
+
+  @override
+  Future<void> writeSecret(String key, String value) async =>
+      _data[key] = value;
+}
+
 void main() {
   Future<StudioController> createTestController({
     bool fresh = false,
@@ -126,6 +142,7 @@ void main() {
       publishing: gitHubPublisher == null
           ? null
           : PublishingController(api: api, gitHub: gitHubPublisher),
+      aiService: AiAssistantService(secretStore: _MemorySecretStore()),
     );
     addTearDown(controller.dispose);
     await controller.init();

@@ -24,6 +24,31 @@ There is no independent Go CMS database, server-side `content/content.json`, or 
 
 See [Publishing](docs/PUBLISHING.md) for host-specific details, incremental sync manifests, and OAuth PKCE settings.
 
+GitHub sign-in in native and locally served Web builds uses GitHub Device Flow.
+Enable Device Flow in a maintainer-owned GitHub OAuth App and build Flutter with
+`--dart-define=GITHUB_OAUTH_CLIENT_ID=<public-client-id>`. Users explicitly
+approve the displayed code on GitHub. Native builds contact GitHub directly.
+Web builds need the local Go host on a loopback origin. The host forwards only
+device authorization and token polling to fixed GitHub HTTPS endpoints, without
+a callback or client secret. A static Web deployment can author, preview, and
+export offline, but this sign-in flow requires the local host.
+
+The current OAuth App requests `repo read:user` for existing private repository
+and account operations. The `repo` scope is broad and is not limited to a single
+repository. Organization policies can restrict access. A GitHub App can limit
+access to selected repositories through installation permissions, but requires
+validating repository creation and existing private import and publishing
+workflows before switching. Use dedicated test repositories for acceptance.
+
+AI theme and content generation normally needs no server-side key: the user can
+save their own Gemini API key in Settings, where it is kept only in the local
+secret store (encrypted on native platforms, browser storage on loopback Web,
+tab memory on hosted Web) and sent per request to the local gateway in the
+`X-Gemini-Api-Key` header. The gateway uses that key only for the current
+request and never stores or logs it. A server-side `GEMINI_API_KEY` remains an
+optional fallback for shared deployments. With a personal key saved, AI
+features do not require Google sign-in.
+
 ## Sample content
 
 **Start with Theme** fetches both AsanStarter sample files from its GitHub repository before saving a new site. When GitHub cannot be reached, setup uses the available local AsanStarter sample and tells the user. A missing or invalid file returned by GitHub stops the import and shows an error.

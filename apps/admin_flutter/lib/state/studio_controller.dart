@@ -30,6 +30,10 @@ import 'publishing_controller.dart';
 
 export '../core/routing/studio_route.dart' show BreadcrumbItem;
 
+/// Outcome of the automatic private GitHub backup that runs after a
+/// successful site publish, kept separate from the publish result itself.
+enum PostPublishBackupStatus { idle, succeeded, unchanged, failed }
+
 /// Coordinates offline content state, navigation, embedded Hugo builds, and publishing (SOLID coordinator).
 class StudioController extends ChangeNotifier {
   final StudioLocalStorage store;
@@ -89,6 +93,15 @@ class StudioController extends ChangeNotifier {
   String? _message;
   bool _messageIsError = false;
   Map<String, String> _fieldErrors = {};
+  CloudflarePublishResult? _postPublishBackupResult;
+  String? _postPublishBackupError;
+  PostPublishBackupStatus _postPublishBackupStatus =
+      PostPublishBackupStatus.idle;
+  Map<String, Uint8List>? _pendingPostPublishBackupFiles;
+  InstalledTheme? _pendingPostPublishBackupTheme;
+  String? _pendingPostPublishBackupCaptureError;
+  String? _lastSuccessfulBackupFingerprint;
+  String? _lastSuccessfulBackupDestination;
   MediaStats _mediaStats = const MediaStats(
     hostedMediaCount: 0,
     originalsCount: 0,
@@ -133,6 +146,8 @@ class StudioController extends ChangeNotifier {
   String get selectedPublishProviderId => publishing.selectedProviderId;
   CloudflareStatus? get cloudflareStatus => publishing.cloudflareStatus;
   GitHubPagesStatus? get gitHubStatus => publishing.gitHubStatus;
+  String? get gitHubBackupRepositoryName =>
+      publishing.gitHubBackupRepositoryName;
   GitHubRepoSyncStatus? get gitHubSyncStatus => publishing.gitHubSyncStatus;
   ArvanCloudStatus? get arvanStatus => publishing.arvanStatus;
   FtpStatus? get ftpStatus => publishing.ftpStatus;
@@ -148,6 +163,16 @@ class StudioController extends ChangeNotifier {
       publishing.cloudflareProjects;
   CloudflarePublishResult? get lastPublishResult =>
       publishing.lastPublishResult;
+  CloudflarePublishResult? get postPublishBackupResult =>
+      _postPublishBackupResult;
+  String? get postPublishBackupError => _postPublishBackupError;
+  PostPublishBackupStatus get postPublishBackupStatus =>
+      _postPublishBackupStatus;
+  bool get canRetryPostPublishBackup =>
+      _postPublishBackupStatus == PostPublishBackupStatus.failed &&
+      _pendingPostPublishBackupFiles != null;
+  String? get lastSuccessfulBackupDestination =>
+      _lastSuccessfulBackupDestination;
   String? get publishedUrl => publishing.publishedUrl;
   String? publishedUrlForProvider(String providerId) =>
       publishing.publishedUrlFor(providerId);
@@ -207,6 +232,14 @@ class StudioController extends ChangeNotifier {
     } else {
       _l10n = StudioLocalizations.setActive(_localeCode);
     }
+    // Warm the cached personal-key flag without blocking startup on the
+    // platform secret store; listeners are refreshed once it resolves.
+    unawaited(
+      _aiService
+          .loadGeminiApiKey()
+          .then((_) => notifyListeners())
+          .catchError((Object _) {}),
+    );
 
     await mediaService.hydrate();
     final savedTheme = await themeModeStorage?.readThemeMode();
@@ -287,6 +320,21 @@ class StudioController extends ChangeNotifier {
       _aiStatus = await _aiService.getStatus();
       notifyListeners();
     } catch (_) {}
+  }
+
+  /// Whether the user saved their own Gemini API key in Settings.
+  bool get hasGeminiApiKey => _aiService.hasCachedGeminiApiKey;
+
+  Future<void> saveGeminiApiKey(String key) async {
+    await _aiService.saveGeminiApiKey(key);
+    notifyListeners();
+    await loadAiStatus();
+  }
+
+  Future<void> clearGeminiApiKey() async {
+    await _aiService.clearGeminiApiKey();
+    notifyListeners();
+    await loadAiStatus();
   }
 
   void _upsertDiscoveredTheme(InstalledTheme incoming) {
@@ -448,6 +496,14 @@ class StudioController extends ChangeNotifier {
   Future<List<GitHubRepoSummary>> listGitHubRepositories() =>
       publishing.listGitHubRepositories();
 
+  Future<GitHubRepoSummary> verifyGitHubBackupRepository(String repoName) =>
+      publishing.verifyGitHubBackupRepository(repoName);
+
+  Future<void> selectGitHubBackupRepository(String repoName) async {
+    await publishing.selectGitHubBackupRepository(repoName);
+    notifyListeners();
+  }
+
   Future<List<GitHubRepoSummary>> listGitHubRepositoriesForUser(
     String username,
   ) => publishing.listGitHubRepositoriesForUser(username);
@@ -473,20 +529,39 @@ class StudioController extends ChangeNotifier {
     if (api is! StudioApiClient) {
       throw const ApiException('Custom theme import is unavailable.');
     }
+    final normalizedRepo = GitHubPagesPublisher.normalizeRepoReference(
+      repoFullName,
+      defaultOwner: gitHubStatus?.username,
+    );
     final files = await publishing.fetchGitHubRepoThemeFiles(
       repoFullName: repoFullName,
       branch: branch,
       subdirectory: subdirectory,
     );
-    final normalizedRepo = GitHubPagesPublisher.normalizeRepoReference(
-      repoFullName,
-      defaultOwner: gitHubStatus?.username,
-    );
+    var sourceCanBeBackupDestination = false;
+    if (gitHubBackupRepositoryName == null && publishing.hasGitHubToken) {
+      try {
+        final source = await publishing.verifyGitHubBackupRepository(
+          normalizedRepo,
+        );
+        sourceCanBeBackupDestination = source.isPrivate && source.canPush;
+      } on ApiException {
+        // Public or read-only themes remain importable; they simply cannot
+        // become the backup destination automatically.
+      }
+    }
     final client = api as StudioApiClient;
     final imported = await client.importCustomThemeFiles(
       files,
       repository: normalizedRepo,
+      sourceSubdirectory: (subdirectory ?? '')
+          .trim()
+          .replaceAll('\\', '/')
+          .replaceAll(RegExp(r'^/+|/+$'), ''),
     );
+    if (sourceCanBeBackupDestination && gitHubBackupRepositoryName == null) {
+      await publishing.selectGitHubBackupRepository(normalizedRepo);
+    }
     return _finalizeImportedTheme(imported, applyImmediately: applyImmediately);
   }
 
@@ -1534,6 +1609,7 @@ class StudioController extends ChangeNotifier {
             : _cloudflareProjectName(current.site.name);
         await publishing.useCloudflareProject(targetProject);
       }
+      await _capturePostPublishBackupSnapshot();
       final result = await publishing.publishCloudflare(
         environment,
         onProgress: notifyListeners,
@@ -1550,18 +1626,21 @@ class StudioController extends ChangeNotifier {
                 ? _l10n.t('msg.cfPublishedVerified')
                 : _l10n.t('msg.cfPublishedUploaded')),
       );
+      await _backupAfterPublish();
     });
   }
 
   Future<void> connectGitHubWithOAuth({
     String? repoName,
     String? branch,
+    GitHubDeviceAuthorizationPrompt? onDeviceAuthorization,
   }) async {
     await _runBusy(
       () async {
         await publishing.connectGitHubWithOAuth(
           repoName: repoName,
           branch: branch,
+          onDeviceAuthorization: onDeviceAuthorization,
         );
         showMessage(_l10n.t('msg.ghConnected'));
       },
@@ -1678,6 +1757,7 @@ class StudioController extends ChangeNotifier {
     }
     await _runBusy(() async {
       final files = await _prepareStaticFilesForPublish();
+      await _capturePostPublishBackupSnapshot();
       final result = publishing.hasGitHubToken
           ? await publishing.publishGitHub(
               files: files,
@@ -1703,6 +1783,7 @@ class StudioController extends ChangeNotifier {
       }
       await _record('publish', _l10n.t('publish.providerGitHub'));
       showMessage(result.message ?? _l10n.t('msg.ghPublished'));
+      await _backupAfterPublish();
     });
   }
 
@@ -1750,6 +1831,7 @@ class StudioController extends ChangeNotifier {
     }
     await _runBusy(() async {
       final files = await _prepareStaticFilesForPublish();
+      await _capturePostPublishBackupSnapshot();
       final result = await publishing.publishArvan(
         files: files,
         derivedBucketSlug: _cloudflareProjectName(_content!.site.name),
@@ -1760,6 +1842,7 @@ class StudioController extends ChangeNotifier {
       );
       await _record('publish', _l10n.t('publish.providerArvan'));
       showMessage(result.message ?? _l10n.t('msg.arvanPublished'));
+      await _backupAfterPublish();
     });
   }
 
@@ -1791,6 +1874,7 @@ class StudioController extends ChangeNotifier {
     }
     await _runBusy(() async {
       final files = await _prepareStaticFilesForPublish();
+      await _capturePostPublishBackupSnapshot();
       final result = await publishing.publishFtp(
         files: files,
         overrideCredentials: overrideCredentials,
@@ -1798,6 +1882,7 @@ class StudioController extends ChangeNotifier {
       );
       await _record('publish', _l10n.t('publish.providerFtp'));
       showMessage(result.message ?? _l10n.t('msg.ftpPublished'));
+      await _backupAfterPublish();
     });
   }
 
@@ -2000,12 +2085,133 @@ class StudioController extends ChangeNotifier {
     }
   }
 
+  /// Deterministic fingerprint of a backup snapshot (sorted paths + bytes),
+  /// used to skip redundant writes when nothing changed since the last
+  /// successful backup to the same destination.
+  static String backupSnapshotFingerprint(Map<String, Uint8List> files) {
+    final output = <int>[];
+    final paths = files.keys.toList()..sort();
+    for (final path in paths) {
+      final bytes = files[path]!;
+      output.addAll(utf8.encode(path));
+      output.add(0);
+      output.addAll(utf8.encode('${bytes.length}'));
+      output.add(0);
+      output.addAll(bytes);
+      output.add(0);
+    }
+    return sha256.convert(output).toString();
+  }
+
+  void _rememberSuccessfulBackup({
+    required Map<String, Uint8List> files,
+    String? destination,
+  }) {
+    _lastSuccessfulBackupFingerprint = backupSnapshotFingerprint(files);
+    final clean = destination?.trim() ?? '';
+    _lastSuccessfulBackupDestination = clean.isNotEmpty ? clean : null;
+  }
+
+  /// Shared write path for manual backups and the automatic backup that
+  /// follows a successful publish. Re-verifies the destination is a private
+  /// repository with write access before any mutation (in
+  /// [GitHubPagesPublisher.backupSourceAndData]) and keeps the #12 theme
+  /// source protections intact.
+  Future<CloudflarePublishResult> _pushBackupFilesToGitHub({
+    required Map<String, Uint8List> files,
+    required InstalledTheme theme,
+    String? repoName,
+    String branch = 'main',
+    String? commitMessage,
+  }) async {
+    if (!publishing.hasGitHubToken) {
+      throw const ApiException(
+        'Sign in with GitHub to choose a private backup repository with write access.',
+      );
+    }
+    final targetRepo = (repoName?.trim().isNotEmpty ?? false)
+        ? repoName!.trim()
+        : gitHubBackupRepositoryName;
+    if (targetRepo == null || targetRepo.trim().isEmpty) {
+      throw const ApiException(
+        'Choose a private GitHub backup repository with write access first.',
+      );
+    }
+
+    final siteTitle = _content?.site.name ?? 'asan-studio-site';
+    final effectiveMsg =
+        (commitMessage != null && commitMessage.trim().isNotEmpty)
+        ? commitMessage.trim()
+        : 'Update theme source & site data via Asan Studio';
+    // When the backup destination is also the theme source repository,
+    // theme source paths must never be overwritten or pruned by backup
+    // writes. Known subdirectory imports map to exact source paths;
+    // older imports without a recorded subdirectory protect both the
+    // repository-root layout and the standard themes/<id>/ layout.
+    Set<String>? protectedRepoPaths;
+    final sourceRepository = theme.repository?.trim() ?? '';
+    if (sourceRepository.isNotEmpty) {
+      try {
+        final normalizedSource = GitHubPagesPublisher.normalizeRepoReference(
+          sourceRepository,
+          defaultOwner: gitHubStatus?.username,
+        );
+        final normalizedDest = GitHubPagesPublisher.normalizeRepoReference(
+          targetRepo,
+          defaultOwner: gitHubStatus?.username,
+        );
+        if (normalizedSource.toLowerCase() == normalizedDest.toLowerCase()) {
+          Map<String, Uint8List> bundleFiles = const {};
+          try {
+            bundleFiles = await readInstalledThemeFiles(theme.id);
+          } catch (_) {}
+          final relPaths = bundleFiles.isEmpty
+              ? const {'theme.json'}
+              : bundleFiles.keys.toSet();
+          final sub = theme.sourceSubdirectory
+              .trim()
+              .replaceAll('\\', '/')
+              .replaceAll(RegExp(r'^/+|/+$'), '');
+          protectedRepoPaths = <String>{};
+          for (final relPath in relPaths) {
+            if (sub.isNotEmpty) {
+              protectedRepoPaths.add('$sub/$relPath');
+            } else {
+              protectedRepoPaths.add(relPath);
+              protectedRepoPaths.add('themes/${theme.id}/$relPath');
+            }
+          }
+        }
+      } catch (_) {
+        protectedRepoPaths = null;
+      }
+    }
+    final result = await publishing.backupGitHub(
+      files: files,
+      derivedRepoSlug: _cloudflareProjectName(siteTitle),
+      repoNameOverride: targetRepo,
+      branch: branch,
+      commitMessage: effectiveMsg,
+      pruneThemePrefix: 'themes/${theme.id}',
+      protectedRepoPaths: protectedRepoPaths,
+      onProgress: notifyListeners,
+    );
+    try {
+      await publishing.inspectGitHubSyncStatus(
+        derivedRepoSlug: _cloudflareProjectName(siteTitle),
+        repoNameOverride: result.projectName ?? targetRepo,
+        branch: branch,
+        localFiles: files,
+      );
+    } catch (_) {}
+    return result;
+  }
+
   Future<CloudflarePublishResult> backupThemeAndDataToGitHub({
     InstalledTheme? theme,
     String? repoName,
     String branch = 'main',
     String? commitMessage,
-    bool createPrivate = false,
   }) async {
     final targetTheme = theme ?? _selectedTheme;
     final backupFiles = await buildGitHubSyncFiles(theme: targetTheme);
@@ -2013,39 +2219,17 @@ class StudioController extends ChangeNotifier {
     _busy = true;
     notifyListeners();
     try {
-      final siteTitle = _content?.site.name ?? 'asan-studio-site';
-      final effectiveMsg = (commitMessage != null && commitMessage.trim().isNotEmpty)
-          ? commitMessage.trim()
-          : 'Update theme source & site data via Asan Studio';
-      final result = publishing.hasGitHubToken
-          ? await publishing.backupGitHub(
-              files: backupFiles,
-              derivedRepoSlug: _cloudflareProjectName(siteTitle),
-              repoNameOverride: repoName,
-              branch: branch,
-              commitMessage: effectiveMsg,
-              createPrivate: createPrivate,
-              pruneThemePrefix: 'themes/${targetTheme.id}',
-              onProgress: notifyListeners,
-            )
-          : await _aiService.backupGitHubFallback(
-              googleEmail: _accountEmail?.trim() ?? '',
-              githubUsername: gitHubStatus?.username,
-              siteName: siteTitle,
-              repoName: repoName,
-              branch: branch,
-              files: backupFiles,
-            );
-      if (publishing.hasGitHubToken) {
-        try {
-          await publishing.inspectGitHubSyncStatus(
-            derivedRepoSlug: _cloudflareProjectName(siteTitle),
-            repoNameOverride: result.projectName ?? repoName,
-            branch: branch,
-            localFiles: backupFiles,
-          );
-        } catch (_) {}
-      }
+      final result = await _pushBackupFilesToGitHub(
+        files: backupFiles,
+        theme: targetTheme,
+        repoName: repoName,
+        branch: branch,
+        commitMessage: commitMessage,
+      );
+      _rememberSuccessfulBackup(
+        files: backupFiles,
+        destination: result.projectName,
+      );
       await _record('backup', 'GitHub (${result.projectName ?? 'repo'})');
       showMessage(
         result.message ??
@@ -2058,6 +2242,107 @@ class StudioController extends ChangeNotifier {
       _busy = false;
       notifyListeners();
     }
+  }
+
+  /// Captures the exact project snapshot that is about to be published so
+  /// the post-publish backup (and any later retry) sends the same version,
+  /// even if the content is edited afterwards. Capture failures never block
+  /// the publish itself; they surface as a separate backup failure.
+  Future<void> _capturePostPublishBackupSnapshot() async {
+    _postPublishBackupResult = null;
+    _postPublishBackupError = null;
+    _postPublishBackupStatus = PostPublishBackupStatus.idle;
+    _pendingPostPublishBackupCaptureError = null;
+    _pendingPostPublishBackupTheme = _selectedTheme;
+    try {
+      _pendingPostPublishBackupFiles = await buildGitHubSyncFiles(
+        theme: _selectedTheme,
+      );
+    } catch (e) {
+      _pendingPostPublishBackupFiles = null;
+      _pendingPostPublishBackupCaptureError = e.toString();
+    }
+  }
+
+  /// Backs up the captured publish snapshot to the configured private
+  /// GitHub destination. Never throws: a backup failure is reported through
+  /// [postPublishBackupError] separately and never invalidates the already
+  /// successful publish. The captured snapshot is retained on failure so
+  /// [retryPostPublishBackup] can retry only the backup.
+  Future<void> _backupAfterPublish() async {
+    final captureError = _pendingPostPublishBackupCaptureError;
+    if (captureError != null) {
+      _postPublishBackupStatus = PostPublishBackupStatus.failed;
+      _postPublishBackupError = captureError;
+      _postPublishBackupResult = null;
+      notifyListeners();
+      return;
+    }
+    final files = _pendingPostPublishBackupFiles;
+    if (files == null) return;
+    final theme = _pendingPostPublishBackupTheme ?? _selectedTheme;
+    final fingerprint = backupSnapshotFingerprint(files);
+    final destination = gitHubBackupRepositoryName?.trim() ?? '';
+    if (destination.isNotEmpty &&
+        _lastSuccessfulBackupFingerprint == fingerprint &&
+        (_lastSuccessfulBackupDestination ?? '').toLowerCase() ==
+            destination.toLowerCase()) {
+      _postPublishBackupResult = CloudflarePublishResult(
+        url: 'https://github.com/$destination',
+        verified: true,
+        providerId: 'github-backup',
+        projectName: destination,
+        totalFiles: files.length,
+        uploadedFiles: 0,
+        unchangedFiles: files.length,
+        message: _l10n.t('publish.backupAfterPublishUnchanged'),
+      );
+      _postPublishBackupError = null;
+      _postPublishBackupStatus = PostPublishBackupStatus.unchanged;
+      _pendingPostPublishBackupFiles = null;
+      notifyListeners();
+      return;
+    }
+    try {
+      final result = await _pushBackupFilesToGitHub(files: files, theme: theme);
+      _rememberSuccessfulBackup(files: files, destination: result.projectName);
+      _postPublishBackupResult = result;
+      _postPublishBackupError = null;
+      _postPublishBackupStatus =
+          (result.uploadedFiles ?? 0) == 0 && (result.deletedFiles ?? 0) == 0
+          ? PostPublishBackupStatus.unchanged
+          : PostPublishBackupStatus.succeeded;
+      _pendingPostPublishBackupFiles = null;
+      try {
+        await _record('backup', 'GitHub (${result.projectName ?? 'repo'})');
+      } catch (_) {}
+    } catch (e) {
+      _postPublishBackupStatus = PostPublishBackupStatus.failed;
+      _postPublishBackupError = e.toString();
+      _postPublishBackupResult = null;
+      // Keep the publish result/error channel separate: the site publish
+      // already succeeded, so a backup failure must not surface as a
+      // publish error.
+      publishing.clearError();
+      // Keep _pendingPostPublishBackupFiles for retryPostPublishBackup.
+    }
+    notifyListeners();
+  }
+
+  /// Retries only the post-publish backup of the captured snapshot, without
+  /// republishing the site.
+  Future<void> retryPostPublishBackup() async {
+    if (_busy ||
+        _pendingPostPublishBackupFiles == null ||
+        _postPublishBackupStatus != PostPublishBackupStatus.failed) {
+      return;
+    }
+    await _runBusy(() async {
+      _postPublishBackupError = null;
+      _postPublishBackupStatus = PostPublishBackupStatus.idle;
+      notifyListeners();
+      await _backupAfterPublish();
+    });
   }
 
   Future<GitHubPullResult> pullThemeAndDataFromGitHub({
@@ -2450,6 +2735,7 @@ class StudioController extends ChangeNotifier {
     }
     await _runBusy(() async {
       final files = await _prepareStaticFilesForPublish();
+      await _capturePostPublishBackupSnapshot();
       final result = await _aiService.publishCloudflareFallback(
         googleEmail: email,
         siteName: _content!.site.name,
@@ -2466,6 +2752,7 @@ class StudioController extends ChangeNotifier {
         '${_l10n.t('publish.providerCloudflare')} ($email)',
       );
       showMessage(result.message ?? _l10n.t('msg.cfPublishedVerified'));
+      await _backupAfterPublish();
     });
   }
 
@@ -2486,6 +2773,7 @@ class StudioController extends ChangeNotifier {
     }
     await _runBusy(() async {
       final files = await _prepareStaticFilesForPublish();
+      await _capturePostPublishBackupSnapshot();
       final result = await _aiService.publishGitHubFallback(
         googleEmail: email,
         siteName: _content!.site.name,
@@ -2502,6 +2790,7 @@ class StudioController extends ChangeNotifier {
         '${_l10n.t('publish.providerGitHub')} ($email)',
       );
       showMessage(result.message ?? _l10n.t('msg.ghPublished'));
+      await _backupAfterPublish();
     });
   }
 

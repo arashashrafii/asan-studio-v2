@@ -383,6 +383,11 @@ class _PublishScreenState extends State<PublishScreen>
                 hasPublishedUrl: cfUrl != null,
               ),
             },
+            _buildPostPublishBackupSection(
+              context: context,
+              l10n: l10n,
+              controller: controller,
+            ),
           ],
         );
       },
@@ -1144,6 +1149,74 @@ class _PublishScreenState extends State<PublishScreen>
               lastResult: lastResult,
               url: url,
               hasPublishedUrl: hasPublishedUrl,
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Shows the private GitHub backup result separately from the static
+  /// publish result, with a backup-only retry after a failed backup.
+  Widget _buildPostPublishBackupSection({
+    required BuildContext context,
+    required StudioLocalizations l10n,
+    required StudioController controller,
+  }) {
+    final status = controller.postPublishBackupStatus;
+    if (status == PostPublishBackupStatus.idle) {
+      return const SizedBox.shrink();
+    }
+    final result = controller.postPublishBackupResult;
+    final repo = (result?.projectName ?? '').trim();
+    final title = repo.isNotEmpty
+        ? l10n.tf('publish.resultDestination', {'name': repo})
+        : l10n.t('publish.backupAfterPublishTitle');
+
+    final (tone, message, showRetry) = switch (status) {
+      PostPublishBackupStatus.succeeded => (
+        StudioTone.success,
+        result?.message ??
+            (repo.isNotEmpty
+                ? l10n.tf('publish.backupAfterPublishSuccess', {'repo': repo})
+                : l10n
+                      .t('publish.backupAfterPublishSuccess')
+                      .replaceAll('{repo}', 'GitHub')),
+        false,
+      ),
+      PostPublishBackupStatus.unchanged => (
+        StudioTone.info,
+        l10n.t('publish.backupAfterPublishUnchanged'),
+        false,
+      ),
+      PostPublishBackupStatus.failed => (
+        StudioTone.danger,
+        [
+          l10n.t('publish.backupAfterPublishFailed'),
+          if ((controller.postPublishBackupError ?? '').isNotEmpty)
+            controller.postPublishBackupError!,
+        ].join('\n'),
+        true,
+      ),
+      PostPublishBackupStatus.idle => (StudioTone.info, '', false),
+    };
+
+    return Padding(
+      padding: const EdgeInsets.only(top: StudioSpacing.md),
+      child: StudioAlertBanner(
+        key: const ValueKey('post_publish_backup_result'),
+        tone: tone,
+        title: '${l10n.t('publish.backupAfterPublishTitle')} • $title',
+        message: message,
+        actions: [
+          if (showRetry)
+            OutlinedButton.icon(
+              key: const ValueKey('post_publish_backup_retry_btn'),
+              onPressed:
+                  controller.canRetryPostPublishBackup && !controller.busy
+                  ? controller.retryPostPublishBackup
+                  : null,
+              icon: const Icon(Icons.refresh_rounded),
+              label: Text(l10n.t('publish.backupRetryBtn')),
             ),
         ],
       ),
