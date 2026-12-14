@@ -531,6 +531,10 @@ class StudioController extends ChangeNotifier {
     final imported = await client.importCustomThemeFiles(
       files,
       repository: normalizedRepo,
+      sourceSubdirectory: (subdirectory ?? '')
+          .trim()
+          .replaceAll('\\', '/')
+          .replaceAll(RegExp(r'^/+|/+$'), ''),
     );
     if (sourceCanBeBackupDestination && gitHubBackupRepositoryName == null) {
       await publishing.selectGitHubBackupRepository(normalizedRepo);
@@ -2075,6 +2079,50 @@ class StudioController extends ChangeNotifier {
       final effectiveMsg = (commitMessage != null && commitMessage.trim().isNotEmpty)
           ? commitMessage.trim()
           : 'Update theme source & site data via Asan Studio';
+      // When the backup destination is also the theme source repository,
+      // theme source paths must never be overwritten or pruned by backup
+      // writes. Known subdirectory imports map to exact source paths;
+      // older imports without a recorded subdirectory protect both the
+      // repository-root layout and the standard themes/<id>/ layout.
+      Set<String>? protectedRepoPaths;
+      final sourceRepository = targetTheme.repository?.trim() ?? '';
+      if (sourceRepository.isNotEmpty) {
+        try {
+          final normalizedSource = GitHubPagesPublisher.normalizeRepoReference(
+            sourceRepository,
+            defaultOwner: gitHubStatus?.username,
+          );
+          final normalizedDest = GitHubPagesPublisher.normalizeRepoReference(
+            targetRepo,
+            defaultOwner: gitHubStatus?.username,
+          );
+          if (normalizedSource.toLowerCase() ==
+              normalizedDest.toLowerCase()) {
+            Map<String, Uint8List> bundleFiles = const {};
+            try {
+              bundleFiles = await readInstalledThemeFiles(targetTheme.id);
+            } catch (_) {}
+            final relPaths = bundleFiles.isEmpty
+                ? const {'theme.json'}
+                : bundleFiles.keys.toSet();
+            final sub = targetTheme.sourceSubdirectory
+                .trim()
+                .replaceAll('\\', '/')
+                .replaceAll(RegExp(r'^/+|/+$'), '');
+            protectedRepoPaths = <String>{};
+            for (final relPath in relPaths) {
+              if (sub.isNotEmpty) {
+                protectedRepoPaths.add('$sub/$relPath');
+              } else {
+                protectedRepoPaths.add(relPath);
+                protectedRepoPaths.add('themes/${targetTheme.id}/$relPath');
+              }
+            }
+          }
+        } catch (_) {
+          protectedRepoPaths = null;
+        }
+      }
       final result = await publishing.backupGitHub(
               files: backupFiles,
               derivedRepoSlug: _cloudflareProjectName(siteTitle),
@@ -2082,6 +2130,7 @@ class StudioController extends ChangeNotifier {
               branch: branch,
               commitMessage: effectiveMsg,
               pruneThemePrefix: 'themes/${targetTheme.id}',
+              protectedRepoPaths: protectedRepoPaths,
               onProgress: notifyListeners,
             );
       try {

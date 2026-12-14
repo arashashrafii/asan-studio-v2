@@ -1522,6 +1522,7 @@ class GitHubPagesPublisher {
     String branch = 'main',
     String commitMessage = 'Back up theme source & CMS data via Asan Studio',
     String? pruneThemePrefix,
+    Set<String>? protectedRepoPaths,
     void Function(String message)? onProgress,
   }) async {
     final token = await _currentToken();
@@ -1668,6 +1669,30 @@ class GitHubPagesPublisher {
                 !preparedFiles.containsKey(p))
             .toList()
           ..sort());
+
+    // Fail closed when backup paths overlap protected theme source files
+    // in the same repository: never overwrite or prune a source file.
+    // Identical-content overlaps are not in modifiedPaths/deletedPaths and
+    // therefore stay untouched.
+    if (protectedRepoPaths != null && protectedRepoPaths.isNotEmpty) {
+      final collisions = <String>[
+        for (final path in modifiedPaths)
+          if (protectedRepoPaths.contains(path)) path,
+        for (final path in deletedPaths)
+          if (protectedRepoPaths.contains(path)) path,
+      ]..sort();
+      if (collisions.isNotEmpty) {
+        final shown = collisions.take(5).join(', ');
+        final suffix = collisions.length > 5 ? ', …' : '';
+        throw ApiException(
+          'Refusing to overwrite theme source files in backup repository '
+          '"$fullName" at: $shown$suffix. Backup paths overlap the theme '
+          'source in this repository; choose a different private backup '
+          'repository, or publish the theme source from a layout that '
+          'stays separate from the backup paths.',
+        );
+      }
+    }
 
     final repoTreeUrl = 'https://github.com/$owner/$repo/tree/$targetBranch';
     final pathsToUpload = [...addedPaths, ...modifiedPaths];

@@ -838,6 +838,7 @@ class PublishingController {
     String branch = 'main',
     String commitMessage = 'Back up theme source & CMS data via Asan Studio',
     String? pruneThemePrefix,
+    Set<String>? protectedRepoPaths,
     void Function()? onProgress,
   }) async {
     clearError();
@@ -850,6 +851,7 @@ class PublishingController {
         branch: branch,
         commitMessage: commitMessage,
         pruneThemePrefix: pruneThemePrefix,
+        protectedRepoPaths: protectedRepoPaths,
         onProgress: (message) {
           progressMessage = message;
           onProgress?.call();

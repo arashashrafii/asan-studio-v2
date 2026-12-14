@@ -704,6 +704,255 @@ void main() {
       expect(ctrl.gitHubBackupRepositoryName, 'arash/my-studio');
     });
 
+    test('backup refuses to overwrite or prune protected theme source files, but allows identical overlap', () async {
+      Uint8List bytes(String value) => Uint8List.fromList(utf8.encode(value));
+
+      Future<GitHubPagesPublisher> connectedPublisher(
+        _FakeGitHubRepoServer server,
+      ) async {
+        final publisher = GitHubPagesPublisher(
+          httpClient: server.createClient(),
+          secretStore: _MemorySecretStore(),
+        );
+        await publisher.connect(
+          token: 'gho_synthetic_oauth_token',
+          repoName: 'arash/my-studio',
+        );
+        return publisher;
+      }
+
+      // 1) Diverged overlap (subdir import layout themes/<id>/): the backup
+      // would overwrite a protected source file -> fail closed, no writes.
+      {
+        SharedPreferences.setMockInitialValues({});
+        final server = _FakeGitHubRepoServer();
+        server.seedFiles({
+          'themes/mytheme/theme.json': bytes('{"id":"mytheme","v":1}'),
+          'themes/mytheme/layouts/index.html': bytes('<html>source</html>'),
+        });
+        final publisher = await connectedPublisher(server);
+        await expectLater(
+          publisher.backupSourceAndData(
+            files: {
+              'themes/mytheme/theme.json': bytes('{"id":"mytheme","v":2}'),
+              'backup/studio-content.json': bytes('{"snapshot":1}'),
+            },
+            derivedRepoSlug: 'my-studio',
+            repoNameOverride: 'arash/my-studio',
+            pruneThemePrefix: 'themes/mytheme',
+            protectedRepoPaths: {
+              'themes/mytheme/theme.json',
+              'themes/mytheme/layouts/index.html',
+            },
+          ),
+          throwsA(
+            isA<ApiException>().having(
+              (error) => error.message,
+              'message',
+              contains('theme source'),
+            ),
+          ),
+        );
+        expect(server.mutationRequests, isEmpty);
+        expect(
+          utf8.decode(server.blobsByPath['themes/mytheme/theme.json']!),
+          '{"id":"mytheme","v":1}',
+        );
+      }
+
+      // 2) Prune overlap: a protected source file under the prune prefix
+      // that is absent from the backup payload must not be deleted.
+      {
+        SharedPreferences.setMockInitialValues({});
+        final server = _FakeGitHubRepoServer();
+        server.seedFiles({
+          'themes/mytheme/theme.json': bytes('{"id":"mytheme"}'),
+          'themes/mytheme/stale-source.txt': bytes('keep me'),
+        });
+        final publisher = await connectedPublisher(server);
+        await expectLater(
+          publisher.backupSourceAndData(
+            files: {
+              'themes/mytheme/theme.json': bytes('{"id":"mytheme"}'),
+              'backup/studio-content.json': bytes('{"snapshot":1}'),
+            },
+            derivedRepoSlug: 'my-studio',
+            repoNameOverride: 'arash/my-studio',
+            pruneThemePrefix: 'themes/mytheme',
+            protectedRepoPaths: {
+              'themes/mytheme/theme.json',
+              'themes/mytheme/stale-source.txt',
+            },
+          ),
+          throwsA(
+            isA<ApiException>().having(
+              (error) => error.message,
+              'message',
+              contains('theme source'),
+            ),
+          ),
+        );
+        expect(server.mutationRequests, isEmpty);
+        expect(
+          utf8.decode(server.blobsByPath['themes/mytheme/stale-source.txt']!),
+          'keep me',
+        );
+      }
+
+      // 3) Identical overlap: source files already match the backup payload,
+      // so the push proceeds and leaves them byte-identical while writing
+      // the backup-only paths.
+      {
+        SharedPreferences.setMockInitialValues({});
+        final server = _FakeGitHubRepoServer();
+        server.seedFiles({
+          'themes/mytheme/theme.json': bytes('{"id":"mytheme"}'),
+          'themes/mytheme/layouts/index.html': bytes('<html>source</html>'),
+        });
+        final publisher = await connectedPublisher(server);
+        final result = await publisher.backupSourceAndData(
+          files: {
+            'themes/mytheme/theme.json': bytes('{"id":"mytheme"}'),
+            'themes/mytheme/layouts/index.html': bytes('<html>source</html>'),
+            'backup/studio-content.json': bytes('{"snapshot":1}'),
+            'asan-studio-backup.json': bytes('{"manifest":1}'),
+          },
+          derivedRepoSlug: 'my-studio',
+          repoNameOverride: 'arash/my-studio',
+          pruneThemePrefix: 'themes/mytheme',
+          protectedRepoPaths: {
+            'themes/mytheme/theme.json',
+            'themes/mytheme/layouts/index.html',
+          },
+        );
+        expect(result.verified, isTrue);
+        expect(
+          utf8.decode(server.blobsByPath['themes/mytheme/theme.json']!),
+          '{"id":"mytheme"}',
+        );
+        expect(
+          utf8.decode(server.blobsByPath['themes/mytheme/layouts/index.html']!),
+          '<html>source</html>',
+        );
+        expect(
+          utf8.decode(server.blobsByPath['backup/studio-content.json']!),
+          '{"snapshot":1}',
+        );
+        expect(
+          utf8.decode(server.blobsByPath['asan-studio-backup.json']!),
+          '{"manifest":1}',
+        );
+      }
+    });
+
+    test('same-repo backup fails closed on root backup-path collision and backs up beside a clean root import', () async {
+      Map<String, Uint8List> rootThemeFiles(String id, String name) => {
+            'theme.json': Uint8List.fromList(
+              utf8.encode(
+                jsonEncode({
+                  'id': id,
+                  'name': name,
+                  'version': '1.0.0',
+                  'studioContractVersion': '1',
+                }),
+              ),
+            ),
+            'hugo.toml': Uint8List.fromList(utf8.encode("baseURL = '/'\n")),
+            'layouts/index.html': Uint8List.fromList(
+              utf8.encode('<html>$name</html>'),
+            ),
+          };
+
+      Future<({StudioController ctrl, _FakeGitHubRepoServer server})>
+          controllerFor(Map<String, Uint8List> seed) async {
+        SharedPreferences.setMockInitialValues({});
+        final server = _FakeGitHubRepoServer()..seedFiles(seed);
+        final httpClient = server.createClient();
+        final store = OfflineStore();
+        final pub = GitHubPagesPublisher(
+          httpClient: httpClient,
+          secretStore: _MemorySecretStore(),
+        );
+        final ctrl = StudioController(
+          store: store,
+          mediaService: OfflineMediaService(store),
+          api: StudioApiClient(httpClient: httpClient, store: store),
+          publishing: PublishingController(
+            api: StudioApiClient(httpClient: httpClient, store: store),
+            gitHub: pub,
+          ),
+        );
+        await ctrl.init();
+        await ctrl.initializeSite('new-site', siteName: 'Overlap Studio');
+        await ctrl.connectGitHub(
+          token: 'gho_synthetic_oauth_token',
+          repoName: 'arash/my-studio',
+        );
+        return (ctrl: ctrl, server: server);
+      }
+
+      // A root source file literally at backup/studio-content.json overlaps
+      // the backup output path when the same repo is the destination.
+      {
+        final marker = Uint8List.fromList(
+          utf8.encode('{"sourceMarker":true}'),
+        );
+        final seeded = rootThemeFiles('collide-theme', 'Collide Theme');
+        seeded['backup/studio-content.json'] = marker;
+        final fixture = await controllerFor(seeded);
+        await fixture.ctrl.importThemeFromGitHub(
+          repoFullName: 'arash/my-studio',
+        );
+        expect(fixture.ctrl.gitHubBackupRepositoryName, 'arash/my-studio');
+
+        await expectLater(
+          fixture.ctrl.backupThemeAndDataToGitHub(),
+          throwsA(
+            isA<ApiException>().having(
+              (error) => error.message,
+              'message',
+              contains('theme source'),
+            ),
+          ),
+        );
+        expect(fixture.server.mutationRequests, isEmpty);
+        expect(
+          fixture.server.blobsByPath['backup/studio-content.json'],
+          marker,
+        );
+      }
+
+      // A clean root import backs up beside its source files without
+      // touching them.
+      {
+        final seeded = rootThemeFiles('clean-theme', 'Clean Theme');
+        final fixture = await controllerFor(seeded);
+        await fixture.ctrl.importThemeFromGitHub(
+          repoFullName: 'arash/my-studio',
+        );
+        expect(fixture.ctrl.gitHubBackupRepositoryName, 'arash/my-studio');
+
+        final result = await fixture.ctrl.backupThemeAndDataToGitHub();
+        expect(result.verified, isTrue);
+        for (final entry in seeded.entries) {
+          expect(
+            fixture.server.blobsByPath[entry.key],
+            entry.value,
+            reason: 'source file ${entry.key} must stay untouched',
+          );
+        }
+        expect(
+          fixture.server.blobsByPath.keys,
+          containsAll([
+            'themes/clean-theme/theme.json',
+            'themes/clean-theme/layouts/index.html',
+            'backup/studio-content.json',
+            'asan-studio-backup.json',
+          ]),
+        );
+      }
+    });
+
     test('pullSourceAndData restores content + theme bundles and skips unsafe traversal paths', () async {
       SharedPreferences.setMockInitialValues({});
       final server = _FakeGitHubRepoServer();
