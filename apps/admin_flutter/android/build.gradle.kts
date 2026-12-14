@@ -24,46 +24,64 @@ subprojects {
 // (Flutter 3.50's default), which AGP enforces via AAR metadata checks.
 // Align every Android subproject to compileSdk 36.
 //
-// gradle.afterProject is used instead of Project.afterEvaluate: with
+// Project.afterEvaluate cannot be used reliably here: with
 // evaluationDependsOn(":app") above, subprojects may already be evaluated
 // when a root-script subprojects{} action runs, and registering
-// afterEvaluate then throws. afterProject fires after each project's
-// evaluation regardless of ordering. Reflection is used for the setter so
-// this works across AGP versions (setCompileSdkVersion vs setCompileSdk)
-// without importing AGP extension types into the root build script.
-gradle.afterProject { project ->
-    if (project == rootProject) return@afterProject
-    val androidExtension = project.extensions.findByName("android") ?: return@afterProject
-    val methods = androidExtension.javaClass.methods
-    val setter = methods.firstOrNull {
-        (it.name == "setCompileSdkVersion" || it.name == "setCompileSdk") &&
-            it.parameterCount == 1
-    }
-    val getter = methods.firstOrNull {
-        (it.name == "getCompileSdkVersion" || it.name == "getCompileSdk") &&
-            it.parameterCount == 0
-    }
-    val before = try {
-        getter?.invoke(androidExtension)?.toString()
-    } catch (e: Exception) {
-        "getter failed: ${e.message}"
-    }
-    var result = "setter not found"
-    if (setter != null) {
-        result = try {
-            setter.invoke(androidExtension, 36)
-            val after = try {
-                getter?.invoke(androidExtension)?.toString()
-            } catch (e: Exception) {
-                "getter failed: ${e.message}"
+// afterEvaluate then throws; applying immediately runs before
+// file_picker's body sets compileSdk 34. A ProjectEvaluationListener
+// registered on the Gradle instance fires after every project's
+// evaluation regardless of ordering. It is registered via a dynamic proxy
+// to avoid referencing AGP/internal ProjectState types from the build
+// script. Reflection is used for the setter so this works across AGP
+// versions (setCompileSdkVersion vs setCompileSdk).
+val compileSdkEvaluationListener = java.lang.reflect.Proxy.newProxyInstance(
+    org.gradle.api.ProjectEvaluationListener::class.java.classLoader,
+    arrayOf(org.gradle.api.ProjectEvaluationListener::class.java),
+    java.lang.reflect.InvocationHandler { _, method, args ->
+        if (method.name == "afterEvaluate" && !args.isNullOrEmpty()) {
+            val project = args[0] as org.gradle.api.Project
+            if (project != rootProject) {
+                val androidExtension = project.extensions.findByName("android")
+                if (androidExtension != null) {
+                    val methods = androidExtension.javaClass.methods
+                    val setter = methods.firstOrNull {
+                        (it.name == "setCompileSdkVersion" || it.name == "setCompileSdk") &&
+                            it.parameterCount == 1
+                    }
+                    val getter = methods.firstOrNull {
+                        (it.name == "getCompileSdkVersion" || it.name == "getCompileSdk") &&
+                            it.parameterCount == 0
+                    }
+                    val before = try {
+                        getter?.invoke(androidExtension)?.toString()
+                    } catch (e: Exception) {
+                        "getter failed: ${e.message}"
+                    }
+                    val result = if (setter == null) {
+                        "setter not found, before=$before"
+                    } else {
+                        try {
+                            setter.invoke(androidExtension, 36)
+                            val after = try {
+                                getter?.invoke(androidExtension)?.toString()
+                            } catch (e: Exception) {
+                                "getter failed: ${e.message}"
+                            }
+                            "set via ${setter.name}, before=$before after=$after"
+                        } catch (e: Exception) {
+                            "setter ${setter.name} failed: ${e.message}"
+                        }
+                    }
+                    println("AsanStudio compileSdk override [${project.name}]: $result")
+                }
             }
-            "set via ${setter.name}, before=$before after=$after"
-        } catch (e: Exception) {
-            "setter ${setter.name} failed: ${e.message}"
         }
-    }
-    println("AsanStudio compileSdk override [${project.name}]: $result")
-}
+        null
+    },
+)
+gradle.addProjectEvaluationListener(
+    compileSdkEvaluationListener as org.gradle.api.ProjectEvaluationListener
+)
 
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
