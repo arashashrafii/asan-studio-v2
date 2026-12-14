@@ -51,7 +51,7 @@ val compileSdkEvaluationListener = java.lang.reflect.Proxy.newProxyInstance(
                 val androidExtension = project.extensions.findByName("android")
                 if (androidExtension != null) {
                     val methods = androidExtension.javaClass.methods
-                    val setter = methods.firstOrNull {
+                    val setters = methods.filter {
                         (it.name == "setCompileSdkVersion" || it.name == "setCompileSdk") &&
                             it.parameterCount == 1
                     }
@@ -59,24 +59,50 @@ val compileSdkEvaluationListener = java.lang.reflect.Proxy.newProxyInstance(
                         (it.name == "getCompileSdkVersion" || it.name == "getCompileSdk") &&
                             it.parameterCount == 0
                     }
-                    val before = try {
-                        getter?.invoke(androidExtension)?.toString()
+                    fun readSdk(): String = try {
+                        val value = getter?.invoke(androidExtension)
+                        "${getter?.name}=$value(${value?.javaClass?.name})"
                     } catch (e: Exception) {
                         "getter failed: ${e.message}"
                     }
-                    val result = if (setter == null) {
-                        "setter not found, before=$before"
-                    } else {
-                        try {
-                            setter.invoke(androidExtension, 36)
-                            val after = try {
-                                getter?.invoke(androidExtension)?.toString()
+                    val candidates = setters.joinToString("; ") { setter ->
+                        "${setter.name}(${setter.parameterTypes.joinToString(",") { it.name }})"
+                    }
+                    val before = readSdk()
+                    var result = "no setter applied; candidates=[$candidates] before=$before"
+                    for (setter in setters) {
+                        val paramType = setter.parameterTypes[0]
+                        val arg: Any? = when {
+                            paramType == java.lang.Integer.TYPE ||
+                                paramType == java.lang.Integer::class.java -> 36
+                            paramType == java.lang.String::class.java -> "36"
+                            paramType == java.lang.Object::class.java -> 36
+                            else -> try {
+                                try {
+                                    paramType.getConstructor(
+                                        java.lang.Integer.TYPE
+                                    ).newInstance(36)
+                                } catch (e: Exception) {
+                                    val factory = paramType.methods.firstOrNull {
+                                        (it.name == "valueOf" || it.name == "fromApiLevel") &&
+                                            it.parameterCount == 1 &&
+                                            it.parameterTypes[0] == java.lang.Integer.TYPE
+                                    }
+                                    factory?.invoke(null, 36)
+                                }
                             } catch (e: Exception) {
-                                "getter failed: ${e.message}"
+                                null
                             }
-                            "set via ${setter.name}, before=$before after=$after"
+                        }
+                        if (arg == null) continue
+                        try {
+                            setter.invoke(androidExtension, arg)
+                            result =
+                                "set via ${setter.name}(${paramType.name}), before=$before after=${readSdk()}"
+                            break
                         } catch (e: Exception) {
-                            "setter ${setter.name} failed: ${e.message}"
+                            result =
+                                "setter ${setter.name}(${paramType.name}) failed: ${e.message}; candidates=[$candidates] before=$before"
                         }
                     }
                     println("AsanStudio compileSdk override [${project.name}]: $result")
