@@ -37,7 +37,14 @@ subprojects {
 val compileSdkEvaluationListener = java.lang.reflect.Proxy.newProxyInstance(
     org.gradle.api.ProjectEvaluationListener::class.java.classLoader,
     arrayOf(org.gradle.api.ProjectEvaluationListener::class.java),
-    java.lang.reflect.InvocationHandler { _, method, args ->
+    java.lang.reflect.InvocationHandler { proxy, method, args ->
+        // Object methods are dispatched through the proxy handler too;
+        // returning null for hashCode() NPEs inside Gradle's listener list.
+        when (method.name) {
+            "hashCode" -> return@InvocationHandler System.identityHashCode(proxy)
+            "equals" -> return@InvocationHandler proxy === args?.firstOrNull()
+            "toString" -> return@InvocationHandler "AsanStudioCompileSdkListener"
+        }
         if (method.name == "afterEvaluate" && !args.isNullOrEmpty()) {
             val project = args[0] as org.gradle.api.Project
             if (project != rootProject) {
