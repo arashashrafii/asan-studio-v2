@@ -298,6 +298,7 @@ const Map<String, String> enStrings = {
   'settings.deleteDataConfirmDesc': 'This action is irreversible. All site content will be erased. Type "delete data" below to confirm:',
   'settings.deleteDataConfirmAction': 'Delete Data Permanently',
   'settings.deleteDataSuccess': 'Site data has been successfully deleted and reset.',
+  'settings.deleteDataCacheFailed': 'Site data was deleted, but browser cache cleanup failed. Reload and try again.',
   'settings.importThemeSampleTitle': 'Import Theme Example Data',
   'settings.importThemeSampleSubtitle': 'Load example pages, articles, and sample content bundled with the current active theme',
   'settings.importThemeSampleBtn': 'Import Theme Example Data',

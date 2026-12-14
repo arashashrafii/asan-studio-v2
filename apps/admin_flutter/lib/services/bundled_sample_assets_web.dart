@@ -9,12 +9,23 @@ external JSPromise<JSAny?> _cacheAssets(JSArray<JSString> assets);
 @JS('asanReadSampleAsset')
 external JSPromise<JSUint8Array?> _readAsset(JSString asset);
 
+@JS('asanClearProjectCacheEntries')
+external JSPromise<JSNumber?> _clearProjectCacheEntries(
+  JSArray<JSString> assets,
+);
+
 Future<void> prepareBundledSampleAssets(Iterable<String> assets) async {
   try {
     await _cacheAssets(assets.map((asset) => asset.toJS).toList().toJS).toDart;
   } catch (_) {
     // The app can still use its regular asset bundle when storage is denied.
   }
+}
+
+Future<int?> clearProjectWebCacheEntries(Iterable<String> bundledAssets) async {
+  return (await _clearProjectCacheEntries(
+    bundledAssets.map((asset) => asset.toJS).toList().toJS,
+  ).toDart)?.toDartInt;
 }
 
 Future<ByteData> loadBundledSampleAsset(String asset) async {

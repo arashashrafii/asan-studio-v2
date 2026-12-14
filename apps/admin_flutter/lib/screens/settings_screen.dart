@@ -102,8 +102,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
     confirmCtrl.dispose();
     if (confirmed) {
-      await controller.resetSiteData();
-      controller.showMessage(l10n.t('settings.deleteDataSuccess'));
+      final resetSucceeded = await controller.resetSiteData();
+      if (resetSucceeded) {
+        controller.showMessage(l10n.t('settings.deleteDataSuccess'));
+      }
     }
   }
 

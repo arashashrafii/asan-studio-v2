@@ -296,6 +296,7 @@ const Map<String, String> faStrings = {
   'settings.deleteDataConfirmDesc': 'این عمل غیرقابل برگشت است. تمام محتوای سایت پاک خواهد شد. برای تایید عبارت "delete data" را در کادر زیر بنویسید:',
   'settings.deleteDataConfirmAction': 'حذف قطعی داده‌ها',
   'settings.deleteDataSuccess': 'داده‌های سایت با موفقیت پاک و بازنشانی شدند.',
+  'settings.deleteDataCacheFailed': 'داده‌های سایت پاک شدند، اما پاک‌سازی حافظهٔ نهان مرورگر انجام نشد. صفحه را بارگذاری مجدد کنید و دوباره تلاش کنید.',
   'settings.importThemeSampleTitle': 'درج داده‌های نمونه از قالب',
   'settings.importThemeSampleSubtitle': 'بارگذاری صفحات، نوشته‌ها و محتوای نمونهٔ همراه قالب فعال فعلی',
   'settings.importThemeSampleBtn': 'درج داده‌های نمونهٔ قالب',

@@ -50,6 +50,30 @@
     globalThis.asanHugoAssetsReady = task;
     return task;
   };
+  globalThis.asanEvictCachedSample = async (url) => {
+    if (!globalThis.caches) return false;
+    const names = await caches.keys();
+    if (!names.includes(sampleCache)) return false;
+    const cache = await caches.open(sampleCache);
+    return cache.delete(url);
+  };
+  globalThis.asanClearProjectCacheEntries = (assets) => {
+    const task = (async () => {
+      if (!globalThis.caches) return null;
+      const cacheNames = await caches.keys();
+      if (!cacheNames.includes(sampleCache)) return 0;
+      const cache = await caches.open(sampleCache);
+      const bundledUrls = new Set(assets.map(assetUrl));
+      const keys = await cache.keys();
+      let removed = 0;
+      for (const request of keys) {
+        if (bundledUrls.has(request.url)) continue;
+        if (await cache.delete(request)) removed++;
+      }
+      return removed;
+    })();
+    return task;
+  };
   globalThis.asanReadSampleAsset = async (asset) => {
     const cache = await caches.open(sampleCache);
     const response = await cache.match(assetUrl(asset));
