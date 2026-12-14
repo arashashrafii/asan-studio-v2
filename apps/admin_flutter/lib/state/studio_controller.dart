@@ -2806,7 +2806,9 @@ class StudioController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> resetSiteData() async {
+  Future<bool> resetSiteData() async {
+    Object? cacheCleanupError;
+    var resetCompleted = false;
     await _runBusy(() async {
       _cancelPendingDraftWrite();
       if (store is OfflineStore) {
@@ -2815,6 +2817,13 @@ class StudioController extends ChangeNotifier {
         await store.writeOfflineContent(ContentV2.empty());
         await store.writeDraft(null);
         await store.writePendingSync(false);
+      }
+      if (kIsWeb) {
+        try {
+          await clearProjectWebCacheEntries(mediaService.bundledAssets);
+        } catch (error) {
+          cacheCleanupError = error;
+        }
       }
       _content = null;
       _savedSnapshot = null;
@@ -2825,8 +2834,14 @@ class StudioController extends ChangeNotifier {
       _previewAvailable = false;
       publishing.setCloudflareBuildFiles({});
       _needsSetup = true;
+      resetCompleted = cacheCleanupError == null;
       notifyListeners();
     });
+    if (cacheCleanupError != null) {
+      showMessage(_l10n.t('settings.deleteDataCacheFailed'), isError: true);
+      return false;
+    }
+    return resetCompleted;
   }
 
   Future<bool> importThemeExampleData({

@@ -158,6 +158,8 @@ class OfflineMediaService extends ChangeNotifier {
 
   Map<String, String> exportMediaMap() => Map<String, String>.from(_dataUrlMap);
 
+  Set<String> get bundledAssets => Set<String>.unmodifiable(_bundledAssets);
+
   Future<void> importMediaMap(Map<String, dynamic>? map) async {
     if (map == null || map.isEmpty) return;
     var changed = false;

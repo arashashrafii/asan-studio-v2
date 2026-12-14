@@ -13,6 +13,8 @@ Static generation runs embedded inside the app across supported platforms using 
 - **Android & Desktop:** Compiles `localhugo` via cgo (`libasan_hugo.so`) using `bash tool/build_hugo_engine.sh android|desktop` so Hugo executes in-process through Dart FFI, with `StaticSiteGenerator` as fallback.
 - **Flutter Web:** Compiles `localhugo` into Go WebAssembly (`engine.wasm`) executed inside a Web Worker with an in-memory filesystem (`browserfs`), cached for offline use alongside bundled sample assets. Build with `npm ci` at the repository root and `bash tool/build_hugo_engine.sh web` inside `apps/admin_flutter`. Run `npm run test:web-offline` with Chrome installed to verify offline preview navigation, images, and `.zip` export.
 
+On Settings reset, Asan Studio prunes non-bundled entries from its `asan-hugo-sample-v1` Cache Storage cache and preserves URLs in the current asset manifest. It does not touch other cache names. The current Flutter Web service worker unregisters itself, so the release bundle is not stored in a separate app cache. Bundled entries are cached during offline-media service hydration on app load; root-bundle reads remain available if Cache Storage is unavailable.
+
 Preview, `.zip` export, and remote publishing consume the same in-memory/on-device static file map for the current content snapshot. Building, previewing, and exporting work completely offline; internet connectivity is used only when publishing to the user's chosen host.
 
 ## Thin Web Host & Stateless Browser Relay

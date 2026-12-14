@@ -28,6 +28,13 @@ class ThemeSampleService {
     }
   }
 
+  static Map<String, String> _freshHeaders(String? accessToken) => {
+        'Cache-Control': 'no-cache, no-store, max-age=0',
+        'Pragma': 'no-cache',
+        if (accessToken != null && accessToken.isNotEmpty)
+          'Authorization': 'Bearer $accessToken',
+      };
+
   static Future<String?> readGitHubAccessToken() =>
       PlatformHostSecretStore().readSecret('github.pages.token');
 
@@ -65,7 +72,9 @@ class ThemeSampleService {
       await _evictSample(uri);
       final http.Response response;
       try {
-        response = await httpClient.get(_freshUri(uri)).timeout(const Duration(seconds: 8));
+        response = await httpClient
+            .get(_freshUri(uri), headers: _freshHeaders(accessToken))
+            .timeout(const Duration(seconds: 8));
       } on TimeoutException {
         return null;
       } on http.ClientException {
@@ -525,7 +534,9 @@ class ThemeSampleService {
         );
         await _evictSample(rawUri);
         final freshUri = _freshUri(rawUri);
-        final res = await httpClient.get(freshUri).timeout(const Duration(seconds: 8));
+        final res = await httpClient
+            .get(freshUri, headers: _freshHeaders(accessToken))
+            .timeout(const Duration(seconds: 8));
         if (res.statusCode == 401 || res.statusCode == 403 || res.statusCode >= 500) {
           throw ApiException('GitHub could not access the selected repository (HTTP ${res.statusCode}).', statusCode: res.statusCode);
         }
