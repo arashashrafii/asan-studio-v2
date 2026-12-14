@@ -26,17 +26,29 @@ subprojects {
 // this works across AGP versions (setCompileSdkVersion vs setCompileSdk)
 // without importing AGP extension types into the root build script.
 subprojects {
-    afterEvaluate {
-        val androidExtension = extensions.findByName("android") ?: return@afterEvaluate
-        val setter = androidExtension.javaClass.methods.firstOrNull {
-            (it.name == "setCompileSdkVersion" || it.name == "setCompileSdk") &&
-                it.parameterCount == 1
-        } ?: return@afterEvaluate
-        try {
-            setter.invoke(androidExtension, 36)
-        } catch (e: Exception) {
-            logger.warn("Could not set compileSdk on ${project.name}: ${e.message}")
+    val applyCompileSdk36 = {
+        val androidExtension = extensions.findByName("android")
+        if (androidExtension != null) {
+            val setter = androidExtension.javaClass.methods.firstOrNull {
+                (it.name == "setCompileSdkVersion" || it.name == "setCompileSdk") &&
+                    it.parameterCount == 1
+            }
+            if (setter != null) {
+                try {
+                    setter.invoke(androidExtension, 36)
+                } catch (e: Exception) {
+                    logger.warn("Could not set compileSdk on ${project.name}: ${e.message}")
+                }
+            }
         }
+    }
+    // evaluationDependsOn(":app") above can leave some subprojects already
+    // evaluated by the time this action runs, and Gradle forbids registering
+    // afterEvaluate then; apply immediately in that case.
+    if (state.executed) {
+        applyCompileSdk36()
+    } else {
+        afterEvaluate { applyCompileSdk36() }
     }
 }
 
