@@ -10,6 +10,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:asan_studio/main.dart';
 import 'package:asan_studio/services/api_client.dart';
+import 'package:asan_studio/services/arvan_cloud_publisher.dart';
+import 'package:asan_studio/services/ftp_publisher.dart';
 import 'package:asan_studio/services/github_oauth_service.dart';
 import 'package:asan_studio/services/github_pages_publisher.dart';
 import 'package:asan_studio/services/host_secret_store.dart';
@@ -386,6 +388,176 @@ class _FakeGitHubRepoServer {
     });
   }
 }
+
+/// Cloudflare gateway stub that records publishes; the real GitHub backup
+/// path (fake repository server above) is exercised end to end.
+class _StubCloudflareApi extends StudioApiClient {
+  int publishCalls = 0;
+  bool throwOnPublish = false;
+  String? projectName;
+
+  _StubCloudflareApi({required super.httpClient, required super.store});
+
+  @override
+  Future<CloudflareStatus> getCloudflareStatus() async => CloudflareStatus(
+    authenticated: true,
+    accountId: 'test-account',
+    projectName: projectName,
+  );
+
+  @override
+  Future<List<CloudflareProject>> getCloudflareProjects() async => const [];
+
+  @override
+  Future<CloudflareProject?> findCloudflareProject(String name) async =>
+      name == projectName
+      ? CloudflareProject(name: name, productionBranch: 'main')
+      : null;
+
+  @override
+  Future<CloudflareProject> createCloudflareProject(String name) async {
+    projectName = name;
+    return CloudflareProject(name: name, productionBranch: 'main');
+  }
+
+  @override
+  void setCloudflareBuildFiles(Map<String, Uint8List> files) {}
+
+  @override
+  Future<CloudflarePublishResult> publishCloudflare(
+    String environment, {
+    void Function(String message)? onProgress,
+  }) async {
+    publishCalls++;
+    if (throwOnPublish) {
+      throw const ApiException('Cloudflare publish failed');
+    }
+    return CloudflarePublishResult(
+      url: 'https://$projectName.pages.dev',
+      verified: true,
+      environment: environment,
+      projectName: projectName,
+      providerId: 'cloudflare-pages',
+    );
+  }
+}
+
+/// Static GitHub Pages publish stub; backup still uses the real publisher
+/// code against the fake repository server.
+class _StubGitHubPagesPublisher extends GitHubPagesPublisher {
+  int publishCalls = 0;
+  bool throwOnPublish = false;
+
+  _StubGitHubPagesPublisher({
+    required super.httpClient,
+    required super.secretStore,
+  });
+
+  @override
+  Future<CloudflarePublishResult> publish({
+    required Map<String, Uint8List> rawFiles,
+    required String derivedRepoSlug,
+    String? repoNameOverride,
+    String branch = 'gh-pages',
+    void Function(String message)? onProgress,
+  }) async {
+    publishCalls++;
+    if (throwOnPublish) {
+      throw const ApiException('GitHub Pages publish failed');
+    }
+    return CloudflarePublishResult(
+      url: 'https://arash.github.io/my-studio/',
+      verified: true,
+      providerId: 'github-pages',
+      projectName: repoNameOverride ?? 'arash/my-studio',
+      totalFiles: rawFiles.length,
+      uploadedFiles: rawFiles.length,
+    );
+  }
+}
+
+class _StubArvanPublisher extends ArvanCloudPublisher {
+  int publishCalls = 0;
+  bool throwOnPublish = false;
+
+  _StubArvanPublisher({required super.httpClient, required super.secretStore});
+
+  @override
+  Future<ArvanCloudStatus> loadStatus() async => const ArvanCloudStatus(
+    connected: true,
+    bucketName: 'my-bucket',
+    region: 'ir-thr-at1',
+    endpoint: 's3.ir-thr-at1.arvanstorage.ir',
+  );
+
+  @override
+  Future<CloudflarePublishResult> publish({
+    required Map<String, Uint8List> rawFiles,
+    required String derivedBucketSlug,
+    String? bucketNameOverride,
+    String? regionOverride,
+    String? endpointOverride,
+    void Function(String message)? onProgress,
+  }) async {
+    publishCalls++;
+    if (throwOnPublish) {
+      throw const ApiException('ArvanCloud publish failed');
+    }
+    return CloudflarePublishResult(
+      url: 'https://my-bucket.s3.ir-thr-at1.arvanstorage.ir/index.html',
+      verified: true,
+      providerId: 'arvan-cloud',
+      projectName: bucketNameOverride ?? 'my-bucket',
+      totalFiles: rawFiles.length,
+      uploadedFiles: rawFiles.length,
+    );
+  }
+}
+
+class _StubFtpPublisher extends FtpPublisher {
+  int publishCalls = 0;
+  bool throwOnPublish = false;
+
+  _StubFtpPublisher({required super.secretStore});
+
+  @override
+  Future<FtpStatus> loadStatus() async => const FtpStatus(
+    configured: true,
+    host: 'ftp.example.com',
+    port: 21,
+    username: 'site-user',
+    remotePath: '/public_html',
+  );
+
+  @override
+  Future<CloudflarePublishResult> publish({
+    required Map<String, Uint8List> rawFiles,
+    FtpCredentials? overrideCredentials,
+    void Function(String message)? onProgress,
+  }) async {
+    publishCalls++;
+    if (throwOnPublish) {
+      throw const ApiException('FTP publish failed');
+    }
+    return CloudflarePublishResult(
+      url: 'https://ftp.example.com/index.html',
+      verified: true,
+      providerId: 'ftp',
+      projectName: 'ftp.example.com',
+      totalFiles: rawFiles.length,
+      uploadedFiles: rawFiles.length,
+    );
+  }
+}
+
+typedef _PostPublishFixture = ({
+  StudioController ctrl,
+  _FakeGitHubRepoServer server,
+  _StubCloudflareApi cloudflare,
+  _StubGitHubPagesPublisher gitHubPages,
+  _StubArvanPublisher arvan,
+  _StubFtpPublisher ftp,
+});
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -1309,5 +1481,430 @@ void main() {
       expect(controller.hasPendingGitHubAuth, isFalse);
       expect(find.byKey(const ValueKey('gh_account_pill')), findsOneWidget);
     });
+  });
+
+  group('Post-publish private GitHub backup (#13)', () {
+    Future<_PostPublishFixture> fixture({
+      bool configureBackupDestination = true,
+      String siteName = 'Backup Studio',
+    }) async {
+      SharedPreferences.setMockInitialValues({});
+      final server = _FakeGitHubRepoServer();
+      final httpClient = server.createClient();
+      final store = OfflineStore();
+      final secrets = _MemorySecretStore();
+      final cloudflare = _StubCloudflareApi(
+        httpClient: httpClient,
+        store: store,
+      );
+      final gitHubPages = _StubGitHubPagesPublisher(
+        httpClient: httpClient,
+        secretStore: secrets,
+      );
+      final arvan = _StubArvanPublisher(
+        httpClient: httpClient,
+        secretStore: _MemorySecretStore(),
+      );
+      final ftp = _StubFtpPublisher(secretStore: _MemorySecretStore());
+      final ctrl = StudioController(
+        store: store,
+        mediaService: OfflineMediaService(store),
+        api: cloudflare,
+        publishing: PublishingController(
+          api: cloudflare,
+          gitHub: gitHubPages,
+          arvan: arvan,
+          ftp: ftp,
+        ),
+      );
+      await ctrl.init();
+      await ctrl.initializeSite('new-site', siteName: siteName);
+      await ctrl.connectGitHub(
+        token: 'gho_synthetic_oauth_token',
+        repoName: 'arash/my-studio',
+      );
+      if (configureBackupDestination) {
+        await ctrl.selectGitHubBackupRepository('arash/my-studio');
+      }
+      server.mutationRequests.clear();
+      return (
+        ctrl: ctrl,
+        server: server,
+        cloudflare: cloudflare,
+        gitHubPages: gitHubPages,
+        arvan: arvan,
+        ftp: ftp,
+      );
+    }
+
+    String backedUpContent(_PostPublishFixture f) =>
+        utf8.decode(f.server.blobsByPath['backup/studio-content.json']!);
+
+    test(
+      'successful publish backs up the published snapshot to the private destination',
+      () async {
+        final f = await fixture();
+        addTearDown(f.ctrl.dispose);
+        f.ctrl.createPage(title: 'Published Page', slug: 'published-page');
+
+        await f.ctrl.publishCloudflare('production');
+
+        expect(f.cloudflare.publishCalls, 1);
+        expect(f.ctrl.lastPublishResult?.providerId, 'cloudflare-pages');
+        expect(
+          f.ctrl.postPublishBackupStatus,
+          PostPublishBackupStatus.succeeded,
+        );
+        expect(f.ctrl.postPublishBackupError, isNull);
+        expect(f.ctrl.publishError, isNull);
+        expect(f.ctrl.postPublishBackupResult?.projectName, 'arash/my-studio');
+        expect(f.server.mutationRequests, isNotEmpty);
+        expect(backedUpContent(f), contains('Published Page'));
+        expect(f.server.blobsByPath.keys, contains('asan-studio-backup.json'));
+        expect(f.ctrl.lastSuccessfulBackupDestination, 'arash/my-studio');
+      },
+    );
+
+    test('failed publish never starts a backup', () async {
+      final f = await fixture();
+      addTearDown(f.ctrl.dispose);
+      f.cloudflare.throwOnPublish = true;
+      f.ctrl.createPage(title: 'Published Page', slug: 'published-page');
+
+      await f.ctrl.publishCloudflare('production');
+
+      expect(f.cloudflare.publishCalls, 1);
+      expect(f.ctrl.lastPublishResult, isNull);
+      expect(f.ctrl.postPublishBackupStatus, PostPublishBackupStatus.idle);
+      expect(f.ctrl.postPublishBackupResult, isNull);
+      expect(f.ctrl.postPublishBackupError, isNull);
+      expect(f.ctrl.canRetryPostPublishBackup, isFalse);
+      expect(f.server.mutationRequests, isEmpty);
+      expect(
+        f.server.blobsByPath,
+        isNot(contains('backup/studio-content.json')),
+      );
+    });
+
+    test(
+      'missing destination sends nothing, shows the next step, and retry after choosing it does not republish',
+      () async {
+        final f = await fixture(configureBackupDestination: false);
+        addTearDown(f.ctrl.dispose);
+        f.ctrl.createPage(title: 'Published Page', slug: 'published-page');
+
+        await f.ctrl.publishCloudflare('production');
+
+        expect(f.cloudflare.publishCalls, 1);
+        expect(f.ctrl.lastPublishResult?.providerId, 'cloudflare-pages');
+        expect(f.ctrl.publishError, isNull);
+        expect(f.ctrl.postPublishBackupStatus, PostPublishBackupStatus.failed);
+        expect(
+          f.ctrl.postPublishBackupError,
+          contains('Choose a private GitHub backup repository'),
+        );
+        expect(f.ctrl.canRetryPostPublishBackup, isTrue);
+        expect(f.server.mutationRequests, isEmpty);
+        expect(
+          f.server.blobsByPath,
+          isNot(contains('backup/studio-content.json')),
+        );
+
+        await f.ctrl.selectGitHubBackupRepository('arash/my-studio');
+        f.server.mutationRequests.clear();
+        await f.ctrl.retryPostPublishBackup();
+
+        expect(
+          f.cloudflare.publishCalls,
+          1,
+          reason: 'retry must not republish',
+        );
+        expect(
+          f.ctrl.postPublishBackupStatus,
+          PostPublishBackupStatus.succeeded,
+        );
+        expect(backedUpContent(f), contains('Published Page'));
+      },
+    );
+
+    test(
+      'destination that turned public or read-only receives no backup data',
+      () async {
+        for (final scenario in [
+          (
+            name: 'public',
+            breakAccess: (s) => s.isPrivate = false,
+            fixAccess: (s) => s.isPrivate = true,
+            message: 'public',
+          ),
+          (
+            name: 'read-only',
+            breakAccess: (s) => s.canPush = false,
+            fixAccess: (s) => s.canPush = true,
+            message: 'write access',
+          ),
+        ]) {
+          final f = await fixture();
+          addTearDown(f.ctrl.dispose);
+          f.ctrl.createPage(title: 'Published Page', slug: 'published-page');
+          scenario.breakAccess(f.server);
+          f.server.mutationRequests.clear();
+
+          await f.ctrl.publishCloudflare('production');
+
+          expect(f.cloudflare.publishCalls, 1, reason: scenario.name);
+          expect(
+            f.ctrl.lastPublishResult?.providerId,
+            'cloudflare-pages',
+            reason: scenario.name,
+          );
+          expect(
+            f.ctrl.postPublishBackupStatus,
+            PostPublishBackupStatus.failed,
+            reason: scenario.name,
+          );
+          expect(
+            f.ctrl.postPublishBackupError,
+            contains(scenario.message),
+            reason: scenario.name,
+          );
+          expect(f.server.mutationRequests, isEmpty, reason: scenario.name);
+          expect(
+            f.server.blobsByPath,
+            isNot(contains('backup/studio-content.json')),
+            reason: scenario.name,
+          );
+
+          scenario.fixAccess(f.server);
+          await f.ctrl.retryPostPublishBackup();
+          expect(f.cloudflare.publishCalls, 1, reason: scenario.name);
+          expect(
+            f.ctrl.postPublishBackupStatus,
+            PostPublishBackupStatus.succeeded,
+            reason: scenario.name,
+          );
+        }
+      },
+    );
+
+    test(
+      'backup failure after publish retries only the same published snapshot',
+      () async {
+        final f = await fixture();
+        addTearDown(f.ctrl.dispose);
+        f.ctrl.createPage(title: 'Published Page', slug: 'published-page');
+        f.server.denyNextBlobCreate = true;
+
+        await f.ctrl.publishCloudflare('production');
+
+        expect(f.cloudflare.publishCalls, 1);
+        expect(f.ctrl.postPublishBackupStatus, PostPublishBackupStatus.failed);
+        expect(f.ctrl.postPublishBackupError, contains('Grant push access'));
+        expect(
+          f.server.blobsByPath,
+          isNot(contains('backup/studio-content.json')),
+        );
+
+        // Editing afterwards must not change what the retry sends.
+        f.ctrl.createPage(title: 'Later Edit', slug: 'later-edit');
+        await f.ctrl.retryPostPublishBackup();
+
+        expect(
+          f.cloudflare.publishCalls,
+          1,
+          reason: 'retry must not republish',
+        );
+        expect(
+          f.ctrl.postPublishBackupStatus,
+          PostPublishBackupStatus.succeeded,
+        );
+        final snapshot = backedUpContent(f);
+        expect(snapshot, contains('Published Page'));
+        expect(snapshot, isNot(contains('Later Edit')));
+      },
+    );
+
+    test(
+      'unchanged snapshot after a successful backup writes nothing on the next publish',
+      () async {
+        final f = await fixture();
+        addTearDown(f.ctrl.dispose);
+        f.ctrl.createPage(title: 'Published Page', slug: 'published-page');
+
+        await f.ctrl.publishCloudflare('production');
+        expect(
+          f.ctrl.postPublishBackupStatus,
+          PostPublishBackupStatus.succeeded,
+        );
+
+        f.server.mutationRequests.clear();
+        await f.ctrl.publishCloudflare('production');
+
+        expect(f.cloudflare.publishCalls, 2);
+        expect(
+          f.ctrl.postPublishBackupStatus,
+          PostPublishBackupStatus.unchanged,
+        );
+        expect(f.ctrl.postPublishBackupResult?.uploadedFiles, 0);
+        expect(f.server.mutationRequests, isEmpty);
+      },
+    );
+
+    test(
+      'every supported host backs up after publishing through the shared path',
+      () async {
+        for (final host in [
+          'cloudflare-pages',
+          'github-pages',
+          'arvan-cloud',
+          'ftp',
+        ]) {
+          final f = await fixture();
+          addTearDown(f.ctrl.dispose);
+          f.ctrl.createPage(title: 'Host Page', slug: 'host-page');
+
+          switch (host) {
+            case 'github-pages':
+              await f.ctrl.publishGitHub(repoName: 'arash/my-studio');
+              expect(f.gitHubPages.publishCalls, 1, reason: host);
+            case 'arvan-cloud':
+              await f.ctrl.publishArvan();
+              expect(f.arvan.publishCalls, 1, reason: host);
+            case 'ftp':
+              await f.ctrl.publishFtp();
+              expect(f.ftp.publishCalls, 1, reason: host);
+            default:
+              await f.ctrl.publishCloudflare('production');
+              expect(f.cloudflare.publishCalls, 1, reason: host);
+          }
+
+          expect(f.ctrl.lastPublishResult?.providerId, host, reason: host);
+          expect(
+            f.ctrl.postPublishBackupStatus,
+            PostPublishBackupStatus.succeeded,
+            reason: host,
+          );
+          expect(f.ctrl.publishError, isNull, reason: host);
+          expect(backedUpContent(f), contains('Host Page'), reason: host);
+        }
+      },
+    );
+
+    test(
+      'post-publish backup still refuses to overwrite protected theme source files (#12)',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final server = _FakeGitHubRepoServer();
+        final marker = Uint8List.fromList(utf8.encode('{"sourceMarker":true}'));
+        server.seedFiles({
+          'theme.json': Uint8List.fromList(
+            utf8.encode(
+              jsonEncode({
+                'id': 'collide-theme',
+                'name': 'Collide Theme',
+                'version': '1.0.0',
+                'studioContractVersion': '1',
+              }),
+            ),
+          ),
+          'hugo.toml': Uint8List.fromList(utf8.encode("baseURL = '/'\n")),
+          'layouts/index.html': Uint8List.fromList(
+            utf8.encode('<html>Collide Theme</html>'),
+          ),
+          'backup/studio-content.json': marker,
+        });
+        final httpClient = server.createClient();
+        final store = OfflineStore();
+        final cloudflare = _StubCloudflareApi(
+          httpClient: httpClient,
+          store: store,
+        );
+        final ctrl = StudioController(
+          store: store,
+          mediaService: OfflineMediaService(store),
+          api: cloudflare,
+          publishing: PublishingController(
+            api: cloudflare,
+            gitHub: _StubGitHubPagesPublisher(
+              httpClient: httpClient,
+              secretStore: _MemorySecretStore(),
+            ),
+          ),
+        );
+        addTearDown(ctrl.dispose);
+        await ctrl.init();
+        await ctrl.initializeSite('new-site', siteName: 'Overlap Studio');
+        await ctrl.connectGitHub(
+          token: 'gho_synthetic_oauth_token',
+          repoName: 'arash/my-studio',
+        );
+        await ctrl.importThemeFromGitHub(repoFullName: 'arash/my-studio');
+        expect(ctrl.gitHubBackupRepositoryName, 'arash/my-studio');
+        server.mutationRequests.clear();
+
+        await ctrl.publishCloudflare('production');
+
+        expect(cloudflare.publishCalls, 1);
+        expect(ctrl.lastPublishResult?.providerId, 'cloudflare-pages');
+        expect(ctrl.postPublishBackupStatus, PostPublishBackupStatus.failed);
+        expect(ctrl.postPublishBackupError, contains('theme source'));
+        expect(server.mutationRequests, isEmpty);
+        expect(server.blobsByPath['backup/studio-content.json'], marker);
+      },
+    );
+
+    testWidgets(
+      'PublishScreen shows backup result separately with a backup-only retry',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 960);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+
+        final f = await fixture();
+        addTearDown(f.ctrl.dispose);
+        f.ctrl.createPage(title: 'Published Page', slug: 'published-page');
+        f.server.denyNextBlobCreate = true;
+        await f.ctrl.publishCloudflare('production');
+        expect(f.ctrl.postPublishBackupStatus, PostPublishBackupStatus.failed);
+
+        await tester.pumpWidget(StudioAdminApp(controller: f.ctrl));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Publish').first);
+        await tester.pumpAndSettle();
+
+        final section = find.byKey(
+          const ValueKey('post_publish_backup_result'),
+        );
+        await tester.ensureVisible(section);
+        await tester.pumpAndSettle();
+        expect(section, findsOneWidget);
+        expect(find.textContaining('Private GitHub Backup'), findsWidgets);
+        expect(find.textContaining('Grant push access'), findsWidgets);
+
+        final retry = find.byKey(
+          const ValueKey('post_publish_backup_retry_btn'),
+        );
+        expect(retry, findsOneWidget);
+        await tester.ensureVisible(retry);
+        await tester.pumpAndSettle();
+        await tester.tap(retry);
+        await tester.pumpAndSettle();
+
+        expect(
+          f.cloudflare.publishCalls,
+          1,
+          reason: 'UI retry must not republish',
+        );
+        expect(
+          f.ctrl.postPublishBackupStatus,
+          PostPublishBackupStatus.succeeded,
+        );
+        expect(backedUpContent(f), contains('Published Page'));
+        expect(
+          find.byKey(const ValueKey('post_publish_backup_retry_btn')),
+          findsNothing,
+        );
+      },
+    );
   });
 }

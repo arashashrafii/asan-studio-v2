@@ -723,6 +723,14 @@ const Map<String, String> enStrings = {
   'publish.resultDestination': 'Destination: {name}',
   'publish.resultTitle': 'Publish Result',
   'publish.resultDefaultMsg': 'Site published successfully.',
+  'publish.backupAfterPublishTitle': 'Private GitHub Backup',
+  'publish.backupAfterPublishSuccess':
+      'Project snapshot backed up to {repo} after publishing.',
+  'publish.backupAfterPublishUnchanged':
+      'Project snapshot unchanged since the last successful backup; no additional files were written.',
+  'publish.backupAfterPublishFailed':
+      'The site was published, but the private GitHub backup did not complete. Fix the problem below and retry only the backup — the site will not be published again.',
+  'publish.backupRetryBtn': 'Retry Backup Only',
   'publish.statTotal': 'Total files: {count}',
   'publish.statUploaded': 'Uploaded: {count}',
   'publish.statUnchanged': 'Unchanged: {count}',
