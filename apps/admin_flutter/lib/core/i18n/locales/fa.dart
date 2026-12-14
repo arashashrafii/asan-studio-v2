@@ -796,6 +796,9 @@ const Map<String, String> faStrings = {
   'github.accountLabel': 'حساب گیت‌هاب',
   'github.switchAccount': 'تغییر حساب',
   'github.repositoriesLabel': 'مخزن',
+  'github.backupDestinationHint':
+      'یک مخزن خصوصی موجود انتخاب کنید که حساب شما دسترسی نوشتن به آن دارد.',
+  'github.backupViaSettingsBtn': 'تنظیم نسخه پشتیبان خصوصی در تنظیمات',
   'github.newRepoNameLabel': 'نام مخزن جدید',
   'github.createRepoBtn': 'ساخت مخزن جدید',
   'github.syncHeading': 'همگام‌سازی با گیت‌هاب',

@@ -16,6 +16,7 @@ class InstalledTheme {
   final String? bundleSha256;
   final String? sampleUrl;
   final String? repository;
+  final String sourceSubdirectory;
   final Map<String, String> tokens;
   final Uint8List? previewBytes;
 
@@ -36,6 +37,7 @@ class InstalledTheme {
     this.bundleSha256,
     this.sampleUrl,
     this.repository,
+    this.sourceSubdirectory = '',
     this.tokens = const {
       'background': '#f5f2eb',
       'foreground': '#272b27',
@@ -117,6 +119,10 @@ class InstalledTheme {
       bundleSha256: (json['bundleSha256'] as String?)?.trim(),
       sampleUrl: (json['sample'] as String?)?.trim(),
       repository: (json['repository'] as String?)?.trim(),
+      sourceSubdirectory: ((json['sourceSubdirectory'] as String?) ?? '')
+          .trim()
+          .replaceAll('\\', '/')
+          .replaceAll(RegExp(r'^/+|/+$'), ''),
       tokens: tokens.isEmpty ? bundledAsanStarterTheme.tokens : tokens,
       previewBytes: previewBytes,
     );
@@ -139,6 +145,8 @@ class InstalledTheme {
     if (previewUrl != null && previewUrl!.isNotEmpty) 'previewUrl': previewUrl,
     if (sampleUrl != null && sampleUrl!.isNotEmpty) 'sample': sampleUrl,
     if (repository != null && repository!.isNotEmpty) 'repository': repository,
+    if (sourceSubdirectory.isNotEmpty)
+      'sourceSubdirectory': sourceSubdirectory,
     if (tokens.isNotEmpty) 'tokens': tokens,
   };
 
@@ -163,6 +171,7 @@ class InstalledTheme {
     bundleSha256: bundleSha256 ?? this.bundleSha256,
     sampleUrl: sampleUrl,
     repository: repository,
+    sourceSubdirectory: sourceSubdirectory,
     tokens: tokens,
     previewBytes: previewBytes,
   );

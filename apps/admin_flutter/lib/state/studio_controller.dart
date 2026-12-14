@@ -133,6 +133,8 @@ class StudioController extends ChangeNotifier {
   String get selectedPublishProviderId => publishing.selectedProviderId;
   CloudflareStatus? get cloudflareStatus => publishing.cloudflareStatus;
   GitHubPagesStatus? get gitHubStatus => publishing.gitHubStatus;
+  String? get gitHubBackupRepositoryName =>
+      publishing.gitHubBackupRepositoryName;
   GitHubRepoSyncStatus? get gitHubSyncStatus => publishing.gitHubSyncStatus;
   ArvanCloudStatus? get arvanStatus => publishing.arvanStatus;
   FtpStatus? get ftpStatus => publishing.ftpStatus;
@@ -471,6 +473,14 @@ class StudioController extends ChangeNotifier {
   Future<List<GitHubRepoSummary>> listGitHubRepositories() =>
       publishing.listGitHubRepositories();
 
+  Future<GitHubRepoSummary> verifyGitHubBackupRepository(String repoName) =>
+      publishing.verifyGitHubBackupRepository(repoName);
+
+  Future<void> selectGitHubBackupRepository(String repoName) async {
+    await publishing.selectGitHubBackupRepository(repoName);
+    notifyListeners();
+  }
+
   Future<List<GitHubRepoSummary>> listGitHubRepositoriesForUser(
     String username,
   ) => publishing.listGitHubRepositoriesForUser(username);
@@ -496,20 +506,39 @@ class StudioController extends ChangeNotifier {
     if (api is! StudioApiClient) {
       throw const ApiException('Custom theme import is unavailable.');
     }
+    final normalizedRepo = GitHubPagesPublisher.normalizeRepoReference(
+      repoFullName,
+      defaultOwner: gitHubStatus?.username,
+    );
     final files = await publishing.fetchGitHubRepoThemeFiles(
       repoFullName: repoFullName,
       branch: branch,
       subdirectory: subdirectory,
     );
-    final normalizedRepo = GitHubPagesPublisher.normalizeRepoReference(
-      repoFullName,
-      defaultOwner: gitHubStatus?.username,
-    );
+    var sourceCanBeBackupDestination = false;
+    if (gitHubBackupRepositoryName == null && publishing.hasGitHubToken) {
+      try {
+        final source = await publishing.verifyGitHubBackupRepository(
+          normalizedRepo,
+        );
+        sourceCanBeBackupDestination = source.isPrivate && source.canPush;
+      } on ApiException {
+        // Public or read-only themes remain importable; they simply cannot
+        // become the backup destination automatically.
+      }
+    }
     final client = api as StudioApiClient;
     final imported = await client.importCustomThemeFiles(
       files,
       repository: normalizedRepo,
+      sourceSubdirectory: (subdirectory ?? '')
+          .trim()
+          .replaceAll('\\', '/')
+          .replaceAll(RegExp(r'^/+|/+$'), ''),
     );
+    if (sourceCanBeBackupDestination && gitHubBackupRepositoryName == null) {
+      await publishing.selectGitHubBackupRepository(normalizedRepo);
+    }
     return _finalizeImportedTheme(imported, applyImmediately: applyImmediately);
   }
 
@@ -2025,10 +2054,23 @@ class StudioController extends ChangeNotifier {
     String? repoName,
     String branch = 'main',
     String? commitMessage,
-    bool createPrivate = false,
   }) async {
     final targetTheme = theme ?? _selectedTheme;
     final backupFiles = await buildGitHubSyncFiles(theme: targetTheme);
+
+    if (!publishing.hasGitHubToken) {
+      throw const ApiException(
+        'Sign in with GitHub to choose a private backup repository with write access.',
+      );
+    }
+    final targetRepo = (repoName?.trim().isNotEmpty ?? false)
+        ? repoName!.trim()
+        : gitHubBackupRepositoryName;
+    if (targetRepo == null || targetRepo.trim().isEmpty) {
+      throw const ApiException(
+        'Choose a private GitHub backup repository with write access first.',
+      );
+    }
 
     _busy = true;
     notifyListeners();
@@ -2037,35 +2079,68 @@ class StudioController extends ChangeNotifier {
       final effectiveMsg = (commitMessage != null && commitMessage.trim().isNotEmpty)
           ? commitMessage.trim()
           : 'Update theme source & site data via Asan Studio';
-      final result = publishing.hasGitHubToken
-          ? await publishing.backupGitHub(
+      // When the backup destination is also the theme source repository,
+      // theme source paths must never be overwritten or pruned by backup
+      // writes. Known subdirectory imports map to exact source paths;
+      // older imports without a recorded subdirectory protect both the
+      // repository-root layout and the standard themes/<id>/ layout.
+      Set<String>? protectedRepoPaths;
+      final sourceRepository = targetTheme.repository?.trim() ?? '';
+      if (sourceRepository.isNotEmpty) {
+        try {
+          final normalizedSource = GitHubPagesPublisher.normalizeRepoReference(
+            sourceRepository,
+            defaultOwner: gitHubStatus?.username,
+          );
+          final normalizedDest = GitHubPagesPublisher.normalizeRepoReference(
+            targetRepo,
+            defaultOwner: gitHubStatus?.username,
+          );
+          if (normalizedSource.toLowerCase() ==
+              normalizedDest.toLowerCase()) {
+            Map<String, Uint8List> bundleFiles = const {};
+            try {
+              bundleFiles = await readInstalledThemeFiles(targetTheme.id);
+            } catch (_) {}
+            final relPaths = bundleFiles.isEmpty
+                ? const {'theme.json'}
+                : bundleFiles.keys.toSet();
+            final sub = targetTheme.sourceSubdirectory
+                .trim()
+                .replaceAll('\\', '/')
+                .replaceAll(RegExp(r'^/+|/+$'), '');
+            protectedRepoPaths = <String>{};
+            for (final relPath in relPaths) {
+              if (sub.isNotEmpty) {
+                protectedRepoPaths.add('$sub/$relPath');
+              } else {
+                protectedRepoPaths.add(relPath);
+                protectedRepoPaths.add('themes/${targetTheme.id}/$relPath');
+              }
+            }
+          }
+        } catch (_) {
+          protectedRepoPaths = null;
+        }
+      }
+      final result = await publishing.backupGitHub(
               files: backupFiles,
               derivedRepoSlug: _cloudflareProjectName(siteTitle),
-              repoNameOverride: repoName,
+              repoNameOverride: targetRepo,
               branch: branch,
               commitMessage: effectiveMsg,
-              createPrivate: createPrivate,
               pruneThemePrefix: 'themes/${targetTheme.id}',
+              protectedRepoPaths: protectedRepoPaths,
               onProgress: notifyListeners,
-            )
-          : await _aiService.backupGitHubFallback(
-              googleEmail: _accountEmail?.trim() ?? '',
-              githubUsername: gitHubStatus?.username,
-              siteName: siteTitle,
-              repoName: repoName,
-              branch: branch,
-              files: backupFiles,
             );
-      if (publishing.hasGitHubToken) {
-        try {
-          await publishing.inspectGitHubSyncStatus(
-            derivedRepoSlug: _cloudflareProjectName(siteTitle),
-            repoNameOverride: result.projectName ?? repoName,
-            branch: branch,
-            localFiles: backupFiles,
-          );
-        } catch (_) {}
-      }
+      try {
+        await publishing.inspectGitHubSyncStatus(
+          derivedRepoSlug: _cloudflareProjectName(siteTitle),
+          repoNameOverride: result.projectName ?? targetRepo,
+          branch: branch,
+          localFiles: backupFiles,
+        );
+      } catch (_) {}
       await _record('backup', 'GitHub (${result.projectName ?? 'repo'})');
       showMessage(
         result.message ??

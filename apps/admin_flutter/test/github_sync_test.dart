@@ -92,7 +92,23 @@ class _FakeGitHubRepoServer {
   final Map<String, Uint8List> blobsBySha = {};
   bool repoExists = true;
   bool isPrivate = true;
+  bool canPush = true;
+  bool revokePushOnMutationCheck = false;
+  int repoMetadataReads = 0;
+  final List<String> mutationRequests = [];
   bool denyNextBlobCreate = false;
+  final Map<String, Uint8List> altThemeFiles = {};
+  final Map<String, Uint8List> altBlobsBySha = {};
+
+  void seedAltThemeFiles(Map<String, Uint8List> files) {
+    altThemeFiles.clear();
+    altBlobsBySha.clear();
+    files.forEach((path, bytes) {
+      final sha = IncrementalPublishHelper.computeGitBlobSha1(bytes);
+      altThemeFiles[path] = bytes;
+      altBlobsBySha[sha] = bytes;
+    });
+  }
   String commitSha = 'commit-initial';
   String commitMessage = 'Initial Asan Studio commit';
   String treeSha = 'tree-initial';
@@ -113,6 +129,64 @@ class _FakeGitHubRepoServer {
     return MockClient((req) async {
       final path = req.url.path;
       final method = req.method.toUpperCase();
+      if ((method == 'POST' || method == 'PUT' || method == 'PATCH') &&
+          (path.startsWith('/repos/') ||
+              path == '/user/repos' ||
+              path.startsWith('/orgs/'))) {
+        mutationRequests.add('$method $path');
+      }
+
+      if (path.startsWith('/repos/$owner/other-theme')) {
+        if (method == 'GET' && path == '/repos/$owner/other-theme') {
+          return http.Response(
+            jsonEncode({
+              'full_name': '$owner/other-theme',
+              'name': 'other-theme',
+              'private': true,
+              'permissions': {'push': true},
+              'default_branch': branch,
+              'html_url': 'https://github.com/$owner/other-theme',
+              'owner': {'login': owner},
+            }),
+            200,
+          );
+        }
+        if (method == 'GET' &&
+            path.startsWith('/repos/$owner/other-theme/git/trees/')) {
+          return http.Response(
+            jsonEncode({
+              'sha': treeSha,
+              'tree': [
+                for (final entry in altThemeFiles.entries)
+                  {
+                    'path': entry.key,
+                    'type': 'blob',
+                    'size': entry.value.length,
+                    'sha': IncrementalPublishHelper.computeGitBlobSha1(entry.value),
+                  },
+              ],
+            }),
+            200,
+          );
+        }
+        if (method == 'GET' &&
+            path.startsWith('/repos/$owner/other-theme/git/blobs/')) {
+          final sha = path.split('/').last;
+          final bytes = altBlobsBySha[sha];
+          if (bytes == null) {
+            return http.Response(jsonEncode({'message': 'Blob not found'}), 404);
+          }
+          return http.Response(
+            jsonEncode({
+              'sha': sha,
+              'encoding': 'base64',
+              'content': base64Encode(bytes),
+            }),
+            200,
+          );
+        }
+        return http.Response(jsonEncode({'message': 'Unhandled: $method $path'}), 404);
+      }
 
       if (method == 'GET' && path == '/user') {
         return http.Response(jsonEncode({'login': owner}), 200);
@@ -125,6 +199,7 @@ class _FakeGitHubRepoServer {
               'full_name': '$owner/$repo',
               'name': repo,
               'private': isPrivate,
+              'permissions': {'push': canPush},
               'default_branch': branch,
               'html_url': 'https://github.com/$owner/$repo',
               'owner': {'login': owner},
@@ -134,6 +209,7 @@ class _FakeGitHubRepoServer {
         );
       }
       if (method == 'GET' && path == '/repos/$owner/$repo') {
+        repoMetadataReads++;
         if (!repoExists) {
           return http.Response(jsonEncode({'message': 'Not Found'}), 404);
         }
@@ -142,6 +218,10 @@ class _FakeGitHubRepoServer {
             'full_name': '$owner/$repo',
             'name': repo,
             'private': isPrivate,
+            'permissions': {
+              'push': canPush &&
+                  !(revokePushOnMutationCheck && repoMetadataReads >= 2),
+            },
             'default_branch': branch,
             'html_url': 'https://github.com/$owner/$repo',
           }),
@@ -157,6 +237,7 @@ class _FakeGitHubRepoServer {
             'full_name': '$owner/${body['name']}',
             'name': body['name'],
             'private': isPrivate,
+            'permissions': {'push': canPush},
             'default_branch': branch,
             'html_url': 'https://github.com/$owner/${body['name']}',
           }),
@@ -344,7 +425,13 @@ void main() {
           derivedRepoSlug: 'my-studio',
           repoNameOverride: 'arash/my-studio',
         ),
-        throwsA(isA<ApiException>()),
+        throwsA(
+          isA<ApiException>().having(
+            (error) => error.message,
+            'message',
+            contains('Grant push access'),
+          ),
+        ),
       );
       expect(server.blobsByPath.keys.toSet(), originalPaths);
       expect(server.blobsByPath['backup/studio-content.json'], priorBackup);
@@ -393,19 +480,27 @@ void main() {
       expect(missingStatus.repoExists, isFalse);
       expect(missingStatus.localChangedCount, 2);
 
-      // Push initial state with custom commit message & private flag.
-      final pushRes = await publisher.backupSourceAndData(
-        files: localFiles,
-        derivedRepoSlug: 'my-studio',
-        repoNameOverride: 'arash/my-studio',
-        branch: 'main',
-        commitMessage: 'First commit from Asan Studio',
-        createPrivate: true,
+      await expectLater(
+        publisher.backupSourceAndData(
+          files: localFiles,
+          derivedRepoSlug: 'my-studio',
+          repoNameOverride: 'arash/my-studio',
+          branch: 'main',
+          commitMessage: 'First commit from Asan Studio',
+        ),
+        throwsA(
+          isA<ApiException>().having(
+            (error) => error.message,
+            'message',
+            contains('not found'),
+          ),
+        ),
       );
-      expect(pushRes.uploadedFiles, 2);
-      expect(server.isPrivate, isTrue);
-      expect(server.commitMessage, 'First commit from Asan Studio');
+      expect(server.repoExists, isFalse);
+      expect(server.mutationRequests, isEmpty);
 
+      server.repoExists = true;
+      server.seedFiles(localFiles);
       final syncedStatus = await publisher.inspectRepoSyncStatus(
         derivedRepoSlug: 'my-studio',
         repoNameOverride: 'arash/my-studio',
@@ -416,7 +511,7 @@ void main() {
       expect(syncedStatus.branchExists, isTrue);
       expect(syncedStatus.localChangedCount, 0);
       expect(syncedStatus.localUnchangedCount, 2);
-      expect(syncedStatus.lastCommitMessage, 'First commit from Asan Studio');
+      expect(syncedStatus.lastCommitMessage, 'Initial Asan Studio commit');
 
       // Modify 1 local file and add 1 file -> changedCount == 2, unchangedCount == 1
       final updatedLocal = <String, Uint8List>{
@@ -432,6 +527,430 @@ void main() {
       );
       expect(dirtyStatus.localChangedCount, 2);
       expect(dirtyStatus.localUnchangedCount, 1);
+    });
+
+    test('backup fails closed for public, read-only, missing, or newly revoked destinations', () async {
+      final scenarios = <({String name, void Function(_FakeGitHubRepoServer) configure})>[
+        (name: 'public', configure: (server) => server.isPrivate = false),
+        (name: 'read-only', configure: (server) => server.canPush = false),
+        (name: 'missing', configure: (server) => server.repoExists = false),
+        (
+          name: 'permission revoked before first mutation',
+          configure: (server) => server.revokePushOnMutationCheck = true,
+        ),
+      ];
+      for (final scenario in scenarios) {
+        SharedPreferences.setMockInitialValues({});
+        final server = _FakeGitHubRepoServer();
+        server.seedFiles({
+          'README.md': Uint8List.fromList(utf8.encode('existing')),
+        });
+        scenario.configure(server);
+        final publisher = GitHubPagesPublisher(
+          httpClient: server.createClient(),
+          secretStore: _MemorySecretStore(),
+        );
+        await publisher.connect(
+          token: 'gho_synthetic_oauth_token',
+          repoName: 'arash/my-studio',
+        );
+
+        await expectLater(
+          publisher.backupSourceAndData(
+            files: {
+              'themes/current/theme.json': Uint8List.fromList(
+                utf8.encode('{"id":"current"}'),
+              ),
+              'backup/studio-content.json': Uint8List.fromList(
+                utf8.encode('{"snapshot":"new"}'),
+              ),
+            },
+            derivedRepoSlug: 'my-studio',
+            repoNameOverride: 'arash/my-studio',
+          ),
+          throwsA(isA<ApiException>()),
+          reason: scenario.name,
+        );
+        expect(server.mutationRequests, isEmpty, reason: scenario.name);
+      }
+    });
+
+    test('publishing selection alone does not set backup destination', () async {
+      SharedPreferences.setMockInitialValues({
+        'studio-github-repo-v1': 'arash/publishing-site',
+      });
+      final server = _FakeGitHubRepoServer();
+      final publisher = GitHubPagesPublisher(
+        httpClient: server.createClient(),
+        secretStore: _MemorySecretStore(),
+      );
+      await publisher.connect(token: 'gho_synthetic_oauth_token');
+      await publisher.loadStatus();
+      expect(publisher.backupRepositoryName, isNull);
+      await expectLater(
+        publisher.backupSourceAndData(
+          files: {
+            'backup/studio-content.json': Uint8List.fromList(
+              utf8.encode('{"snapshot":"new"}'),
+            ),
+          },
+          derivedRepoSlug: 'publishing-site',
+        ),
+        throwsA(
+          isA<ApiException>().having(
+            (error) => error.message,
+            'message',
+            contains('Choose a private GitHub backup repository'),
+          ),
+        ),
+      );
+      expect(server.mutationRequests, isEmpty);
+
+      await publisher.selectBackupRepository('arash/my-studio');
+      await publisher.selectRepository('arash/publishing-site');
+      expect(publisher.backupRepositoryName, 'arash/my-studio');
+      expect((await publisher.loadStatus()).repoName, 'arash/publishing-site');
+      expect(publisher.backupRepositoryName, 'arash/my-studio');
+
+      server.isPrivate = false;
+      await expectLater(
+        publisher.selectBackupRepository('arash/my-studio'),
+        throwsA(
+          isA<ApiException>().having(
+            (error) => error.message,
+            'message',
+            contains('public'),
+          ),
+        ),
+      );
+      server.isPrivate = true;
+      server.canPush = false;
+      await expectLater(
+        publisher.selectBackupRepository('arash/my-studio'),
+        throwsA(
+          isA<ApiException>().having(
+            (error) => error.message,
+            'message',
+            contains('write access'),
+          ),
+        ),
+      );
+    });
+
+    test('public theme source does not bind backup; private source binds once and a later import from another repo does not redirect it', () async {
+      SharedPreferences.setMockInitialValues({});
+      final server = _FakeGitHubRepoServer();
+      Map<String, Uint8List> themeFiles(String id, String name) => {
+            'theme.json': Uint8List.fromList(
+              utf8.encode(
+                jsonEncode({
+                  'id': id,
+                  'name': name,
+                  'version': '1.0.0',
+                  'studioContractVersion': '1',
+                }),
+              ),
+            ),
+            'hugo.toml': Uint8List.fromList(utf8.encode("baseURL = '/'\n")),
+            'layouts/index.html': Uint8List.fromList(
+              utf8.encode('<html>$name</html>'),
+            ),
+          };
+      server.isPrivate = false;
+      server.seedFiles(themeFiles('pub-theme', 'Pub Theme'));
+      server.seedAltThemeFiles(themeFiles('alt-theme', 'Alt Theme'));
+
+      final httpClient = server.createClient();
+      final store = OfflineStore();
+      final pub = GitHubPagesPublisher(
+        httpClient: httpClient,
+        secretStore: _MemorySecretStore(),
+      );
+      final ctrl = StudioController(
+        store: store,
+        mediaService: OfflineMediaService(store),
+        api: StudioApiClient(httpClient: httpClient, store: store),
+        publishing: PublishingController(
+          api: StudioApiClient(httpClient: httpClient, store: store),
+          gitHub: pub,
+        ),
+      );
+      await ctrl.init();
+      await ctrl.initializeSite('new-site', siteName: 'Bind Studio');
+      await ctrl.connectGitHub(
+        token: 'gho_synthetic_oauth_token',
+        repoName: 'arash/my-studio',
+      );
+      expect(ctrl.gitHubBackupRepositoryName, isNull);
+
+      // Public source: import succeeds but never becomes the backup destination.
+      final pubImported = await ctrl.importThemeFromGitHub(
+        repoFullName: 'arash/my-studio',
+      );
+      expect(pubImported.id, 'pub-theme');
+      expect(ctrl.gitHubBackupRepositoryName, isNull);
+
+      // Same source now private+writable: successful import binds it.
+      server.isPrivate = true;
+      await ctrl.importThemeFromGitHub(repoFullName: 'arash/my-studio');
+      expect(ctrl.gitHubBackupRepositoryName, 'arash/my-studio');
+
+      // A later import from a different private writable repo must not
+      // silently redirect the already selected backup destination.
+      final altImported = await ctrl.importThemeFromGitHub(
+        repoFullName: 'arash/other-theme',
+      );
+      expect(altImported.id, 'alt-theme');
+      expect(ctrl.gitHubBackupRepositoryName, 'arash/my-studio');
+    });
+
+    test('backup refuses to overwrite or prune protected theme source files, but allows identical overlap', () async {
+      Uint8List bytes(String value) => Uint8List.fromList(utf8.encode(value));
+
+      Future<GitHubPagesPublisher> connectedPublisher(
+        _FakeGitHubRepoServer server,
+      ) async {
+        final publisher = GitHubPagesPublisher(
+          httpClient: server.createClient(),
+          secretStore: _MemorySecretStore(),
+        );
+        await publisher.connect(
+          token: 'gho_synthetic_oauth_token',
+          repoName: 'arash/my-studio',
+        );
+        return publisher;
+      }
+
+      // 1) Diverged overlap (subdir import layout themes/<id>/): the backup
+      // would overwrite a protected source file -> fail closed, no writes.
+      {
+        SharedPreferences.setMockInitialValues({});
+        final server = _FakeGitHubRepoServer();
+        server.seedFiles({
+          'themes/mytheme/theme.json': bytes('{"id":"mytheme","v":1}'),
+          'themes/mytheme/layouts/index.html': bytes('<html>source</html>'),
+        });
+        final publisher = await connectedPublisher(server);
+        await expectLater(
+          publisher.backupSourceAndData(
+            files: {
+              'themes/mytheme/theme.json': bytes('{"id":"mytheme","v":2}'),
+              'backup/studio-content.json': bytes('{"snapshot":1}'),
+            },
+            derivedRepoSlug: 'my-studio',
+            repoNameOverride: 'arash/my-studio',
+            pruneThemePrefix: 'themes/mytheme',
+            protectedRepoPaths: {
+              'themes/mytheme/theme.json',
+              'themes/mytheme/layouts/index.html',
+            },
+          ),
+          throwsA(
+            isA<ApiException>().having(
+              (error) => error.message,
+              'message',
+              contains('theme source'),
+            ),
+          ),
+        );
+        expect(server.mutationRequests, isEmpty);
+        expect(
+          utf8.decode(server.blobsByPath['themes/mytheme/theme.json']!),
+          '{"id":"mytheme","v":1}',
+        );
+      }
+
+      // 2) Prune overlap: a protected source file under the prune prefix
+      // that is absent from the backup payload must not be deleted.
+      {
+        SharedPreferences.setMockInitialValues({});
+        final server = _FakeGitHubRepoServer();
+        server.seedFiles({
+          'themes/mytheme/theme.json': bytes('{"id":"mytheme"}'),
+          'themes/mytheme/stale-source.txt': bytes('keep me'),
+        });
+        final publisher = await connectedPublisher(server);
+        await expectLater(
+          publisher.backupSourceAndData(
+            files: {
+              'themes/mytheme/theme.json': bytes('{"id":"mytheme"}'),
+              'backup/studio-content.json': bytes('{"snapshot":1}'),
+            },
+            derivedRepoSlug: 'my-studio',
+            repoNameOverride: 'arash/my-studio',
+            pruneThemePrefix: 'themes/mytheme',
+            protectedRepoPaths: {
+              'themes/mytheme/theme.json',
+              'themes/mytheme/stale-source.txt',
+            },
+          ),
+          throwsA(
+            isA<ApiException>().having(
+              (error) => error.message,
+              'message',
+              contains('theme source'),
+            ),
+          ),
+        );
+        expect(server.mutationRequests, isEmpty);
+        expect(
+          utf8.decode(server.blobsByPath['themes/mytheme/stale-source.txt']!),
+          'keep me',
+        );
+      }
+
+      // 3) Identical overlap: source files already match the backup payload,
+      // so the push proceeds and leaves them byte-identical while writing
+      // the backup-only paths.
+      {
+        SharedPreferences.setMockInitialValues({});
+        final server = _FakeGitHubRepoServer();
+        server.seedFiles({
+          'themes/mytheme/theme.json': bytes('{"id":"mytheme"}'),
+          'themes/mytheme/layouts/index.html': bytes('<html>source</html>'),
+        });
+        final publisher = await connectedPublisher(server);
+        final result = await publisher.backupSourceAndData(
+          files: {
+            'themes/mytheme/theme.json': bytes('{"id":"mytheme"}'),
+            'themes/mytheme/layouts/index.html': bytes('<html>source</html>'),
+            'backup/studio-content.json': bytes('{"snapshot":1}'),
+            'asan-studio-backup.json': bytes('{"manifest":1}'),
+          },
+          derivedRepoSlug: 'my-studio',
+          repoNameOverride: 'arash/my-studio',
+          pruneThemePrefix: 'themes/mytheme',
+          protectedRepoPaths: {
+            'themes/mytheme/theme.json',
+            'themes/mytheme/layouts/index.html',
+          },
+        );
+        expect(result.verified, isTrue);
+        expect(
+          utf8.decode(server.blobsByPath['themes/mytheme/theme.json']!),
+          '{"id":"mytheme"}',
+        );
+        expect(
+          utf8.decode(server.blobsByPath['themes/mytheme/layouts/index.html']!),
+          '<html>source</html>',
+        );
+        expect(
+          utf8.decode(server.blobsByPath['backup/studio-content.json']!),
+          '{"snapshot":1}',
+        );
+        expect(
+          utf8.decode(server.blobsByPath['asan-studio-backup.json']!),
+          '{"manifest":1}',
+        );
+      }
+    });
+
+    test('same-repo backup fails closed on root backup-path collision and backs up beside a clean root import', () async {
+      Map<String, Uint8List> rootThemeFiles(String id, String name) => {
+            'theme.json': Uint8List.fromList(
+              utf8.encode(
+                jsonEncode({
+                  'id': id,
+                  'name': name,
+                  'version': '1.0.0',
+                  'studioContractVersion': '1',
+                }),
+              ),
+            ),
+            'hugo.toml': Uint8List.fromList(utf8.encode("baseURL = '/'\n")),
+            'layouts/index.html': Uint8List.fromList(
+              utf8.encode('<html>$name</html>'),
+            ),
+          };
+
+      Future<({StudioController ctrl, _FakeGitHubRepoServer server})>
+          controllerFor(Map<String, Uint8List> seed) async {
+        SharedPreferences.setMockInitialValues({});
+        final server = _FakeGitHubRepoServer()..seedFiles(seed);
+        final httpClient = server.createClient();
+        final store = OfflineStore();
+        final pub = GitHubPagesPublisher(
+          httpClient: httpClient,
+          secretStore: _MemorySecretStore(),
+        );
+        final ctrl = StudioController(
+          store: store,
+          mediaService: OfflineMediaService(store),
+          api: StudioApiClient(httpClient: httpClient, store: store),
+          publishing: PublishingController(
+            api: StudioApiClient(httpClient: httpClient, store: store),
+            gitHub: pub,
+          ),
+        );
+        await ctrl.init();
+        await ctrl.initializeSite('new-site', siteName: 'Overlap Studio');
+        await ctrl.connectGitHub(
+          token: 'gho_synthetic_oauth_token',
+          repoName: 'arash/my-studio',
+        );
+        return (ctrl: ctrl, server: server);
+      }
+
+      // A root source file literally at backup/studio-content.json overlaps
+      // the backup output path when the same repo is the destination.
+      {
+        final marker = Uint8List.fromList(
+          utf8.encode('{"sourceMarker":true}'),
+        );
+        final seeded = rootThemeFiles('collide-theme', 'Collide Theme');
+        seeded['backup/studio-content.json'] = marker;
+        final fixture = await controllerFor(seeded);
+        await fixture.ctrl.importThemeFromGitHub(
+          repoFullName: 'arash/my-studio',
+        );
+        expect(fixture.ctrl.gitHubBackupRepositoryName, 'arash/my-studio');
+
+        await expectLater(
+          fixture.ctrl.backupThemeAndDataToGitHub(),
+          throwsA(
+            isA<ApiException>().having(
+              (error) => error.message,
+              'message',
+              contains('theme source'),
+            ),
+          ),
+        );
+        expect(fixture.server.mutationRequests, isEmpty);
+        expect(
+          fixture.server.blobsByPath['backup/studio-content.json'],
+          marker,
+        );
+      }
+
+      // A clean root import backs up beside its source files without
+      // touching them.
+      {
+        final seeded = rootThemeFiles('clean-theme', 'Clean Theme');
+        final fixture = await controllerFor(seeded);
+        await fixture.ctrl.importThemeFromGitHub(
+          repoFullName: 'arash/my-studio',
+        );
+        expect(fixture.ctrl.gitHubBackupRepositoryName, 'arash/my-studio');
+
+        final result = await fixture.ctrl.backupThemeAndDataToGitHub();
+        expect(result.verified, isTrue);
+        for (final entry in seeded.entries) {
+          expect(
+            fixture.server.blobsByPath[entry.key],
+            entry.value,
+            reason: 'source file ${entry.key} must stay untouched',
+          );
+        }
+        expect(
+          fixture.server.blobsByPath.keys,
+          containsAll([
+            'themes/clean-theme/theme.json',
+            'themes/clean-theme/layouts/index.html',
+            'backup/studio-content.json',
+            'asan-studio-backup.json',
+          ]),
+        );
+      }
     });
 
     test('pullSourceAndData restores content + theme bundles and skips unsafe traversal paths', () async {
@@ -600,13 +1119,14 @@ void main() {
       expect(bridge.prepareCount, 0);
     });
 
-    testWidgets('PublishScreen connects GitHub via 1-click OAuth, pre-fills site repo name, creates repo, pushes & pulls', (tester) async {
+    testWidgets('PublishScreen keeps public Pages target separate from private backup settings', (tester) async {
       tester.view.physicalSize = const Size(1280, 960);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
 
       SharedPreferences.setMockInitialValues({});
       final server = _FakeGitHubRepoServer();
+      server.isPrivate = false;
       server.seedFiles({
         'themes/asan-starter/theme.json': Uint8List.fromList(utf8.encode('{"id":"asan-starter","name":"AsanStarter"}')),
         'backup/studio-content.json': Uint8List.fromList(
@@ -662,7 +1182,7 @@ void main() {
       );
       expect(newRepoField.controller?.text, 'local-site-name');
 
-      // Select existing repo arash/my-studio and verify push + pull.
+      // Public repositories remain valid GitHub Pages publishing targets.
       await tester.ensureVisible(find.byKey(const ValueKey('gh_repo_dropdown')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('gh_repo_dropdown')));
@@ -670,12 +1190,34 @@ void main() {
       await tester.tap(find.text('arash/my-studio').last);
       await tester.pumpAndSettle();
 
-      final pushBtn = find.byKey(const ValueKey('gh_push_sync_btn'));
-      await tester.ensureVisible(pushBtn);
+      expect(controller.gitHubStatus?.repoName, 'arash/my-studio');
+      expect(controller.gitHubBackupRepositoryName, isNull);
+      expect(find.byKey(const ValueKey('gh_push_sync_btn')), findsNothing);
+      expect(find.byKey(const ValueKey('gh_pages_publish_btn')), findsOneWidget);
+      expect(server.mutationRequests, isEmpty);
+
+      final settingsBackupBtn = find.byKey(
+        const ValueKey('gh_backup_settings_btn'),
+      );
+      await tester.ensureVisible(settingsBackupBtn);
       await tester.pumpAndSettle();
-      await tester.tap(pushBtn);
+      await tester.tap(settingsBackupBtn);
       await tester.pumpAndSettle();
-      expect(server.commitMessage, contains('Asan Studio'));
+      expect(find.byKey(const ValueKey('settings_github_backup_btn')), findsOneWidget);
+      final settingsBackupEntry = find.byKey(
+        const ValueKey('settings_github_backup_btn'),
+      );
+      await tester.ensureVisible(settingsBackupEntry);
+      await tester.pumpAndSettle();
+      await tester.tap(settingsBackupEntry);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('github_backup_dialog')), findsOneWidget);
+      expect(controller.gitHubBackupRepositoryName, isNull);
+      expect(server.mutationRequests, isEmpty);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      controller.goTo('publish');
+      await tester.pumpAndSettle();
 
       // Create a new repo from the pre-filled website name button.
       final createRepoBtn = find.byKey(const ValueKey('gh_create_repo_btn'));
