@@ -3,6 +3,12 @@ import '../core/i18n/studio_localizations.dart';
 import '../core/theme/design_tokens.dart';
 import '../services/google_auth_bridge.dart';
 import '../state/studio_controller.dart';
+import 'gemini_api_key_field.dart';
+
+/// Dialog result returned when the user saves a personal Gemini API key in
+/// the AI login dialog and chooses to continue, so [ensureAiGoogleSignIn]
+/// can unlock the AI feature without a Google sign-in.
+const String aiGeminiKeyContinueResult = '__gemini_key_saved__';
 
 /// Ensures the user has a verified Google account session before using any AI feature.
 /// If not signed in yet, prompts inline with the Sign in with Google OAuth dialog.
@@ -21,7 +27,11 @@ Future<bool> ensureAiGoogleSignIn(
     controller,
     titleOverride: l10n.t('account.aiLoginTitle'),
     subtitleOverride: l10n.t('account.aiLoginPrompt'),
+    // Same personal-key form as Settings, so users can unlock AI from any
+    // AI form by saving a Gemini API key without leaving for Settings.
+    showGeminiApiKeyForm: true,
   );
+  if (result == aiGeminiKeyContinueResult) return controller.hasGeminiApiKey;
   final updated = controller.accountEmail?.trim() ?? '';
   return (result != null && result.isNotEmpty) || updated.isNotEmpty;
 }
@@ -31,6 +41,7 @@ Future<String?> showGoogleAccountSignInDialog(
   StudioController controller, {
   String? titleOverride,
   String? subtitleOverride,
+  bool showGeminiApiKeyForm = false,
 }) async {
   final l10n = context.l10n;
   bool loading = false;
@@ -82,7 +93,8 @@ Future<String?> showGoogleAccountSignInDialog(
           ),
           content: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 420),
-            child: Column(
+            child: SingleChildScrollView(
+              child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -189,10 +201,52 @@ Future<String?> showGoogleAccountSignInDialog(
                     ),
                   ),
                 ],
+                if (showGeminiApiKeyForm) ...[
+                  const SizedBox(height: StudioSpacing.lg),
+                  const Divider(height: 1),
+                  const SizedBox(height: StudioSpacing.md),
+                  Text(
+                    l10n.t('settings.geminiKeyTitle'),
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                  ),
+                  const SizedBox(height: StudioSpacing.sm),
+                  Text(
+                    l10n.t('settings.geminiKeySubtitle'),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                  ),
+                  const SizedBox(height: StudioSpacing.md),
+                  // Identical to the Settings form: entering and saving a
+                  // personal key here unlocks AI from any AI form and
+                  // tells the user the key was saved.
+                  GeminiApiKeyField(
+                    controller: controller,
+                    keyPrefix: 'ai_gemini_key',
+                    onSaved: () {
+                      if (dialogContext.mounted) setState(() {});
+                    },
+                    onCleared: () {
+                      if (dialogContext.mounted) setState(() {});
+                    },
+                  ),
+                ],
               ],
+              ),
             ),
           ),
           actions: [
+            if (showGeminiApiKeyForm && controller.hasGeminiApiKey)
+              FilledButton(
+                key: const ValueKey('ai_gemini_key_continue_btn'),
+                onPressed: loading
+                    ? null
+                    : () => Navigator.of(dialogContext)
+                        .pop(aiGeminiKeyContinueResult),
+                child: Text(l10n.t('account.aiKeyContinueBtn')),
+              ),
             if (isSignedIn)
               TextButton(
                 key: const ValueKey('google_account_signout_button'),

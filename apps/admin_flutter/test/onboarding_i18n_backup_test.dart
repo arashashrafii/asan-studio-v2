@@ -23,6 +23,7 @@ import 'package:asan_studio/services/pure_dart_zip.dart';
 import 'package:asan_studio/state/publishing_controller.dart';
 import 'package:asan_studio/state/studio_controller.dart';
 import 'package:asan_studio/widgets/account_signin_dialog.dart';
+import 'package:asan_studio/widgets/gemini_api_key_field.dart';
 
 class _MemorySecretStore implements HostSecretStore {
   final Map<String, String> _data = {};
@@ -336,6 +337,114 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('google_signin_oauth_button')), findsNothing);
       expect(lastGateResult, isTrue);
+    });
+
+    testWidgets('ensureAiGoogleSignIn AI form offers the Settings Gemini key form, tells the user on save, and unlocks AI without Google sign-in', (tester) async {
+      final controller = await buildController();
+      addTearDown(controller.dispose);
+      bool? lastGateResult;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () async {
+                  lastGateResult = await ensureAiGoogleSignIn(context, controller);
+                },
+                child: const Text('Trigger AI'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Trigger AI'));
+      await tester.pumpAndSettle();
+
+      // The AI login dialog shows the same personal-key form as Settings,
+      // alongside the Google sign-in option.
+      expect(find.byKey(const ValueKey('google_signin_oauth_button')), findsOneWidget);
+      expect(find.byKey(const ValueKey('ai_gemini_key_input')), findsOneWidget);
+      expect(find.byKey(const ValueKey('ai_gemini_key_guide_btn')), findsOneWidget);
+      expect(find.byKey(const ValueKey('ai_gemini_key_save_btn')), findsOneWidget);
+      expect(find.byKey(const ValueKey('ai_gemini_key_continue_btn')), findsNothing);
+
+      await tester.ensureVisible(find.byKey(const ValueKey('ai_gemini_key_input')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('ai_gemini_key_input')),
+        'test-user-key-123',
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const ValueKey('ai_gemini_key_save_btn')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('ai_gemini_key_save_btn')));
+      await tester.pumpAndSettle();
+
+      // The user is told the key was saved, inline and via showMessage.
+      expect(controller.hasGeminiApiKey, isTrue);
+      expect(controller.message, 'Gemini API key saved on this device.');
+      expect(find.byKey(const ValueKey('ai_gemini_key_feedback')), findsOneWidget);
+      expect(find.text('Gemini API key saved on this device.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('ai_gemini_key_continue_btn')), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('ai_gemini_key_continue_btn')));
+      await tester.pumpAndSettle();
+
+      // Saving a key unlocks AI without any Google sign-in.
+      expect(lastGateResult, isTrue);
+      expect(controller.accountEmail, isNull);
+
+      // Subsequent AI calls proceed immediately without prompting again.
+      lastGateResult = null;
+      await tester.tap(find.text('Trigger AI'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('google_signin_oauth_button')), findsNothing);
+      expect(find.byKey(const ValueKey('ai_gemini_key_input')), findsNothing);
+      expect(lastGateResult, isTrue);
+    });
+
+    testWidgets('GeminiApiKeyField tells the user when a key is saved and removed', (tester) async {
+      final controller = await buildController();
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: GeminiApiKeyField(controller: controller),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final saveButton = tester.widget<FilledButton>(
+        find.byKey(const ValueKey('settings_gemini_key_save_btn')),
+      );
+      expect(saveButton.onPressed, isNull, reason: 'Save stays disabled for an empty key');
+
+      await tester.enterText(
+        find.byKey(const ValueKey('settings_gemini_key_input')),
+        'test-user-key-123',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('settings_gemini_key_save_btn')));
+      await tester.pumpAndSettle();
+
+      expect(controller.hasGeminiApiKey, isTrue);
+      expect(controller.message, 'Gemini API key saved on this device.');
+      expect(find.byKey(const ValueKey('settings_gemini_key_feedback')), findsOneWidget);
+      expect(find.byKey(const ValueKey('settings_gemini_key_clear_btn')), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('settings_gemini_key_clear_btn')));
+      await tester.pumpAndSettle();
+
+      expect(controller.hasGeminiApiKey, isFalse);
+      expect(controller.message, 'Gemini API key removed from this device.');
+      expect(find.text('Gemini API key removed from this device.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('settings_gemini_key_clear_btn')), findsNothing);
     });
 
     testWidgets('AI Theme Generator gates on Google sign-in and uses GitHub username (no PAT token) for backup', (tester) async {

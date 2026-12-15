@@ -41,7 +41,8 @@ const Map<String, String> enStrings = {
       'Enter your Google email to unlock AI writing, design, and one-click publishing.',
   'account.aiLoginTitle': 'Sign in with Google for AI',
   'account.aiLoginPrompt':
-      'Sign in with your Google email to use AI features. No API key needed.',
+      'Sign in with your Google email, or save your own Gemini API key below, to use AI features.',
+  'account.aiKeyContinueBtn': 'Continue with Saved Key',
   'account.emailLabel': 'Google Email / Username',
   'account.emailHint': 'name@gmail.com',
   'account.emailInvalid': 'Please enter a valid Google email address.',

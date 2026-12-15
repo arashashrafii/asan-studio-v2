@@ -1,11 +1,11 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../core/i18n/studio_localizations.dart';
 import '../core/theme/studio_theme.dart';
 import '../state/studio_controller.dart';
 import '../widgets/ai_field_chat_sheet.dart';
 import '../widgets/ai_workflow_dialogs.dart';
+import '../widgets/gemini_api_key_field.dart';
 import '../widgets/help_dialog.dart';
 import '../widgets/language_selector_button.dart';
 import '../widgets/studio_ui.dart';
@@ -24,15 +24,8 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   int _aiNameRev = 0;
   int _aiTaglineRev = 0;
-  final _geminiKeyCtrl = TextEditingController();
 
   StudioController get controller => widget.controller;
-
-  @override
-  void dispose() {
-    _geminiKeyCtrl.dispose();
-    super.dispose();
-  }
 
   Future<void> _pickAndRestoreBackup(StudioLocalizations l10n) async {
     final result = await FilePicker.platform.pickFiles(
@@ -562,96 +555,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         const SizedBox(height: StudioSpacing.lg),
 
-        // Personal Gemini API key (stored only in the local secret store)
+        // Personal Gemini API key (stored only in the local secret store).
+        // Shared with the AI login dialog so every AI form offers the same
+        // key entry and tells the user when a key is saved/removed.
         StudioSectionCard(
           title: l10n.t('settings.geminiKeyTitle'),
           subtitle: l10n.t('settings.geminiKeySubtitle'),
           icon: Icons.key_outlined,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (controller.hasGeminiApiKey) ...[
-                Text(
-                  l10n.t('settings.geminiKeySaved'),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                ),
-                const SizedBox(height: StudioSpacing.sm),
-              ],
-              TextField(
-                key: const ValueKey('settings_gemini_key_input'),
-                controller: _geminiKeyCtrl,
-                obscureText: true,
-                enableSuggestions: false,
-                autocorrect: false,
-                textDirection: TextDirection.ltr,
-                decoration: InputDecoration(
-                  labelText: l10n.t('settings.geminiKeyLabel'),
-                  hintText: l10n.t('settings.geminiKeyHint'),
-                ),
-              ),
-              const SizedBox(height: StudioSpacing.sm),
-              Text(
-                l10n.t('settings.geminiKeyGuide'),
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton.icon(
-                  key: const ValueKey('settings_gemini_key_guide_btn'),
-                  onPressed: () => launchUrl(
-                    Uri.parse('https://aistudio.google.com/apikey'),
-                    mode: LaunchMode.externalApplication,
-                  ),
-                  icon: const Icon(Icons.open_in_new_rounded, size: 16),
-                  label: Text(l10n.t('settings.geminiKeyCreateBtn')),
-                ),
-              ),
-              Wrap(
-                alignment: WrapAlignment.start,
-                spacing: StudioSpacing.sm,
-                runSpacing: StudioSpacing.sm,
-                children: [
-                  FilledButton.icon(
-                    key: const ValueKey('settings_gemini_key_save_btn'),
-                    onPressed: controller.busy
-                        ? null
-                        : () async {
-                            await controller.saveGeminiApiKey(
-                              _geminiKeyCtrl.text,
-                            );
-                            _geminiKeyCtrl.clear();
-                            if (!mounted) return;
-                            controller.showMessage(
-                              l10n.t('settings.geminiKeySavedMsg'),
-                            );
-                          },
-                    icon: const Icon(Icons.save_outlined),
-                    label: Text(l10n.t('settings.geminiKeySaveBtn')),
-                  ),
-                  if (controller.hasGeminiApiKey)
-                    OutlinedButton.icon(
-                      key: const ValueKey('settings_gemini_key_clear_btn'),
-                      onPressed: controller.busy
-                          ? null
-                          : () async {
-                              await controller.clearGeminiApiKey();
-                              _geminiKeyCtrl.clear();
-                              if (!mounted) return;
-                              controller.showMessage(
-                                l10n.t('settings.geminiKeyClearedMsg'),
-                              );
-                            },
-                      icon: const Icon(Icons.delete_outline),
-                      label: Text(l10n.t('settings.geminiKeyClearBtn')),
-                    ),
-                ],
-              ),
-            ],
-          ),
+          child: GeminiApiKeyField(controller: controller),
         ),
         const SizedBox(height: StudioSpacing.lg),
         StudioSectionCard(
