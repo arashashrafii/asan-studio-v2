@@ -203,11 +203,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Java 17
+      # Java 21: AGP 9.3's bundled lint uses Java 21 APIs (List.removeLast)
+      # and crashes under a Java 17 Gradle JVM during lintVitalAnalyzeRelease.
+      - name: Setup Java 21
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
       - name: Setup Go for embedded Hugo
         uses: actions/setup-go@v5
