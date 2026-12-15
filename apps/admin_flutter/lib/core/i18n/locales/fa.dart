@@ -43,6 +43,9 @@ const Map<String, String> faStrings = {
   'account.aiLoginPrompt':
       'برای استفاده از امکانات هوش مصنوعی، با ایمیل گوگل خود وارد شوید یا کلید API جمینای خودتان را در ادامه ذخیره کنید.',
   'account.aiKeyContinueBtn': 'ادامه با کلید ذخیره‌شده',
+  'account.aiKeyOnlyTitle': 'استفاده از هوش مصنوعی با کلید API شما',
+  'account.aiKeyOnlyPrompt':
+      'برای استفاده از امکانات هوش مصنوعی، کلید API جمینای خودتان را ذخیره کنید. این کلید فقط روی همین دستگاه ذخیره می‌شود و نیازی به ورود با گوگل نیست.',
   'account.emailLabel': 'ایمیل / نام کاربری گوگل',
   'account.emailHint': 'name@gmail.com',
   'account.emailInvalid': 'لطفاً یک نشانی ایمیل معتبر گوگل وارد کنید.',

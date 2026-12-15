@@ -43,6 +43,9 @@ const Map<String, String> enStrings = {
   'account.aiLoginPrompt':
       'Sign in with your Google email, or save your own Gemini API key below, to use AI features.',
   'account.aiKeyContinueBtn': 'Continue with Saved Key',
+  'account.aiKeyOnlyTitle': 'Use AI with Your API Key',
+  'account.aiKeyOnlyPrompt':
+      'Save your own Gemini API key to use AI features. It is stored only on this device — no Google sign-in needed.',
   'account.emailLabel': 'Google Email / Username',
   'account.emailHint': 'name@gmail.com',
   'account.emailInvalid': 'Please enter a valid Google email address.',

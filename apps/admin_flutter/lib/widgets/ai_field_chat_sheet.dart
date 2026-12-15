@@ -66,8 +66,8 @@ Future<void> showAiFieldChatDialog({
   ValueChanged<String>? onApplyText,
   ValueChanged<MediaRef>? onInsertImage,
 }) async {
-  final signedIn = await ensureAiGoogleSignIn(context, controller);
-  if (!signedIn || !context.mounted) return;
+  final allowed = await ensureAiAccess(context, controller);
+  if (!allowed || !context.mounted) return;
   await showDialog<void>(
     context: context,
     builder: (dialogContext) => _AiFieldChatDialog(

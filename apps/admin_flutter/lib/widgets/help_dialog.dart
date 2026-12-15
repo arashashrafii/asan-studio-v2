@@ -138,8 +138,8 @@ class _HelpDialogState extends State<_HelpDialog> {
     final question = _questionCtrl.text.trim();
     if (ctrl == null || question.isEmpty || _asking) return;
 
-    final signedIn = await ensureAiGoogleSignIn(context, ctrl);
-    if (!signedIn || !mounted) return;
+    final allowed = await ensureAiAccess(context, ctrl);
+    if (!allowed || !mounted) return;
 
     final l10n = context.l10n;
     _questionCtrl.clear();

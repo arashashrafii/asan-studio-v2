@@ -29,7 +29,7 @@ Future<InstalledTheme?> showAiThemeGeneratorDialog(
   StudioController controller, {
   bool applyImmediately = true,
 }) async {
-  if (!await ensureAiGoogleSignIn(context, controller)) return null;
+  if (!await ensureAiAccess(context, controller)) return null;
   if (!context.mounted) return null;
 
   return showDialog<InstalledTheme?>(
@@ -445,7 +445,7 @@ Future<PageV2?> showAiPageDialog(
   BuildContext context,
   StudioController controller,
 ) async {
-  if (!await ensureAiGoogleSignIn(context, controller)) return null;
+  if (!await ensureAiAccess(context, controller)) return null;
   if (!context.mounted) return null;
 
   return showDialog<PageV2?>(
@@ -718,7 +718,7 @@ Future<List<CollectionV2>?> showAiCollectionDialog(
   StudioController controller, {
   String initialMode = 'create',
 }) async {
-  if (!await ensureAiGoogleSignIn(context, controller)) return null;
+  if (!await ensureAiAccess(context, controller)) return null;
   if (!context.mounted) return null;
 
   return showDialog<List<CollectionV2>?>(

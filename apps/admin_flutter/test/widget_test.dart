@@ -17,7 +17,6 @@ import 'package:asan_studio/screens/page_editor_screen.dart';
 import 'package:asan_studio/screens/pages_screen.dart';
 import 'package:asan_studio/services/ai_assistant_service.dart';
 import 'package:asan_studio/services/api_client.dart';
-import 'package:asan_studio/services/google_auth_bridge.dart';
 import 'package:asan_studio/services/github_pages_publisher.dart';
 import 'package:asan_studio/services/host_secret_store.dart';
 import 'package:asan_studio/services/offline_media_service.dart';
@@ -794,7 +793,7 @@ void main() {
     },
   );
 
-  testWidgets('AppBar Help Guide opens complete guide and triggers inline Google login when asking AI', (
+  testWidgets('AppBar Help Guide opens complete guide and triggers the API-key-only dialog when asking AI', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1280, 800);
@@ -812,7 +811,8 @@ void main() {
     expect(find.byKey(const ValueKey('complete_studio_guide_tile')), findsOneWidget);
     expect(find.text('Ask AI Assistant'), findsOneWidget);
 
-    // Asking AI while signed out prompts inline Google Sign-In
+    // Asking AI without a saved key prompts the API-key-only inline dialog
+    // (no Google sign-in).
     final questionField = find.byKey(const ValueKey('ai_help_question_input'));
     await tester.ensureVisible(questionField);
     await tester.enterText(
@@ -824,17 +824,30 @@ void main() {
     await tester.tap(sendBtn);
     await tester.pumpAndSettle();
 
-    debugOverrideGoogleSignIn = () async => const GoogleAuthResult(
-          email: 'artist@gmail.com',
-          displayName: 'Artist',
-        );
-    addTearDown(() => debugOverrideGoogleSignIn = null);
+    expect(find.byKey(const ValueKey('google_signin_oauth_button')), findsNothing);
+    expect(find.byKey(const ValueKey('ai_gemini_key_input')), findsOneWidget);
 
-    expect(find.byKey(const ValueKey('google_signin_oauth_button')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('google_signin_oauth_button')));
+    await tester.ensureVisible(find.byKey(const ValueKey('ai_gemini_key_input')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('ai_gemini_key_input')),
+      'test-user-key-123',
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('ai_gemini_key_save_btn')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('ai_gemini_key_save_btn')));
     await tester.pumpAndSettle();
 
-    expect(controller.accountEmail, 'artist@gmail.com');
+    expect(controller.hasGeminiApiKey, isTrue);
+    expect(controller.message, 'Gemini API key saved on this device.');
+    expect(find.byKey(const ValueKey('ai_gemini_key_feedback')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('ai_gemini_key_continue_btn')));
+    await tester.pumpAndSettle();
+
+    // The key alone unlocks the AI ask; no Google sign-in happened.
+    expect(controller.accountEmail, isNull);
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
   });

@@ -6,34 +6,96 @@ import '../state/studio_controller.dart';
 import 'gemini_api_key_field.dart';
 
 /// Dialog result returned when the user saves a personal Gemini API key in
-/// the AI login dialog and chooses to continue, so [ensureAiGoogleSignIn]
-/// can unlock the AI feature without a Google sign-in.
+/// the AI login dialog and chooses to continue, so [ensureAiAccess] can
+/// unlock the AI feature.
 const String aiGeminiKeyContinueResult = '__gemini_key_saved__';
 
-/// Ensures the user has a verified Google account session before using any AI feature.
-/// If not signed in yet, prompts inline with the Sign in with Google OAuth dialog.
-Future<bool> ensureAiGoogleSignIn(
+/// Ensures the user may use AI features.
+///
+/// AI access in this gate is API-key only — there is no Google sign-in here:
+/// a saved personal Gemini API key (the same form as in Settings) is
+/// enough, and saving one from any AI form unlocks that form instantly.
+/// Users who happen to already be signed in with Google (for example for
+/// publishing, via [showGoogleAccountSignInDialog]) keep working through
+/// the deployment-provided key exactly as before.
+Future<bool> ensureAiAccess(
   BuildContext context,
   StudioController controller,
 ) async {
-  // A user-saved Gemini API key in Settings is enough to use AI features;
-  // Google sign-in is only needed when no personal key is configured.
   if (controller.hasGeminiApiKey) return true;
   final existing = controller.accountEmail?.trim() ?? '';
   if (existing.isNotEmpty) return true;
+  return showAiApiKeyDialog(context, controller);
+}
+
+/// API-key-only login dialog for AI features: the identical personal-key
+/// form as in Settings, with no Google sign-in. Saving a key tells the
+/// user it was saved (see GeminiApiKeyField) and the Continue action then
+/// unlocks the AI feature that opened this dialog.
+Future<bool> showAiApiKeyDialog(
+  BuildContext context,
+  StudioController controller,
+) async {
   final l10n = context.l10n;
-  final result = await showGoogleAccountSignInDialog(
-    context,
-    controller,
-    titleOverride: l10n.t('account.aiLoginTitle'),
-    subtitleOverride: l10n.t('account.aiLoginPrompt'),
-    // Same personal-key form as Settings, so users can unlock AI from any
-    // AI form by saving a Gemini API key without leaving for Settings.
-    showGeminiApiKeyForm: true,
+  final result = await showDialog<String?>(
+    context: context,
+    builder: (dialogContext) => StatefulBuilder(
+      builder: (context, setState) {
+        final scheme = Theme.of(context).colorScheme;
+        return AlertDialog(
+          title: Row(
+            children: [
+              Icon(Icons.key_outlined, size: 22, color: scheme.primary),
+              const SizedBox(width: StudioSpacing.sm),
+              Expanded(child: Text(l10n.t('account.aiKeyOnlyTitle'))),
+            ],
+          ),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    l10n.t('account.aiKeyOnlyPrompt'),
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                  ),
+                  const SizedBox(height: StudioSpacing.lg),
+                  GeminiApiKeyField(
+                    controller: controller,
+                    keyPrefix: 'ai_gemini_key',
+                    onSaved: () {
+                      if (dialogContext.mounted) setState(() {});
+                    },
+                    onCleared: () {
+                      if (dialogContext.mounted) setState(() {});
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            if (controller.hasGeminiApiKey)
+              FilledButton(
+                key: const ValueKey('ai_gemini_key_continue_btn'),
+                onPressed: () => Navigator.of(dialogContext)
+                    .pop(aiGeminiKeyContinueResult),
+                child: Text(l10n.t('account.aiKeyContinueBtn')),
+              ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(null),
+              child: Text(l10n.t('app.cancel')),
+            ),
+          ],
+        );
+      },
+    ),
   );
-  if (result == aiGeminiKeyContinueResult) return controller.hasGeminiApiKey;
-  final updated = controller.accountEmail?.trim() ?? '';
-  return (result != null && result.isNotEmpty) || updated.isNotEmpty;
+  return result == aiGeminiKeyContinueResult && controller.hasGeminiApiKey;
 }
 
 Future<String?> showGoogleAccountSignInDialog(
@@ -41,7 +103,6 @@ Future<String?> showGoogleAccountSignInDialog(
   StudioController controller, {
   String? titleOverride,
   String? subtitleOverride,
-  bool showGeminiApiKeyForm = false,
 }) async {
   final l10n = context.l10n;
   bool loading = false;
@@ -201,52 +262,11 @@ Future<String?> showGoogleAccountSignInDialog(
                     ),
                   ),
                 ],
-                if (showGeminiApiKeyForm) ...[
-                  const SizedBox(height: StudioSpacing.lg),
-                  const Divider(height: 1),
-                  const SizedBox(height: StudioSpacing.md),
-                  Text(
-                    l10n.t('settings.geminiKeyTitle'),
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                  ),
-                  const SizedBox(height: StudioSpacing.sm),
-                  Text(
-                    l10n.t('settings.geminiKeySubtitle'),
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                  ),
-                  const SizedBox(height: StudioSpacing.md),
-                  // Identical to the Settings form: entering and saving a
-                  // personal key here unlocks AI from any AI form and
-                  // tells the user the key was saved.
-                  GeminiApiKeyField(
-                    controller: controller,
-                    keyPrefix: 'ai_gemini_key',
-                    onSaved: () {
-                      if (dialogContext.mounted) setState(() {});
-                    },
-                    onCleared: () {
-                      if (dialogContext.mounted) setState(() {});
-                    },
-                  ),
-                ],
               ],
               ),
             ),
           ),
           actions: [
-            if (showGeminiApiKeyForm && controller.hasGeminiApiKey)
-              FilledButton(
-                key: const ValueKey('ai_gemini_key_continue_btn'),
-                onPressed: loading
-                    ? null
-                    : () => Navigator.of(dialogContext)
-                        .pop(aiGeminiKeyContinueResult),
-                child: Text(l10n.t('account.aiKeyContinueBtn')),
-              ),
             if (isSignedIn)
               TextButton(
                 key: const ValueKey('google_account_signout_button'),

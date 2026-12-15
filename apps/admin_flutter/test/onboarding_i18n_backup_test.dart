@@ -13,7 +13,6 @@ import 'package:asan_studio/screens/setup_screen.dart';
 import 'package:asan_studio/screens/settings_screen.dart';
 import 'package:asan_studio/services/ai_assistant_service.dart';
 import 'package:asan_studio/services/api_client.dart';
-import 'package:asan_studio/services/google_auth_bridge.dart';
 import 'package:asan_studio/services/github_pages_publisher.dart';
 import 'package:asan_studio/services/host_secret_store.dart';
 import 'package:asan_studio/services/local_hugo_engine.dart';
@@ -293,9 +292,10 @@ void main() {
       expect(find.textContaining('Personal Access Token'), findsNothing);
     });
 
-    testWidgets('ensureAiGoogleSignIn prompts inline Google sign-in when signed out and unlocks AI once signed in', (tester) async {
+    testWidgets('ensureAiAccess proceeds immediately for an already signed-in user without showing the API key dialog', (tester) async {
       final controller = await buildController();
       addTearDown(controller.dispose);
+      await controller.setAccountEmail('creator@gmail.com');
       bool? lastGateResult;
 
       await tester.pumpWidget(
@@ -304,7 +304,7 @@ void main() {
             body: Builder(
               builder: (context) => ElevatedButton(
                 onPressed: () async {
-                  lastGateResult = await ensureAiGoogleSignIn(context, controller);
+                  lastGateResult = await ensureAiAccess(context, controller);
                 },
                 child: const Text('Trigger AI'),
               ),
@@ -313,33 +313,17 @@ void main() {
         ),
       );
 
-      debugOverrideGoogleSignIn = () async => const GoogleAuthResult(
-            email: 'creator@gmail.com',
-            displayName: 'Creator',
-          );
-      addTearDown(() => debugOverrideGoogleSignIn = null);
-
       await tester.tap(find.text('Trigger AI'));
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('google_signin_oauth_button')), findsOneWidget);
-      expect(find.byKey(const ValueKey('account_connections_panel')), findsNothing);
-
-      await tester.tap(find.byKey(const ValueKey('google_signin_oauth_button')));
-      await tester.pumpAndSettle();
-
+      // A user who is already signed in (e.g. for publishing) keeps working
+      // through the deployment-provided key; no dialog is shown at all.
       expect(lastGateResult, isTrue);
-      expect(controller.accountEmail, 'creator@gmail.com');
-
-      // Subsequent AI calls proceed immediately without prompting again.
-      lastGateResult = null;
-      await tester.tap(find.text('Trigger AI'));
-      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('ai_gemini_key_input')), findsNothing);
       expect(find.byKey(const ValueKey('google_signin_oauth_button')), findsNothing);
-      expect(lastGateResult, isTrue);
     });
 
-    testWidgets('ensureAiGoogleSignIn AI form offers the Settings Gemini key form, tells the user on save, and unlocks AI without Google sign-in', (tester) async {
+    testWidgets('ensureAiAccess AI form is API-key only (no Google sign-in), offers the Settings Gemini key form, tells the user on save, and unlocks AI', (tester) async {
       final controller = await buildController();
       addTearDown(controller.dispose);
       bool? lastGateResult;
@@ -350,7 +334,7 @@ void main() {
             body: Builder(
               builder: (context) => ElevatedButton(
                 onPressed: () async {
-                  lastGateResult = await ensureAiGoogleSignIn(context, controller);
+                  lastGateResult = await ensureAiAccess(context, controller);
                 },
                 child: const Text('Trigger AI'),
               ),
@@ -362,9 +346,10 @@ void main() {
       await tester.tap(find.text('Trigger AI'));
       await tester.pumpAndSettle();
 
-      // The AI login dialog shows the same personal-key form as Settings,
-      // alongside the Google sign-in option.
-      expect(find.byKey(const ValueKey('google_signin_oauth_button')), findsOneWidget);
+      // The AI login dialog is API-key only: the same personal-key form as
+      // Settings, with no Google sign-in option at all.
+      expect(find.byKey(const ValueKey('google_signin_oauth_button')), findsNothing);
+      expect(find.text('Sign in with Google'), findsNothing);
       expect(find.byKey(const ValueKey('ai_gemini_key_input')), findsOneWidget);
       expect(find.byKey(const ValueKey('ai_gemini_key_guide_btn')), findsOneWidget);
       expect(find.byKey(const ValueKey('ai_gemini_key_save_btn')), findsOneWidget);
@@ -447,7 +432,7 @@ void main() {
       expect(find.byKey(const ValueKey('settings_gemini_key_clear_btn')), findsNothing);
     });
 
-    testWidgets('AI Theme Generator gates on Google sign-in and uses GitHub username (no PAT token) for backup', (tester) async {
+    testWidgets('AI Theme Generator gates on the API-key dialog (no Google sign-in) and uses GitHub username (no PAT token) for backup', (tester) async {
       final aiClient = MockClient((req) async {
         if (req.url.path == '/api/ai/status') {
           return http.Response(jsonEncode({'available': true, 'model': 'gemini-4-hydrogen'}), 200);
@@ -491,20 +476,30 @@ void main() {
         MaterialApp(home: SetupScreen(controller: controller)),
       );
 
-      // Tapping Theme AI while signed out prompts Google sign-in first.
-      debugOverrideGoogleSignIn = () async => const GoogleAuthResult(
-            email: 'creator@gmail.com',
-            displayName: 'Creator',
-          );
-      addTearDown(() => debugOverrideGoogleSignIn = null);
-
+      // Tapping Theme AI without a saved key prompts the API-key-only
+      // dialog first (no Google sign-in).
       final themeAiButton = find.byKey(const ValueKey('setup_ai_theme_btn'));
       await tester.ensureVisible(themeAiButton);
       await tester.tap(themeAiButton);
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('google_signin_oauth_button')), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('google_signin_oauth_button')));
+      expect(find.byKey(const ValueKey('google_signin_oauth_button')), findsNothing);
+      expect(find.byKey(const ValueKey('ai_gemini_key_input')), findsOneWidget);
+
+      await tester.ensureVisible(find.byKey(const ValueKey('ai_gemini_key_input')));
       await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('ai_gemini_key_input')),
+        'test-user-key-123',
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const ValueKey('ai_gemini_key_save_btn')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('ai_gemini_key_save_btn')));
+      await tester.pumpAndSettle();
+      expect(find.text('Gemini API key saved on this device.'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('ai_gemini_key_continue_btn')));
+      await tester.pumpAndSettle();
+      expect(controller.hasGeminiApiKey, isTrue);
 
       await tester.enterText(
         find.byKey(const ValueKey('ai_theme_chat_input')),
