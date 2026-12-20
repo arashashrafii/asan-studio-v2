@@ -36,9 +36,19 @@ class PageEditorScreen extends StatefulWidget {
         created = ImagePageBlock(placementId: newUuid());
         break;
       case 'collectionView':
+        // Prefer a collection variant in the page's own language (P3).
+        final pageDefault = controller.content?.defaultLanguage ?? 'en';
+        final pageLang = resolveLanguageTag(page.language, pageDefault);
+        final sameLang = collections
+            .where(
+              (c) => resolveLanguageTag(c.language, pageDefault) == pageLang,
+            )
+            .toList();
         created = CollectionViewPageBlock(
           placementId: newUuid(),
-          collectionId: collections.isNotEmpty ? collections.first.id : '',
+          collectionId: sameLang.isNotEmpty
+              ? sameLang.first.id
+              : (collections.isNotEmpty ? collections.first.id : ''),
         );
         break;
       case 'richText':
@@ -156,7 +166,9 @@ class _PageEditorScreenState extends State<PageEditorScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final data = widget.controller.content;
-    final page = widget.controller.findPage(widget.pageId);
+    // Issue #26 P3: a group opened from any variant shows the
+    // editing-language variant when one exists.
+    final page = widget.controller.resolvePageForEditing(widget.pageId);
     if (data == null || page == null) {
       return StudioEmptyState(
         icon: Icons.find_in_page_outlined,
@@ -166,6 +178,16 @@ class _PageEditorScreenState extends State<PageEditorScreen> {
     }
 
     final theme = Theme.of(context);
+    // Title/content direction follows the variant language (P3), not
+    // the site-wide (default-language) direction.
+    final variantLanguage = resolveLanguageTag(
+      page.language,
+      data.defaultLanguage,
+    );
+    final variantDirection =
+        directionForLanguage(variantLanguage) == 'rtl'
+        ? TextDirection.rtl
+        : TextDirection.ltr;
     final pageIndex = data.pages.indexWhere((p) => p.id == page.id);
     final titleError = widget.controller.fieldErrors['pages.$pageIndex.title'];
     final slugError = widget.controller.fieldErrors['pages.$pageIndex.slug'];
@@ -203,6 +225,7 @@ class _PageEditorScreenState extends State<PageEditorScreen> {
                         'page_title_${page.id}_${_aiFieldRev['title'] ?? 0}',
                       ),
                       initialValue: page.title,
+                      textDirection: variantDirection,
                       decoration: InputDecoration(
                         labelText: l10n.t('pages.titleLabel'),
                         errorText: titleError,
@@ -285,6 +308,7 @@ class _PageEditorScreenState extends State<PageEditorScreen> {
                           ),
                           initialValue: page.description.value ?? '',
                           maxLines: 2,
+                          textDirection: variantDirection,
                           decoration: InputDecoration(
                             labelText: l10n.t('pageEditor.seoDescription'),
                             suffixIcon: HelpButton(
@@ -491,6 +515,10 @@ class _PageEditorScreenState extends State<PageEditorScreen> {
         RichTextPageBlock() => RichDocumentEditor(
             controller: widget.controller,
             document: block.document,
+            languageTag: resolveLanguageTag(
+              page.language,
+              data.defaultLanguage,
+            ),
             onChanged: (doc) =>
                 _updateBlock(page, index, block.copyWith(document: doc)),
           ),
@@ -545,6 +573,12 @@ class _PageEditorScreenState extends State<PageEditorScreen> {
   ) {
     final l10n = context.l10n;
     final blockKey = block.placementId ?? '$index';
+    final pageDefault = widget.controller.content?.defaultLanguage ?? 'en';
+    final variantDirection =
+        directionForLanguage(resolveLanguageTag(page.language, pageDefault)) ==
+            'rtl'
+        ? TextDirection.rtl
+        : TextDirection.ltr;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -569,6 +603,7 @@ class _PageEditorScreenState extends State<PageEditorScreen> {
                             'img_alt_${blockKey}_${_aiFieldRev['alt_$blockKey'] ?? 0}',
                           ),
                           initialValue: block.media!.alt,
+                          textDirection: variantDirection,
                           decoration: InputDecoration(
                             labelText: l10n.t('pageEditor.altText'),
                             isDense: true,
@@ -613,6 +648,7 @@ class _PageEditorScreenState extends State<PageEditorScreen> {
                             'img_cap_${blockKey}_${_aiFieldRev['cap_$blockKey'] ?? 0}',
                           ),
                           initialValue: block.media!.title ?? '',
+                          textDirection: variantDirection,
                           decoration: InputDecoration(
                             labelText: l10n.t('pageEditor.imageCaption'),
                             isDense: true,
@@ -780,7 +816,21 @@ class _PageEditorScreenState extends State<PageEditorScreen> {
     CollectionViewPageBlock block,
   ) {
     final l10n = context.l10n;
-    final collections = data.collections;
+    // Offer the page-language collection variants first (P3); keep the
+    // currently referenced variant selectable even if it belongs to
+    // another language (legacy/hand-edited blocks).
+    final pageLang = resolveLanguageTag(page.language, data.defaultLanguage);
+    var collections = data.collections
+        .where(
+          (c) => resolveLanguageTag(c.language, data.defaultLanguage) == pageLang,
+        )
+        .toList();
+    if (!collections.any((c) => c.id == block.collectionId)) {
+      final selected = data.collections
+          .where((c) => c.id == block.collectionId)
+          .firstOrNull;
+      if (selected != null) collections = [selected, ...collections];
+    }
     final selectedCollection =
         collections.where((c) => c.id == block.collectionId).firstOrNull;
     final collectionItems = selectedCollection == null

@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import '../core/i18n/studio_localizations.dart';
 import '../core/theme/studio_theme.dart';
+import '../models/content_v2.dart';
 import '../state/studio_controller.dart';
 import '../widgets/ai_field_chat_sheet.dart';
 import '../widgets/ai_workflow_dialogs.dart';
 import '../widgets/confirm_dialog.dart';
+import '../widgets/editing_language_picker.dart';
 import '../widgets/help_dialog.dart';
 import '../widgets/paged_local_list.dart';
 import '../widgets/studio_ui.dart';
@@ -106,6 +108,31 @@ class PagesScreen extends StatelessWidget {
     final data = controller.content;
     if (data == null) return const SizedBox.shrink();
     final theme = Theme.of(context);
+    // Issue #26 P3: one row per translation group — the editing-language
+    // variant when present, otherwise a representative variant flagged
+    // with a missing-translation badge and a create-translation action.
+    final editingLang = controller.editingLanguage;
+    final groups = <String, List<PageV2>>{};
+    for (final page in data.pages) {
+      groups.putIfAbsent(page.resolvedTranslationGroupId, () => []).add(page);
+    }
+    PageV2 representative(List<PageV2> variants) {
+      for (final variant in variants) {
+        if (controller.resolvedRecordLanguage(variant.language) ==
+            editingLang) {
+          return variant;
+        }
+      }
+      for (final variant in variants) {
+        if (controller.resolvedRecordLanguage(variant.language) ==
+            data.defaultLanguage) {
+          return variant;
+        }
+      }
+      return variants.first;
+    }
+
+    final visiblePages = groups.values.map(representative).toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -113,7 +140,7 @@ class PagesScreen extends StatelessWidget {
         StudioPageHeader(
           title: l10n.t('pages.title'),
           subtitle: l10n.tf('pages.countSubtitle', {
-            'count': '${data.pages.length}',
+            'count': '${visiblePages.length}',
           }),
           actions: [
             FilledButton.tonalIcon(
@@ -137,6 +164,9 @@ class PagesScreen extends StatelessWidget {
             ),
           ],
         ),
+        EditingLanguagePicker(controller: controller),
+        if (data.enabledLanguages.length > 1)
+          const SizedBox(height: StudioSpacing.md),
         if (data.pages.isEmpty)
           StudioEmptyState(
             icon: Icons.article_outlined,
@@ -175,8 +205,11 @@ class PagesScreen extends StatelessWidget {
           )
         else
           PagedLocalList(
-            items: data.pages,
-            itemBuilder: (context, page) => Column(
+            items: visiblePages,
+            itemBuilder: (context, page) {
+              final missing =
+                  controller.pageVariantInEditingLanguage(page) == null;
+              return Column(
               children: [
                 Card(
                   clipBehavior: Clip.antiAlias,
@@ -200,14 +233,55 @@ class PagesScreen extends StatelessWidget {
                       ),
                     ),
                     title: Text(page.title),
-                    subtitle: Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: Directionality(
-                        textDirection: TextDirection.ltr,
-                        child: Text(
-                          '/${page.slug}/  ·  ${l10n.tf('pages.blocksCount', {'count': '${page.blocks.length}'})}',
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Directionality(
+                            textDirection: TextDirection.ltr,
+                            child: Text(
+                              '/${page.slug}/  ·  ${l10n.tf('pages.blocksCount', {'count': '${page.blocks.length}'})}',
+                            ),
+                          ),
                         ),
-                      ),
+                        if (missing) ...[
+                          const SizedBox(height: StudioSpacing.xs),
+                          Wrap(
+                            spacing: StudioSpacing.sm,
+                            runSpacing: StudioSpacing.xs,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              MissingTranslationBadge(
+                                languageTag: editingLang,
+                              ),
+                              TextButton.icon(
+                                key: ValueKey(
+                                  'create_page_translation_${page.resolvedTranslationGroupId}',
+                                ),
+                                onPressed: controller.busy
+                                    ? null
+                                    : () {
+                                        final created = controller
+                                            .createPageTranslation(page.id);
+                                        if (created != null) {
+                                          controller.goTo(
+                                            'page:${created.id}',
+                                          );
+                                        }
+                                      },
+                                icon: const Icon(
+                                  Icons.translate_rounded,
+                                  size: StudioIconSize.md,
+                                ),
+                                label: Text(
+                                  l10n.t('contentLang.createTranslation'),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
                     ),
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -259,7 +333,8 @@ class PagesScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: StudioSpacing.sm),
               ],
-            ),
+              );
+            },
           ),
       ],
     );

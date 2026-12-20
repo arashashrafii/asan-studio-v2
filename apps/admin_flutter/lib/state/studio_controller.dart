@@ -18,12 +18,13 @@ import '../services/file_export_helper.dart';
 import '../services/ftp_publisher.dart';
 import '../services/github_oauth_service.dart';
 import '../services/github_pages_publisher.dart';
+import '../services/legacy_translation_migration.dart';
 import '../services/local_hugo_engine.dart';
+import '../services/media_reference_collector.dart';
 import '../services/offline_media_service.dart';
 import '../services/offline_store.dart';
 import '../services/personal_site_sample.dart';
 import '../services/pure_dart_zip.dart';
-import '../services/static_site_generator.dart';
 import '../services/theme_sample_service.dart';
 import 'navigation_controller.dart';
 import 'publishing_controller.dart';
@@ -34,6 +35,46 @@ export '../core/routing/studio_route.dart' show BreadcrumbItem;
 /// successful site publish, kept separate from the publish result itself.
 enum PostPublishBackupStatus { idle, succeeded, unchanged, failed }
 
+/// Resolves the editing (content) language for issue #26 P3 (Option C):
+///
+/// 1. a manual picker override (session-only), when still in the site's
+///    enabled languages;
+/// 2. otherwise the dashboard UI locale, when it is an enabled content
+///    language — exact tag match first, then the enabled tag sharing the
+///    UI locale's primary subtag (e.g. UI `en` resolves to enabled
+///    `en-US`);
+/// 3. otherwise the site default language (or the first enabled tag when
+///    the stored default is not enabled, which validation rejects).
+String resolveEditingLanguageFor({
+  required String uiLocale,
+  required List<String> enabledLanguages,
+  required String defaultLanguage,
+  String? override,
+}) {
+  final enabled = <String>[];
+  final seen = <String>{};
+  for (final tag in enabledLanguages) {
+    final normalized = normalizeLanguageTag(tag);
+    if (normalized.isNotEmpty && seen.add(normalized)) enabled.add(normalized);
+  }
+  final fallbackDefault = normalizeLanguageTag(defaultLanguage);
+  if (enabled.isEmpty) {
+    return fallbackDefault.isNotEmpty ? fallbackDefault : 'en';
+  }
+  final manual = normalizeLanguageTag(override);
+  if (manual.isNotEmpty && enabled.contains(manual)) return manual;
+  final ui = normalizeLanguageTag(uiLocale);
+  if (ui.isNotEmpty) {
+    if (enabled.contains(ui)) return ui;
+    final primary = ui.split('-').first;
+    for (final tag in enabled) {
+      if (tag.split('-').first == primary) return tag;
+    }
+  }
+  if (enabled.contains(fallbackDefault)) return fallbackDefault;
+  return enabled.first;
+}
+
 /// Coordinates offline content state, navigation, embedded Hugo builds, and publishing (SOLID coordinator).
 class StudioController extends ChangeNotifier {
   final StudioLocalStorage store;
@@ -43,11 +84,19 @@ class StudioController extends ChangeNotifier {
   final NavigationController navigation;
   final PublishingController publishing;
   final AiAssistantService _aiService;
+  final HugoSiteBuilder _hugoBuilder;
 
   String _localeCode = StudioLocaleRegistry.defaultLocaleCode;
   StudioLocalizations _l10n = StudioLocalizations.setActive(
     StudioLocaleRegistry.defaultLocaleCode,
   );
+
+  /// Manual editing-language picker override (issue #26 P3, Option C).
+  /// Session-only (not persisted): set by the list pickers, wins over the
+  /// UI-locale/default resolution in [editingLanguage], and survives UI
+  /// locale switches until changed or cleared. Pruned when the site's
+  /// enabled languages no longer contain it (see [updateSiteConfig]).
+  String? _editingLanguageOverride;
   String? _accountEmail;
   AiStatus? _aiStatus;
 
@@ -69,14 +118,12 @@ class StudioController extends ChangeNotifier {
   InstalledTheme _selectedTheme = bundledAsanStarterTheme;
   bool _themesLoaded = false;
   bool _loadingRemoteThemes = false;
-  bool _usingPureDartFallback = false;
 
   Map<String, Uint8List>? get previewFiles =>
       identical(_buildContent, _content) && _buildThemeId == _selectedTheme.id
-          ? _buildFiles
-          : null;
+      ? _buildFiles
+      : null;
   List<InstalledTheme> get installedThemes => _installedThemes;
-  bool get usingPureDartFallback => _usingPureDartFallback;
   InstalledTheme get selectedTheme => _selectedTheme;
   bool get themesLoaded => _themesLoaded;
   bool get loadingRemoteThemes => _loadingRemoteThemes;
@@ -85,6 +132,27 @@ class StudioController extends ChangeNotifier {
   StudioLocalizations get l10n => _l10n;
   Locale get flutterLocale => _l10n.flutterLocale;
   TextDirection get textDirection => _l10n.textDirection;
+
+  /// Current editing (content) language, resolved per Option C — see
+  /// [resolveEditingLanguageFor]. Falls back to the UI locale code while
+  /// no site content is loaded.
+  String get editingLanguage {
+    final current = _content;
+    if (current == null) {
+      final manual = normalizeLanguageTag(_editingLanguageOverride);
+      return manual.isNotEmpty ? manual : _localeCode;
+    }
+    return resolveEditingLanguageFor(
+      uiLocale: _localeCode,
+      enabledLanguages: current.enabledLanguages,
+      defaultLanguage: current.defaultLanguage,
+      override: _editingLanguageOverride,
+    );
+  }
+
+  /// Whether the user picked an editing language manually (session
+  /// override) instead of following the UI-locale/default resolution.
+  bool get hasEditingLanguageOverride => _editingLanguageOverride != null;
   String? get accountEmail => _accountEmail;
   AiStatus? get aiStatus => _aiStatus;
 
@@ -117,12 +185,20 @@ class StudioController extends ChangeNotifier {
     NavigationController? navigation,
     PublishingController? publishing,
     AiAssistantService? aiService,
+    HugoSiteBuilder? hugoBuilder,
   }) : themeModeStorage =
            themeModeStorage ??
            (store is ThemeModeStorage ? store as ThemeModeStorage : null),
        navigation = navigation ?? NavigationController(),
        publishing = publishing ?? PublishingController(api: api),
-       _aiService = aiService ?? AiAssistantService();
+       _aiService = aiService ?? AiAssistantService(),
+       // Test seam: defaults to the API client's builder (which itself
+       // defaults to the embedded Hugo engine, buildWithLocalHugo) so tests
+       // can inject a fake through either injection point; a
+       // non-StudioApiClient gateway falls back to the embedded engine.
+       _hugoBuilder =
+           hugoBuilder ??
+           (api is StudioApiClient ? api.hugoBuilder : buildWithLocalHugo);
 
   ContentV2? get content => _content;
   StudioRoute get parsedRoute => navigation.current;
@@ -158,7 +234,6 @@ class StudioController extends ChangeNotifier {
   String? get gitHubOAuthCallbackUrl => publishing.gitHubOAuthCallbackUrl;
   bool get isArvanConnected => publishing.isArvanConnected;
   bool get isFtpConfigured => publishing.isFtpConfigured;
-  bool get cloudflareOAuthConfigured => api.cloudflareOAuthConfigured;
   List<CloudflareProject> get cloudflareProjects =>
       publishing.cloudflareProjects;
   CloudflarePublishResult? get lastPublishResult =>
@@ -176,15 +251,12 @@ class StudioController extends ChangeNotifier {
   String? get publishedUrl => publishing.publishedUrl;
   String? publishedUrlForProvider(String providerId) =>
       publishing.publishedUrlFor(providerId);
-  Stream<String> get cloudflareIncomingCallbacks =>
-      publishing.cloudflareIncomingCallbacks;
   Stream<String> get gitHubIncomingCallbacks =>
       publishing.gitHubIncomingCallbacks;
   String? get localBuildDir => publishing.localBuildDir;
   String? get publishProgressMessage => publishing.progressMessage;
   String? get publishError => publishing.lastError;
   String? get publishRetryAction => publishing.lastFailedAction;
-  bool get hasPendingCloudflareAuth => publishing.hasPendingCloudflareAuth;
   bool get hasPendingGitHubAuth => publishing.hasPendingGitHubAuth;
   String get derivedCloudflareProjectName =>
       _content == null ? '' : _cloudflareProjectName(_content!.site.name);
@@ -200,20 +272,11 @@ class StudioController extends ChangeNotifier {
       publishing.isCloudflareConnected &&
       publishing.hasSelectedAccount;
   bool get canPublishGitHub =>
-      !_busy &&
-      !_saving &&
-      _content != null &&
-      publishing.isGitHubConnected;
+      !_busy && !_saving && _content != null && publishing.isGitHubConnected;
   bool get canPublishArvan =>
-      !_busy &&
-      !_saving &&
-      _content != null &&
-      publishing.isArvanConnected;
+      !_busy && !_saving && _content != null && publishing.isArvanConnected;
   bool get canPublishFtp =>
-      !_busy &&
-      !_saving &&
-      _content != null &&
-      publishing.isFtpConfigured;
+      !_busy && !_saving && _content != null && publishing.isFtpConfigured;
   List<ActivityEvent> get activities => _activities;
   ThemeGateway get themeGateway => api;
   ThemeSelectionStorage get themeStorage => store;
@@ -274,8 +337,7 @@ class StudioController extends ChangeNotifier {
       _savedSnapshot = saved;
       _content = draft ?? saved;
       _dirty = draft != null;
-      final forceSetup =
-          kIsWeb && Uri.base.queryParameters['setup'] == '1';
+      final forceSetup = kIsWeb && Uri.base.queryParameters['setup'] == '1';
       _needsSetup = _content == null || forceSetup;
       await refreshMediaStats();
     } catch (_) {
@@ -284,8 +346,7 @@ class StudioController extends ChangeNotifier {
       if (cached != null) {
         _content = cached;
         _dirty = await store.readDraft() != null;
-        _needsSetup =
-            kIsWeb && Uri.base.queryParameters['setup'] == '1';
+        _needsSetup = kIsWeb && Uri.base.queryParameters['setup'] == '1';
       } else {
         _needsSetup = true;
       }
@@ -304,6 +365,33 @@ class StudioController extends ChangeNotifier {
     if (store is OfflineStore) {
       await (store as OfflineStore).writeLocaleCode(resolved.code);
     }
+  }
+
+  /// Overrides the editing language for this session (list pickers,
+  /// issue #26 P3 Option C). Passing null/empty clears the override so
+  /// resolution follows the UI locale again. Tags that are not enabled
+  /// content languages of the loaded site are ignored. The override is
+  /// session-only (never persisted) and persists across UI locale
+  /// switches until changed again — see [resolveEditingLanguageFor].
+  void setEditingLanguage(String? tag) {
+    final normalized = normalizeLanguageTag(tag);
+    if (normalized.isEmpty) {
+      clearEditingLanguageOverride();
+      return;
+    }
+    final current = _content;
+    if (current != null && !current.enabledLanguages.contains(normalized)) {
+      return;
+    }
+    if (_editingLanguageOverride == normalized) return;
+    _editingLanguageOverride = normalized;
+    notifyListeners();
+  }
+
+  void clearEditingLanguageOverride() {
+    if (_editingLanguageOverride == null) return;
+    _editingLanguageOverride = null;
+    notifyListeners();
   }
 
   Future<void> setAccountEmail(String? email) async {
@@ -386,7 +474,8 @@ class StudioController extends ChangeNotifier {
         }
       }
       if (!_installedThemes.any((t) => t.id == _selectedTheme.id)) {
-        _selectedTheme = _installedThemes
+        _selectedTheme =
+            _installedThemes
                 .where((t) => t.status == 'installed')
                 .firstOrNull ??
             bundledAsanStarterTheme;
@@ -525,6 +614,7 @@ class StudioController extends ChangeNotifier {
     String? branch,
     String? subdirectory,
     bool applyImmediately = true,
+    bool loadExampleData = false,
   }) async {
     if (api is! StudioApiClient) {
       throw const ApiException('Custom theme import is unavailable.');
@@ -562,7 +652,18 @@ class StudioController extends ChangeNotifier {
     if (sourceCanBeBackupDestination && gitHubBackupRepositoryName == null) {
       await publishing.selectGitHubBackupRepository(normalizedRepo);
     }
-    return _finalizeImportedTheme(imported, applyImmediately: applyImmediately);
+    final theme = await _finalizeImportedTheme(
+      imported,
+      applyImmediately: applyImmediately,
+    );
+    // Loading the theme's demo data is a separate, explicitly confirmed
+    // action (see the import dialog / Settings): never overwrite the
+    // current site content implicitly. The official AsanStarter path uses
+    // the same bilingual fetch as setup via importThemeExampleData.
+    if (loadExampleData && applyImmediately) {
+      await importThemeExampleData(githubRepo: normalizedRepo);
+    }
+    return theme;
   }
 
   Future<InstalledTheme> _finalizeImportedTheme(
@@ -590,7 +691,9 @@ class StudioController extends ChangeNotifier {
       'theme',
       _l10n.tf('themeImport.importedLog', {'name': imported.name}),
     );
-    showMessage(_l10n.tf('themeImport.importedMessage', {'name': imported.name}));
+    showMessage(
+      _l10n.tf('themeImport.importedMessage', {'name': imported.name}),
+    );
     notifyListeners();
     return imported;
   }
@@ -770,9 +873,11 @@ class StudioController extends ChangeNotifier {
         final branch = fromGitHub && theme.bundleUrl.contains('@')
             ? theme.bundleUrl.split('@').last
             : null;
-        final isOfficialStarter = isStarter &&
+        final isOfficialStarter =
+            isStarter &&
             (repository?.toLowerCase() == officialRepository ||
-                repository?.toLowerCase() == 'arashashrafii/asan-starter-theme');
+                repository?.toLowerCase() ==
+                    'arashashrafii/asan-starter-theme');
         final client = api is StudioApiClient
             ? (api as StudioApiClient).httpClient
             : null;
@@ -847,9 +952,13 @@ class StudioController extends ChangeNotifier {
       _dirty = false;
       _previewRevision++;
       await _record('create', _l10n.t('setup.siteInitActivity'));
-      showMessage(_l10n.t(usedBundledStarterSample
-          ? 'setup.bundledStarterSampleMessage'
-          : 'setup.siteCreatedMessage'));
+      showMessage(
+        _l10n.t(
+          usedBundledStarterSample
+              ? 'setup.bundledStarterSampleMessage'
+              : 'setup.siteCreatedMessage',
+        ),
+      );
     });
   }
 
@@ -906,7 +1015,130 @@ class StudioController extends ChangeNotifier {
 
   void updateSiteConfig(SiteConfig site) {
     if (_content == null) return;
+    final override = _editingLanguageOverride;
+    if (override != null &&
+        !site.effectiveEnabledLanguages.contains(override)) {
+      _editingLanguageOverride = null;
+    }
     _updateContent(_content!.copyWith(site: site));
+  }
+
+  /// A record's language resolved against the site default (empty stored
+  /// tags mean "site default", per issue #26 P1 migration-on-read).
+  String resolvedRecordLanguage(String? tag) =>
+      resolveLanguageTag(tag, _content?.defaultLanguage ?? 'en');
+
+  /// Number of pages/collections/items whose resolved language is [tag].
+  int countRecordsInLanguage(String tag) {
+    final current = _content;
+    if (current == null) return 0;
+    final normalized = normalizeLanguageTag(tag);
+    bool matches(String stored) => resolvedRecordLanguage(stored) == normalized;
+    return current.pages.where((p) => matches(p.language)).length +
+        current.collections.where((c) => matches(c.language)).length +
+        current.items.where((i) => matches(i.language)).length;
+  }
+
+  /// Updates the site's default/enabled content languages (issue #26 P3
+  /// Settings rules). Returns a localized error message, or null on
+  /// success. Rules: the default is always enabled (at least the default
+  /// stays enabled); a language that still has record variants cannot be
+  /// disabled. Changing default/enabled never renames or re-slugs
+  /// records, and the per-site direction field is untouched (it remains
+  /// the default language's direction).
+  String? updateContentLanguages({
+    String? defaultLanguage,
+    List<String>? enabledLanguages,
+  }) {
+    final current = _content;
+    if (current == null) return _l10n.t('msg.contentNotLoaded');
+    final nextDefault = defaultLanguage == null
+        ? current.defaultLanguage
+        : normalizeLanguageTag(defaultLanguage);
+    if (!isValidLanguageTag(nextDefault)) {
+      return _l10n.tf('val.defaultLangInvalid', {
+        'tag': defaultLanguage ?? nextDefault,
+      });
+    }
+    final nextEnabled = <String>[];
+    if (enabledLanguages == null) {
+      nextEnabled.addAll(current.enabledLanguages);
+    } else {
+      final seen = <String>{};
+      for (final tag in enabledLanguages) {
+        final normalized = normalizeLanguageTag(tag);
+        if (normalized.isNotEmpty && seen.add(normalized)) {
+          nextEnabled.add(normalized);
+        }
+      }
+    }
+    if (nextEnabled.isEmpty) {
+      return _l10n.t('settings.contentLangDisableBlockedDefault');
+    }
+    if (!nextEnabled.contains(nextDefault)) {
+      if (defaultLanguage == null) {
+        return _l10n.t('settings.contentLangDisableBlockedDefault');
+      }
+      return _l10n.tf('val.defaultLangNotEnabled', {'language': nextDefault});
+    }
+    final removed = current.enabledLanguages
+        .where((tag) => !nextEnabled.contains(tag))
+        .toList();
+    for (final tag in removed) {
+      final count = countRecordsInLanguage(tag);
+      if (count > 0) {
+        return _l10n.tf('settings.contentLangDisableBlockedRecords', {
+          'language': tag,
+          'count': count,
+        });
+      }
+    }
+    updateSiteConfig(
+      current.site.copyWith(
+        language: nextDefault,
+        enabledLanguages: nextEnabled,
+      ),
+    );
+    return null;
+  }
+
+  /// Legacy suffixed-translation proposals for the loaded site (issue
+  /// #26 P5): deterministic pairings of pre-phase-A merged records,
+  /// recomputed from current content. Null when no site is loaded.
+  /// Detection is read-only — nothing is applied on load or here.
+  LegacyMigrationDetection? get legacyMigrationDetection {
+    final current = _content;
+    if (current == null) return null;
+    return detectLegacyTranslationPairs(current);
+  }
+
+  /// Applies confirmed legacy translation pairs (issue #26 P5) through
+  /// the pure [applyLegacyTranslationPairs] transform. Returns a
+  /// localized error and writes nothing when the transformed content
+  /// fails validation; returns null on success (content updated in
+  /// place, dirty draft scheduled like every other edit).
+  String? applyLegacyMigration(Set<String> confirmedPairKeys) {
+    final current = _content;
+    if (current == null) return _l10n.t('msg.contentNotLoaded');
+    final detection = detectLegacyTranslationPairs(current);
+    final result = applyLegacyTranslationPairs(
+      current,
+      detection.pairs,
+      confirmedPairKeys,
+    );
+    if (!result.ok) {
+      return result.issues.isEmpty
+          ? _l10n.t('migration.collectionLangMismatch')
+          : result.issues.first.message;
+    }
+    final transformed = result.content;
+    if (transformed == null || result.appliedPairs.isEmpty) return null;
+    _updateContent(transformed);
+    _record(
+      'migrate',
+      _l10n.tf('migration.logApplied', {'count': result.appliedPairs.length}),
+    );
+    return null;
   }
 
   // ---- Pages ----
@@ -919,12 +1151,18 @@ class StudioController extends ChangeNotifier {
       title: title,
       slug: slug,
     );
-    _updateContent(result.content);
-    _record(
-      'create',
-      _l10n.tf('pages.activityCreate', {'title': result.page.title}),
-    );
-    return result.page;
+    // New pages belong to the current editing language (issue #26 P3);
+    // default-language pages keep the legacy empty (unset) tag.
+    var page = result.page;
+    final editing = editingLanguage;
+    if (editing != _content!.defaultLanguage) {
+      page = page.copyWith(language: editing);
+      _updateContent(ContentMutations.updatePage(result.content, page));
+    } else {
+      _updateContent(result.content);
+    }
+    _record('create', _l10n.tf('pages.activityCreate', {'title': page.title}));
+    return page;
   }
 
   void updatePage(PageV2 updated) {
@@ -966,12 +1204,23 @@ class StudioController extends ChangeNotifier {
       layout: layout,
       loading: loading,
     );
-    _updateContent(result.content);
+    // New collections belong to the current editing language (P3);
+    // default-language collections keep the legacy empty tag.
+    var collection = result.collection;
+    final editing = editingLanguage;
+    if (editing != _content!.defaultLanguage) {
+      collection = collection.copyWith(language: editing);
+      _updateContent(
+        ContentMutations.updateCollection(result.content, collection),
+      );
+    } else {
+      _updateContent(result.content);
+    }
     _record(
       'create',
-      _l10n.tf('collections.activityCreate', {'name': result.collection.name}),
+      _l10n.tf('collections.activityCreate', {'name': collection.name}),
     );
-    return result.collection;
+    return collection;
   }
 
   void updateCollection(CollectionV2 updated) {
@@ -1058,12 +1307,22 @@ class StudioController extends ChangeNotifier {
       collectionId,
       title: title,
     );
-    _updateContent(result.content);
+    // Items carry their collection variant's language (P3) so the
+    // per-language projection never drops them; default-language items
+    // keep the legacy empty tag.
+    var item = result.item;
+    final collectionLang = resolvedRecordLanguage(result.collection.language);
+    if (collectionLang != _content!.site.defaultLanguage) {
+      item = item.copyWith(language: collectionLang);
+      _updateContent(ContentMutations.updateItem(result.content, item));
+    } else {
+      _updateContent(result.content);
+    }
     _record(
       'create',
       _l10n.tf('collections.activityAddItem', {'name': result.collection.name}),
     );
-    return result.item;
+    return item;
   }
 
   void updateItem(CollectionItemV2 updated) {
@@ -1081,15 +1340,130 @@ class StudioController extends ChangeNotifier {
     if (removed != null) {
       _record(
         'delete',
-        _l10n.tf(
-          'collections.activityDeleteItem',
-          {'name': removed.title ?? removed.slug},
-        ),
+        _l10n.tf('collections.activityDeleteItem', {
+          'name': removed.title ?? removed.slug,
+        }),
       );
     }
     if (currentRoute == 'item:$itemId' && removed != null) {
       goTo('collection:${removed.collectionId}');
     }
+  }
+
+  // ---- Translation variants (issue #26 P3) ----
+  // All lookups resolve (translationGroupId, language) first; saves,
+  // deletes and validation stay ID-based on the exact variant record.
+
+  /// The editing-language variant of [page]'s group, or null when the
+  /// group has no variant in the editing language (missing translation).
+  PageV2? pageVariantInEditingLanguage(PageV2 page) =>
+      ContentMutations.pageVariant(
+        _content,
+        page.resolvedTranslationGroupId,
+        editingLanguage,
+      );
+
+  CollectionV2? collectionVariantInEditingLanguage(CollectionV2 collection) =>
+      ContentMutations.collectionVariant(
+        _content,
+        collection.resolvedTranslationGroupId,
+        editingLanguage,
+      );
+
+  CollectionItemV2? itemVariantInEditingLanguage(CollectionItemV2 item) =>
+      ContentMutations.itemVariant(
+        _content,
+        item.resolvedTranslationGroupId,
+        editingLanguage,
+      );
+
+  /// Editing-language variant of the page with [id] (same translation
+  /// group), falling back to the record itself when no such variant
+  /// exists yet. Editors use this so a group always opens in the
+  /// editing language when a variant is available.
+  PageV2? resolvePageForEditing(String id) {
+    final page = findPage(id);
+    if (page == null) return null;
+    return pageVariantInEditingLanguage(page) ?? page;
+  }
+
+  CollectionV2? resolveCollectionForEditing(String id) {
+    final collection = findCollection(id);
+    if (collection == null) return null;
+    return collectionVariantInEditingLanguage(collection) ?? collection;
+  }
+
+  CollectionItemV2? resolveItemForEditing(String id) {
+    final item = findItem(id);
+    if (item == null) return null;
+    return itemVariantInEditingLanguage(item) ?? item;
+  }
+
+  /// Creates an empty translation variant of the source page in the
+  /// editing language: same translation group, slug copied from the
+  /// source as an editable draft, empty title/content. Returns null
+  /// when the variant already exists (duplicate (group, language) is
+  /// impossible through the UI) or the source is missing. The source
+  /// record is never modified.
+  PageV2? createPageTranslation(String sourcePageId) {
+    final current = _content;
+    if (current == null) return null;
+    final result = ContentMutations.createPageTranslation(
+      current,
+      sourcePageId,
+      editingLanguage,
+    );
+    if (result == null) return null;
+    _updateContent(result.content);
+    _record(
+      'create',
+      _l10n.tf('pages.activityCreate', {'title': result.sourceTitle}),
+    );
+    return result.variant;
+  }
+
+  /// Creates an empty translation variant of the source collection in
+  /// the editing language. Field ids/types stay shared with the source
+  /// (collection structure is shared across variants in v1); labels and
+  /// category names start empty. Returns null when the variant already
+  /// exists or the source is missing.
+  CollectionV2? createCollectionTranslation(String sourceCollectionId) {
+    final current = _content;
+    if (current == null) return null;
+    final result = ContentMutations.createCollectionTranslation(
+      current,
+      sourceCollectionId,
+      editingLanguage,
+    );
+    if (result == null) return null;
+    _updateContent(result.content);
+    _record(
+      'create',
+      _l10n.tf('collections.activityCreate', {'name': result.sourceName}),
+    );
+    return result.variant;
+  }
+
+  /// Creates an empty translation variant of the source item in the
+  /// editing language, under the editing-language variant of the
+  /// item's collection. Returns null when the variant already exists,
+  /// the source is missing, or the collection has no editing-language
+  /// variant yet (create that translation first).
+  CollectionItemV2? createItemTranslation(String sourceItemId) {
+    final current = _content;
+    if (current == null) return null;
+    final result = ContentMutations.createItemTranslation(
+      current,
+      sourceItemId,
+      editingLanguage,
+    );
+    if (result == null) return null;
+    _updateContent(result.content);
+    _record(
+      'create',
+      _l10n.tf('collections.activityAddItem', {'name': result.collectionName}),
+    );
+    return result.variant;
   }
 
   // ---- Media upload ----
@@ -1124,7 +1498,9 @@ class StudioController extends ChangeNotifier {
         final themeFiles = await readInstalledThemeFiles(theme.id);
         if (themeFiles.isEmpty) {
           archiveFiles['themes/${theme.id}/theme.json'] = Uint8List.fromList(
-            utf8.encode('${const JsonEncoder.withIndent('  ').convert(theme.toJson())}\n'),
+            utf8.encode(
+              '${const JsonEncoder.withIndent('  ').convert(theme.toJson())}\n',
+            ),
           );
         } else {
           themeFiles.forEach((relPath, data) {
@@ -1141,7 +1517,9 @@ class StudioController extends ChangeNotifier {
         'offlineMedia': mediaService.exportMediaMap(),
       };
       archiveFiles['backup/studio-content.json'] = Uint8List.fromList(
-        utf8.encode('${const JsonEncoder.withIndent('  ').convert(contentBundle)}\n'),
+        utf8.encode(
+          '${const JsonEncoder.withIndent('  ').convert(contentBundle)}\n',
+        ),
       );
 
       final manifest = {
@@ -1153,7 +1531,9 @@ class StudioController extends ChangeNotifier {
         'themes': themesToBackup.map((t) => t.toJson()).toList(),
       };
       archiveFiles['asan-studio-backup.json'] = Uint8List.fromList(
-        utf8.encode('${const JsonEncoder.withIndent('  ').convert(manifest)}\n'),
+        utf8.encode(
+          '${const JsonEncoder.withIndent('  ').convert(manifest)}\n',
+        ),
       );
 
       final zipBytes = PureDartZip.encode(archiveFiles);
@@ -1214,8 +1594,10 @@ class StudioController extends ChangeNotifier {
           final themeId = remainder.substring(0, slash).trim();
           final relPath = remainder.substring(slash + 1);
           if (themeId.isEmpty || relPath.isEmpty) return;
-          restoredThemeFiles
-              .putIfAbsent(themeId, () => <String, Uint8List>{})[relPath] = fileBytes;
+          restoredThemeFiles.putIfAbsent(
+            themeId,
+            () => <String, Uint8List>{},
+          )[relPath] = fileBytes;
         });
       } else {
         final decoded = jsonDecode(utf8.decode(bytes));
@@ -1271,8 +1653,11 @@ class StudioController extends ChangeNotifier {
         final themeFiles = entry.value;
         if (themeFiles.isEmpty) continue;
 
-        InstalledTheme? themeMeta = manifestThemeMeta[themeId] ??
-            (restoredSelectedTheme?.id == themeId ? restoredSelectedTheme : null);
+        InstalledTheme? themeMeta =
+            manifestThemeMeta[themeId] ??
+            (restoredSelectedTheme?.id == themeId
+                ? restoredSelectedTheme
+                : null);
 
         final themeJsonBytes = themeFiles['theme.json'];
         if (themeMeta == null && themeJsonBytes != null) {
@@ -1415,13 +1800,57 @@ class StudioController extends ChangeNotifier {
   }
 
   Future<Map<String, Uint8List>> _resolveStaticSiteMedia(ContentV2 data) async {
-    final referenced = StaticSiteGenerator.collectReferencedMedia(data);
+    final referenced = MediaReferenceCollector.collectReferencedMedia(data);
     final mediaBytes = <String, Uint8List>{};
     for (final src in referenced) {
       var bytes = mediaService.bytesForSrc(src);
       bytes ??= await mediaService.bundledBytesForSrc(src);
       if (bytes != null && bytes.isNotEmpty) {
         mediaBytes[src] = bytes;
+      }
+    }
+    // Theme-static assets (/images/..., /favicon.svg, site logo) are not CMS
+    // user media: resolve them from the selected theme's static/ files
+    // (bundled starter zip and GitHub-installed themes alike) so the Hugo
+    // build (preview/ZIP/publish alike) emits the same files. Hugo also
+    // syncs the theme's static/ files itself; the media staging bridges
+    // consume this map.
+    final unresolved = referenced
+        .where((src) => !mediaBytes.containsKey(src))
+        .toList();
+    if (unresolved.isNotEmpty && _selectedTheme.id.isNotEmpty) {
+      try {
+        final themeFiles = await readInstalledThemeFiles(_selectedTheme.id);
+        final resolvedThemeAssets = <String, Uint8List>{};
+        for (final src in unresolved) {
+          final rel = src.replaceFirst(RegExp(r'^/+'), '');
+          final candidates = ['static/$rel', rel];
+          Uint8List? bytes;
+          for (final candidate in candidates) {
+            bytes = themeFiles[candidate];
+            if (bytes != null && bytes.isNotEmpty) break;
+          }
+          // Tolerate wrapper-prefixed installed bundles (theme/static/...).
+          if ((bytes == null || bytes.isEmpty) && candidates.length == 2) {
+            final suffix = '/static/$rel';
+            for (final entry in themeFiles.entries) {
+              if (entry.key.endsWith(suffix) && entry.value.isNotEmpty) {
+                bytes = entry.value;
+                break;
+              }
+            }
+          }
+          if (bytes != null && bytes.isNotEmpty) {
+            mediaBytes[src] = bytes;
+            resolvedThemeAssets[src] = bytes;
+          }
+        }
+        if (resolvedThemeAssets.isNotEmpty) {
+          mediaService.registerThemeStaticAssets(resolvedThemeAssets);
+        }
+      } catch (_) {
+        // Unresolved theme assets degrade to the previous behavior
+        // (references without backing files) rather than failing the build.
       }
     }
     return mediaBytes;
@@ -1436,18 +1865,27 @@ class StudioController extends ChangeNotifier {
       if (files != null) return files;
     }
     final media = await _resolveStaticSiteMedia(content);
-    final hugoFiles = await buildWithLocalHugo(
-          jsonEncode(content.toJson()),
-          media,
-          themeId: theme.id,
-        );
-    _usingPureDartFallback = hugoFiles == null;
-    final files = hugoFiles ??
-        StaticSiteGenerator.generate(
-          content,
-          mediaBytes: media,
-          tokens: StaticSiteDesignTokens.fromTheme(theme),
-        );
+    // Embedded Hugo is the only renderer for preview, ZIP export, and
+    // publishing. A missing/failed engine is a loud localized error (via
+    // the busy/error plumbing of the callers), never a substitute file map:
+    // nothing is cached on failure, so preview cannot silently render
+    // different HTML than the selected theme defines.
+    Map<String, Uint8List>? hugoFiles;
+    try {
+      hugoFiles = await _hugoBuilder(
+        jsonEncode(content.toJson()),
+        media,
+        themeId: theme.id,
+      );
+    } catch (e) {
+      throw ApiException(
+        _l10n.tf('preview.engineFailed', {'error': e.toString()}),
+      );
+    }
+    if (hugoFiles == null) {
+      throw ApiException(_l10n.t('preview.engineUnavailable'));
+    }
+    final files = hugoFiles;
     if (identical(_content, content) && _selectedTheme.id == theme.id) {
       _buildContent = content;
       _buildThemeId = theme.id;
@@ -1514,39 +1952,12 @@ class StudioController extends ChangeNotifier {
     });
   }
 
-  Future<void> connectCloudflare() async {
-    await _runBusy(
-      publishing.connectCloudflare,
-      showError: false,
-      clearPreviousMessage: true,
-    );
-  }
-
   Future<void> connectCloudflareWithToken(String token) async {
     await _runBusy(
       () async {
         await publishing.connectCloudflareWithToken(token);
         showMessage(_l10n.t('msg.cfConnectedToken'));
       },
-      showError: false,
-      clearPreviousMessage: true,
-    );
-  }
-
-  Future<void> completeCloudflareCallback(String callbackUrl) async {
-    await _runBusy(
-      () async {
-        await publishing.completeCloudflareCallback(callbackUrl);
-        showMessage(_l10n.t('msg.cfConnected'));
-      },
-      showError: false,
-      clearPreviousMessage: true,
-    );
-  }
-
-  Future<void> cancelPendingCloudflareAuth() async {
-    await _runBusy(
-      publishing.cancelPendingCloudflareAuth,
       showError: false,
       clearPreviousMessage: true,
     );
@@ -1601,7 +2012,8 @@ class StudioController extends ChangeNotifier {
       if (environment == 'production') {
         final current = _content!;
         await _prepareStaticFilesForPublish();
-        final targetProject = (projectName != null && projectName.trim().isNotEmpty)
+        final targetProject =
+            (projectName != null && projectName.trim().isNotEmpty)
             ? PublishingController.normalizeCloudflareProjectName(
                 projectName,
                 fallbackSeed: current.site.name,
@@ -1949,7 +2361,10 @@ class StudioController extends ChangeNotifier {
         store: store as OfflineStore,
       );
     } else {
-      installed = generated.theme.copyWith(status: 'installed', compatible: true);
+      installed = generated.theme.copyWith(
+        status: 'installed',
+        compatible: true,
+      );
     }
     _installedThemes = [
       installed,
@@ -1970,7 +2385,9 @@ class StudioController extends ChangeNotifier {
 
   Future<Map<String, Uint8List>> readInstalledThemeFiles(String themeId) async {
     if (store is OfflineStore) {
-      final b64 = await (store as OfflineStore).readInstalledThemeBundle(themeId);
+      final b64 = await (store as OfflineStore).readInstalledThemeBundle(
+        themeId,
+      );
       if (b64 != null && b64.isNotEmpty) {
         try {
           final files = PureDartZip.decodeZipFiles(base64Decode(b64));
@@ -1991,7 +2408,9 @@ class StudioController extends ChangeNotifier {
     if (matched == null) return const {};
     return {
       'theme.json': Uint8List.fromList(
-        utf8.encode('${const JsonEncoder.withIndent('  ').convert(matched.toJson())}\n'),
+        utf8.encode(
+          '${const JsonEncoder.withIndent('  ').convert(matched.toJson())}\n',
+        ),
       ),
     };
   }
@@ -2002,7 +2421,9 @@ class StudioController extends ChangeNotifier {
         ? files
         : {
             'theme.json': Uint8List.fromList(
-              utf8.encode('${const JsonEncoder.withIndent('  ').convert(theme.toJson())}\n'),
+              utf8.encode(
+                '${const JsonEncoder.withIndent('  ').convert(theme.toJson())}\n',
+              ),
             ),
           };
     final zipBytes = PureDartZip.encode(payload);
@@ -2368,8 +2789,7 @@ class StudioController extends ChangeNotifier {
       await _applyRestoredPayload(
         contentBundle: includeContent ? pulled.contentBundle : null,
         backupManifest: pulled.backupManifest,
-        restoredThemeFiles:
-            includeThemes ? pulled.themeBundles : const {},
+        restoredThemeFiles: includeThemes ? pulled.themeBundles : const {},
         applyContent: includeContent && pulled.contentBundle != null,
         applyThemes: includeThemes && pulled.themeBundles.isNotEmpty,
         activityLog: 'GitHub Pull (${pulled.repoFullName}@${pulled.branch})',
@@ -2381,8 +2801,9 @@ class StudioController extends ChangeNotifier {
       try {
         final localFiles = await buildGitHubSyncFiles();
         await publishing.inspectGitHubSyncStatus(
-          derivedRepoSlug:
-              _cloudflareProjectName(_content?.site.name ?? 'asan-studio-site'),
+          derivedRepoSlug: _cloudflareProjectName(
+            _content?.site.name ?? 'asan-studio-site',
+          ),
           repoNameOverride: pulled.repoFullName,
           branch: pulled.branch,
           localFiles: localFiles,
@@ -2404,7 +2825,17 @@ class StudioController extends ChangeNotifier {
     if (current == null) {
       throw ApiException(_l10n.t('msg.contentNotLoaded'));
     }
+    // AI context and section matching are scoped to the editing
+    // language (issue #26 P3): paired variants share slugs across
+    // languages, so matching must resolve (group, language) rather
+    // than taking the first collection with a given slug.
+    final aiLanguage = editingLanguage;
     final existingCols = current.collections
+        .where(
+          (c) =>
+              resolveLanguageTag(c.language, current.site.defaultLanguage) ==
+              aiLanguage,
+        )
         .map((c) => {'name': c.name, 'slug': c.slug, 'kind': c.kind})
         .toList();
     final generated = await _aiService.generatePage(
@@ -2430,11 +2861,25 @@ class StudioController extends ChangeNotifier {
     }
 
     for (final section in generated.sections) {
-      if (section.kind == 'collectionView' && section.collectionSlug.isNotEmpty) {
+      if (section.kind == 'collectionView' &&
+          section.collectionSlug.isNotEmpty) {
         final col = current.collections
-            .where((c) =>
-                c.slug == section.collectionSlug ||
-                c.name.toLowerCase() == section.collectionSlug.toLowerCase())
+            .where(
+              (c) =>
+                  resolveLanguageTag(
+                            c.language,
+                            current.site.defaultLanguage,
+                          ) ==
+                          aiLanguage &&
+                      c.slug == section.collectionSlug ||
+                  (resolveLanguageTag(
+                            c.language,
+                            current.site.defaultLanguage,
+                          ) ==
+                          aiLanguage &&
+                      c.name.toLowerCase() ==
+                          section.collectionSlug.toLowerCase()),
+            )
             .firstOrNull;
         if (col != null) {
           flushRichBlocks();
@@ -2518,8 +2963,19 @@ class StudioController extends ChangeNotifier {
 
     var uniqueSlug = slugify(generated.slug);
     if (uniqueSlug.isEmpty) uniqueSlug = 'page-${current.pages.length + 1}';
-    if (current.pages.any((p) => p.slug == uniqueSlug) ||
-        current.collections.any((c) => c.slug == uniqueSlug)) {
+    // AI-created records are site-default language (issue #26); slug
+    // uniqueness is per language, so other-language variants may share it.
+    final aiDefaultTag = current.site.defaultLanguage;
+    if (current.pages.any(
+          (p) =>
+              p.slug == uniqueSlug &&
+              resolveLanguageTag(p.language, aiDefaultTag) == aiDefaultTag,
+        ) ||
+        current.collections.any(
+          (c) =>
+              c.slug == uniqueSlug &&
+              resolveLanguageTag(c.language, aiDefaultTag) == aiDefaultTag,
+        )) {
       uniqueSlug = '$uniqueSlug-${current.pages.length + 1}';
     }
 
@@ -2535,7 +2991,10 @@ class StudioController extends ChangeNotifier {
     );
 
     _updateContent(current.copyWith(pages: [...current.pages, page]));
-    await _record('create', _l10n.tf('pages.activityCreate', {'title': page.title}));
+    await _record(
+      'create',
+      _l10n.tf('pages.activityCreate', {'title': page.title}),
+    );
     showMessage(_l10n.tf('ai.pageSuccess', {'title': page.title}));
     return page;
   }
@@ -2571,9 +3030,21 @@ class StudioController extends ChangeNotifier {
           : (def.listLayout == 'list' ? 'list' : 'grid');
 
       var colSlug = slugify(def.slug);
-      if (colSlug.isEmpty) colSlug = 'collection-${working.collections.length + 1}';
-      if (working.collections.any((c) => c.slug == colSlug) ||
-          working.pages.any((p) => p.slug == colSlug)) {
+      if (colSlug.isEmpty)
+        colSlug = 'collection-${working.collections.length + 1}';
+      final aiColDefaultTag = working.site.defaultLanguage;
+      if (working.collections.any(
+            (c) =>
+                c.slug == colSlug &&
+                resolveLanguageTag(c.language, aiColDefaultTag) ==
+                    aiColDefaultTag,
+          ) ||
+          working.pages.any(
+            (p) =>
+                p.slug == colSlug &&
+                resolveLanguageTag(p.language, aiColDefaultTag) ==
+                    aiColDefaultTag,
+          )) {
         colSlug = '$colSlug-${working.collections.length + 1}';
       }
 
@@ -2614,7 +3085,9 @@ class StudioController extends ChangeNotifier {
       collection = working.collections.firstWhere((c) => c.id == collection.id);
 
       for (final itemDef in def.items) {
-        final itemTitle = itemDef.title.isNotEmpty ? itemDef.title : itemDef.slug;
+        final itemTitle = itemDef.title.isNotEmpty
+            ? itemDef.title
+            : itemDef.slug;
         for (final tag in itemDef.tags) {
           if (tagField != null && tag.isNotEmpty) {
             working = ContentMutations.addTagToCollection(
@@ -2625,7 +3098,9 @@ class StudioController extends ChangeNotifier {
             );
           }
         }
-        collection = working.collections.firstWhere((c) => c.id == collection.id);
+        collection = working.collections.firstWhere(
+          (c) => c.id == collection.id,
+        );
         final updatedTagField = collection.fields
             .where((f) => f.type == 'category')
             .firstOrNull;
@@ -2756,9 +3231,7 @@ class StudioController extends ChangeNotifier {
     });
   }
 
-  Future<void> publishGitHubFallback({
-    String branch = 'gh-pages',
-  }) async {
+  Future<void> publishGitHubFallback({String branch = 'gh-pages'}) async {
     if (_busy || _saving || _content == null) return;
     final email = _accountEmail?.trim() ?? '';
     if (email.isEmpty) {
@@ -2785,10 +3258,7 @@ class StudioController extends ChangeNotifier {
       if (publishing.selectedProviderId == 'github-pages') {
         publishing.publishedUrl = result.url;
       }
-      await _record(
-        'publish',
-        '${_l10n.t('publish.providerGitHub')} ($email)',
-      );
+      await _record('publish', '${_l10n.t('publish.providerGitHub')} ($email)');
       showMessage(result.message ?? _l10n.t('msg.ghPublished'));
       await _backupAfterPublish();
     });
@@ -2857,43 +3327,70 @@ class StudioController extends ChangeNotifier {
       final repoToTry = githubRepo?.trim().isNotEmpty == true
           ? githubRepo!.trim()
           : (_selectedTheme.repository?.trim().isNotEmpty == true
-              ? _selectedTheme.repository!.trim()
-              : null);
+                ? _selectedTheme.repository!.trim()
+                : null);
+
+      final isOfficialStarter =
+          repoToTry != null &&
+          ThemeSampleService.isAsanStarterRepository(repoToTry);
+      final branch =
+          githubRepo == null &&
+              _selectedTheme.bundleUrl.startsWith('github://') &&
+              _selectedTheme.bundleUrl.contains('@')
+          ? _selectedTheme.bundleUrl.split('@').last
+          : null;
 
       if (repoToTry != null) {
         try {
           final accessToken = await ThemeSampleService.readGitHubAccessToken();
-          loadedSample = await ThemeSampleService.fetchSampleFromGitHub(
-            repoFullName: repoToTry,
-            targetLang: targetLang,
-            branch: githubRepo == null && _selectedTheme.bundleUrl.startsWith('github://') && _selectedTheme.bundleUrl.contains('@')
-                ? _selectedTheme.bundleUrl.split('@').last
-                : null,
-            samplePath: githubRepo == null ? _selectedTheme.sampleUrl : null,
-            client: api is StudioApiClient ? (api as StudioApiClient).httpClient : null,
-            accessToken: accessToken,
-            publisher: publishing.gitHub,
-          );
+          if (isOfficialStarter) {
+            // Same bilingual merge as setup's initializeSite so Settings
+            // and GitHub theme import produce exactly the setup content.
+            // A null result means GitHub was unreachable; fall through to
+            // the installed theme files below instead of failing.
+            loadedSample = await ThemeSampleService.fetchAsanStarterSamples(
+              repository: ThemeSampleService.asanStarterRepository,
+              targetLang: targetLang,
+              branch: branch ?? 'main',
+              client: api is StudioApiClient
+                  ? (api as StudioApiClient).httpClient
+                  : null,
+              accessToken: accessToken,
+            );
+          } else {
+            loadedSample = await ThemeSampleService.fetchSampleFromGitHub(
+              repoFullName: repoToTry,
+              targetLang: targetLang,
+              branch: branch,
+              samplePath: githubRepo == null ? _selectedTheme.sampleUrl : null,
+              client: api is StudioApiClient
+                  ? (api as StudioApiClient).httpClient
+                  : null,
+              accessToken: accessToken,
+              publisher: publishing.gitHub,
+            );
+          }
         } catch (error) {
           showMessage(error.toString(), isError: true);
           return;
         }
       }
 
-      if (repoToTry != null && loadedSample == null) {
-        showMessage('No example data was found in the selected repository.', isError: true);
+      if (repoToTry != null && loadedSample == null && !isOfficialStarter) {
+        showMessage(_l10n.t('msg.noExampleDataInRepo'), isError: true);
         return;
       }
 
-      // 2. Try installed/cached theme files
+      // 2. Try installed/cached theme files (bilingual merge, as in setup)
       if (loadedSample == null && _selectedTheme.id.isNotEmpty) {
         try {
           final themeFiles = await readInstalledThemeFiles(_selectedTheme.id);
-          loadedSample = ThemeSampleService.loadSampleFromThemeFiles(
-            themeFiles,
-            targetLang: targetLang,
-            explicitSamplePath: _selectedTheme.sampleUrl,
-          );
+          loadedSample =
+              ThemeSampleService.loadAllLanguageSamplesFromThemeFiles(
+                themeFiles,
+                targetLang: targetLang,
+                explicitSamplePath: _selectedTheme.sampleUrl,
+              );
         } catch (_) {}
       }
 
@@ -2905,10 +3402,7 @@ class StudioController extends ChangeNotifier {
       var sampleContent = loadedSample;
       if (targetLang == 'fa') {
         sampleContent = sampleContent.copyWith(
-          site: sampleContent.site.copyWith(
-            language: 'fa',
-            direction: 'rtl',
-          ),
+          site: sampleContent.site.copyWith(language: 'fa', direction: 'rtl'),
         );
       }
 

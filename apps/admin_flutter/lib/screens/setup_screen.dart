@@ -8,6 +8,7 @@ import '../state/studio_controller.dart';
 import '../widgets/ai_workflow_dialogs.dart';
 import '../widgets/asan_studio_logo.dart';
 import '../widgets/help_dialog.dart';
+import '../widgets/github_source_selector.dart';
 import '../widgets/language_selector_button.dart';
 import '../widgets/studio_ui.dart';
 import '../widgets/theme_import_dialog.dart';
@@ -28,6 +29,8 @@ class _SetupScreenState extends State<SetupScreen> {
   final ScrollController _mainScroll = ScrollController();
   String _query = '';
   int _shown = 10;
+  bool _importingFromGitHub = false;
+  String _githubSourceRepo = '';
 
   @override
   void initState() {
@@ -35,6 +38,10 @@ class _SetupScreenState extends State<SetupScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         unawaited(widget.controller.loadThemes(refreshRemote: true));
+        if (!widget.controller.isGitHubConnected &&
+            widget.controller.gitHubOAuthStatus == null) {
+          unawaited(widget.controller.loadGitHubState());
+        }
       }
     });
   }
@@ -47,29 +54,46 @@ class _SetupScreenState extends State<SetupScreen> {
     super.dispose();
   }
 
+  /// Imports the theme of the repository picked in the on-page GitHub source
+  /// selector: empty branch/subdirectory defaults (the dialog stays available
+  /// for advanced branch/subdir/ZIP imports).
+  Future<void> _importThemeFromGitHubSource(String repoFullName) async {
+    if (repoFullName.trim().isEmpty || _importingFromGitHub) return;
+    setState(() => _importingFromGitHub = true);
+    try {
+      final imported = await widget.controller.importThemeFromGitHub(
+        repoFullName: repoFullName,
+        applyImmediately: false,
+      );
+      if (mounted) setState(() => _selectedTheme = imported);
+    } catch (_) {
+      // importThemeFromGitHub already surfaces a localized error through the
+      // controller message banner at the top of this screen.
+    } finally {
+      if (mounted) setState(() => _importingFromGitHub = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final controller = widget.controller;
     final busy = controller.busy;
-    final themes = controller.installedThemes
-        .where((t) => t.compatible)
-        .toList()
-      ..sort((a, b) {
-        final aInstalled = a.status == 'installed' ? 0 : 1;
-        final bInstalled = b.status == 'installed' ? 0 : 1;
-        return aInstalled.compareTo(bInstalled);
-      });
-    final filteredThemes = themes
-        .where((t) {
-          final q = _query.trim().toLowerCase();
-          if (q.isEmpty) return true;
-          return '${t.name} ${t.id} ${t.description} ${t.categories.join(' ')}'
-              .toLowerCase()
-              .contains(q);
-        })
-        .toList();
+    final themes =
+        controller.installedThemes.where((t) => t.compatible).toList()
+          ..sort((a, b) {
+            final aInstalled = a.status == 'installed' ? 0 : 1;
+            final bInstalled = b.status == 'installed' ? 0 : 1;
+            return aInstalled.compareTo(bInstalled);
+          });
+    final filteredThemes = themes.where((t) {
+      final q = _query.trim().toLowerCase();
+      if (q.isEmpty) return true;
+      return '${t.name} ${t.id} ${t.description} ${t.categories.join(' ')}'
+          .toLowerCase()
+          .contains(q);
+    }).toList();
     final shownThemes = filteredThemes.take(_shown).toList();
     final selectedId = _selectedTheme?.id;
     final canStart = !busy && _selectedTheme != null;
@@ -110,7 +134,9 @@ class _SetupScreenState extends State<SetupScreen> {
         child: SingleChildScrollView(
           controller: _mainScroll,
           padding: EdgeInsets.symmetric(
-            horizontal: compactViewport ? StudioSpacing.sm + 4 : StudioSpacing.xxl,
+            horizontal: compactViewport
+                ? StudioSpacing.sm + 4
+                : StudioSpacing.xxl,
             vertical: compactViewport ? StudioSpacing.xs : StudioSpacing.xxl,
           ),
           child: ConstrainedBox(
@@ -119,8 +145,12 @@ class _SetupScreenState extends State<SetupScreen> {
               margin: compactViewport ? EdgeInsets.zero : null,
               child: Padding(
                 padding: EdgeInsets.symmetric(
-                  horizontal: compactViewport ? StudioSpacing.md : StudioSpacing.xxxl - 4,
-                  vertical: compactViewport ? StudioSpacing.sm + 2 : StudioSpacing.xxxl - 4,
+                  horizontal: compactViewport
+                      ? StudioSpacing.md
+                      : StudioSpacing.xxxl - 4,
+                  vertical: compactViewport
+                      ? StudioSpacing.sm + 2
+                      : StudioSpacing.xxxl - 4,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -133,7 +163,9 @@ class _SetupScreenState extends State<SetupScreen> {
                       ),
                     ),
                     SizedBox(
-                      height: compactViewport ? StudioSpacing.xs : StudioSpacing.md,
+                      height: compactViewport
+                          ? StudioSpacing.xs
+                          : StudioSpacing.md,
                     ),
                     Text(
                       l10n.t('setup.title'),
@@ -161,8 +193,93 @@ class _SetupScreenState extends State<SetupScreen> {
                       ),
                     ],
                     SizedBox(
-                      height: compactViewport ? StudioSpacing.sm : StudioSpacing.lg,
+                      height: compactViewport
+                          ? StudioSpacing.sm
+                          : StudioSpacing.lg,
                     ),
+                    if (controller.isGitHubConnected) ...[
+                      Container(
+                        key: const ValueKey('setup_github_source_box'),
+                        padding: const EdgeInsets.all(StudioSpacing.md),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.surfaceContainerLow,
+                          borderRadius: StudioRadius.medium,
+                          border: Border.all(
+                            color: theme.colorScheme.outlineVariant,
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              l10n.t('setup.githubSourceTitle'),
+                              style: theme.textTheme.titleSmall,
+                            ),
+                            const SizedBox(height: StudioSpacing.sm),
+                            GitHubSourceSelector(
+                              controller: controller,
+                              selectedRepo: _githubSourceRepo,
+                              // Same "pick or create" configuration as
+                              // Settings → GitHub backup (issue #33), so the
+                              // two forms cannot drift again.
+                              config: GitHubSourceSelectorConfig.themeSource,
+                              defaultNewRepoName:
+                                  controller.derivedCloudflareProjectName,
+                              dropdownKey: const ValueKey(
+                                'setup_github_repo_dropdown',
+                              ),
+                              refreshKey: const ValueKey(
+                                'setup_github_refresh_btn',
+                              ),
+                              nameFieldKey: const ValueKey(
+                                'setup_github_new_repo_input',
+                              ),
+                              createButtonKey: const ValueKey(
+                                'setup_github_create_repo_btn',
+                              ),
+                              privateToggleKey: const ValueKey(
+                                'setup_github_private_toggle',
+                              ),
+                              onRepoChanged: (repo) =>
+                                  setState(() => _githubSourceRepo = repo),
+                            ),
+                            const SizedBox(height: StudioSpacing.sm),
+                            Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: FilledButton.tonalIcon(
+                                key: const ValueKey(
+                                  'setup_github_import_theme_btn',
+                                ),
+                                onPressed:
+                                    (_importingFromGitHub ||
+                                        busy ||
+                                        _githubSourceRepo.trim().isEmpty)
+                                    ? null
+                                    : () => _importThemeFromGitHubSource(
+                                        _githubSourceRepo,
+                                      ),
+                                icon: _importingFromGitHub
+                                    ? const SizedBox(
+                                        width: 15,
+                                        height: 15,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Icon(
+                                        Icons.download_rounded,
+                                        size: StudioIconSize.sm,
+                                      ),
+                                label: Text(
+                                  l10n.t('setup.githubImportSelectedBtn'),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: StudioSpacing.lg),
+                    ],
                     Wrap(
                       alignment: WrapAlignment.spaceBetween,
                       crossAxisAlignment: WrapCrossAlignment.center,
@@ -195,12 +312,14 @@ class _SetupScreenState extends State<SetupScreen> {
                                   : () async {
                                       final imported =
                                           await showCustomThemeImportDialog(
-                                        context,
-                                        controller,
-                                        applyImmediately: false,
-                                      );
+                                            context,
+                                            controller,
+                                            applyImmediately: false,
+                                          );
                                       if (imported != null && mounted) {
-                                        setState(() => _selectedTheme = imported);
+                                        setState(
+                                          () => _selectedTheme = imported,
+                                        );
                                       }
                                     },
                               icon: const Icon(
@@ -227,12 +346,14 @@ class _SetupScreenState extends State<SetupScreen> {
                                   : () async {
                                       final created =
                                           await showAiThemeGeneratorDialog(
-                                        context,
-                                        controller,
-                                        applyImmediately: false,
-                                      );
+                                            context,
+                                            controller,
+                                            applyImmediately: false,
+                                          );
                                       if (created != null && mounted) {
-                                        setState(() => _selectedTheme = created);
+                                        setState(
+                                          () => _selectedTheme = created,
+                                        );
                                       }
                                     },
                               icon: const Icon(
@@ -245,9 +366,7 @@ class _SetupScreenState extends State<SetupScreen> {
                         ),
                       ],
                     ),
-                    SizedBox(
-                      height: compactViewport ? 2 : StudioSpacing.xs,
-                    ),
+                    SizedBox(height: compactViewport ? 2 : StudioSpacing.xs),
                     Text(
                       l10n.t('setup.themeSectionSubtitle'),
                       maxLines: compactViewport ? 1 : null,
@@ -257,7 +376,9 @@ class _SetupScreenState extends State<SetupScreen> {
                       ),
                     ),
                     SizedBox(
-                      height: compactViewport ? StudioSpacing.xs + 2 : StudioSpacing.sm,
+                      height: compactViewport
+                          ? StudioSpacing.xs + 2
+                          : StudioSpacing.sm,
                     ),
                     if (controller.loadingRemoteThemes)
                       const Padding(
@@ -319,8 +440,10 @@ class _SetupScreenState extends State<SetupScreen> {
                                       n.metrics.extentAfter < 180 &&
                                       _shown < filteredThemes.length) {
                                     setState(
-                                      () => _shown = (_shown + 10)
-                                          .clamp(0, filteredThemes.length),
+                                      () => _shown = (_shown + 10).clamp(
+                                        0,
+                                        filteredThemes.length,
+                                      ),
                                     );
                                   }
                                   return false;
@@ -366,7 +489,9 @@ class _SetupScreenState extends State<SetupScreen> {
                       controller: _nameController,
                       decoration: InputDecoration(
                         labelText: l10n.t('setup.siteNameLabel'),
-                        hintText: _selectedTheme?.name ?? l10n.t('setup.siteNameHint'),
+                        hintText:
+                            _selectedTheme?.name ??
+                            l10n.t('setup.siteNameHint'),
                       ),
                     ),
                     const SizedBox(height: StudioSpacing.lg),
@@ -459,11 +584,24 @@ class _ThemeChoiceCard extends StatelessWidget {
                       semanticLabel: semanticLabel,
                     )
                   : (item.previewUrl != null && item.previewUrl!.isNotEmpty
-                      ? Image.network(
-                          item.previewUrl!,
-                          fit: BoxFit.contain,
-                          semanticLabel: semanticLabel,
-                          errorBuilder: (_, _, _) => Container(
+                        ? Image.network(
+                            item.previewUrl!,
+                            fit: BoxFit.contain,
+                            semanticLabel: semanticLabel,
+                            errorBuilder: (_, _, _) => Container(
+                              color: bgColor,
+                              alignment: Alignment.center,
+                              child: Semantics(
+                                label: semanticLabel,
+                                child: Icon(
+                                  Icons.web_asset_rounded,
+                                  size: 56,
+                                  color: accentColor,
+                                ),
+                              ),
+                            ),
+                          )
+                        : Container(
                             color: bgColor,
                             alignment: Alignment.center,
                             child: Semantics(
@@ -474,20 +612,7 @@ class _ThemeChoiceCard extends StatelessWidget {
                                 color: accentColor,
                               ),
                             ),
-                          ),
-                        )
-                      : Container(
-                          color: bgColor,
-                          alignment: Alignment.center,
-                          child: Semantics(
-                            label: semanticLabel,
-                            child: Icon(
-                              Icons.web_asset_rounded,
-                              size: 56,
-                              color: accentColor,
-                            ),
-                          ),
-                        )),
+                          )),
             ),
             ListTile(
               title: Text(item.name),

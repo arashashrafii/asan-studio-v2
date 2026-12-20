@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -89,6 +90,44 @@ func Build(workDir string) error {
 	source := filepath.Join(workDir, "source")
 	if err := StageHugoWorkspace(themeWorkDir, source, projection); err != nil {
 		return err
+	}
+	// Seed the public dir with the theme's static/ files (demo images,
+	// logo, favicon, fonts). The embedded Hugo build does not sync the
+	// source static/ tree into the output on this path, while files seeded
+	// via public/ (how CMS /media/ assets arrive) are copied through
+	// verbatim. Explicitly staged media wins over theme defaults.
+	publicDir := filepath.Join(workDir, "public")
+	themeStatic := filepath.Join(themeWorkDir, "static")
+	{
+		if info, err := os.Stat(themeStatic); err == nil && info.IsDir() {
+			walkErr := filepath.WalkDir(themeStatic, func(path string, d fs.DirEntry, walkErr error) error {
+				if walkErr != nil {
+					return walkErr
+				}
+				rel, err := filepath.Rel(themeStatic, path)
+				if err != nil {
+					return err
+				}
+				dst := filepath.Join(publicDir, rel)
+				if d.IsDir() {
+					return os.MkdirAll(dst, 0755)
+				}
+				if _, err := os.Stat(dst); err == nil {
+					return nil
+				}
+				data, err := os.ReadFile(path)
+				if err != nil {
+					return err
+				}
+				if err := os.MkdirAll(filepath.Dir(dst), 0755); err != nil {
+					return err
+				}
+				return os.WriteFile(dst, data, 0644)
+			})
+			if walkErr != nil {
+				return fmt.Errorf("seed theme static files: %w", walkErr)
+			}
+		}
 	}
 	output := filepath.Join(workDir, "output")
 	if err := os.CopyFS(output, os.DirFS(filepath.Join(workDir, "public"))); err != nil {

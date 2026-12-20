@@ -10,7 +10,6 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:asan_studio/services/arvan_cloud_publisher.dart';
-import 'package:asan_studio/services/cloudflare_oauth.dart';
 import 'package:asan_studio/services/ftp_publisher.dart';
 import 'package:asan_studio/services/ftp_transport_io.dart';
 import 'package:asan_studio/services/github_pages_publisher.dart';
@@ -75,16 +74,6 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
-  });
-
-  group('Zero-config Cloudflare OAuth defaults', () {
-    test('CloudflareOAuthSession uses built-in public client defaults', () {
-      final session = CloudflareOAuthSession();
-      expect(session.configured, isTrue);
-
-      final unconfigured = CloudflareOAuthSession(clientId: '');
-      expect(unconfigured.configured, isFalse);
-    });
   });
 
   group('IncrementalPublishHelper', () {

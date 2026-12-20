@@ -38,10 +38,7 @@ const Map<String, String> faStrings = {
   'account.signedInAs': 'ورود با {email}',
   'account.dialogTitle': 'حساب کاربری گوگل',
   'account.dialogSubtitle':
-      'ایمیل گوگل خود را وارد کنید تا امکانات هوش مصنوعی و انتشار سریع فعال شود.',
-  'account.aiLoginTitle': 'ورود با گوگل برای استفاده از هوش مصنوعی',
-  'account.aiLoginPrompt':
-      'برای استفاده از امکانات هوش مصنوعی، با ایمیل گوگل خود وارد شوید یا کلید API جمینای خودتان را در ادامه ذخیره کنید.',
+      'ایمیل گوگل خود را وارد کنید تا حسابتان برای انتشار سریع متصل شود. امکانات هوش مصنوعی از کلید API جمینای ذخیره‌شدهٔ خودتان استفاده می‌کنند.',
   'account.aiKeyContinueBtn': 'ادامه با کلید ذخیره‌شده',
   'account.aiKeyOnlyTitle': 'استفاده از هوش مصنوعی با کلید API شما',
   'account.aiKeyOnlyPrompt':
@@ -51,8 +48,10 @@ const Map<String, String> faStrings = {
   'account.emailInvalid': 'لطفاً یک نشانی ایمیل معتبر گوگل وارد کنید.',
   'account.signOut': 'خروج از حساب',
   'account.saveAccount': 'ادامه با گوگل',
-  'account.signedInBanner': 'دستیار هوش مصنوعی برای {email} فعال است',
-  'account.anonymousBanner': 'برای استفاده از هوش مصنوعی با گوگل وارد شوید',
+  'account.googleSignInFailed':
+      'ورود با Google ناموفق بود. لطفاً دوباره تلاش کنید.',
+  'account.googleSigningIn': 'در حال ورود با Google...',
+  'account.switchGoogleAccount': 'تغییر حساب Google',
   'account.requiredForPublish':
       'ابتدا با ایمیل گوگل خود وارد شوید تا منتشر شود.',
   'account.backupNowBtn': 'پشتیبان‌گیری قالب و داده‌ها در گیت‌هاب',
@@ -75,9 +74,15 @@ const Map<String, String> faStrings = {
   'setup.startWithTheme': 'شروع با این قالب',
   'setup.siteInitActivity': 'راه‌اندازی اولیه سایت',
   'setup.siteCreatedMessage': 'سایت به‌صورت آفلاین ساخته شد.',
-  'setup.bundledStarterSampleMessage': 'اتصال به گیت‌هاب برقرار نشد. سایت با نمونهٔ همراه آسان‌استارتر ساخته شد.',
-  'setup.starterSampleUnavailable': 'نمونهٔ آسان‌استارتر در دسترس نیست. دوباره به گیت‌هاب وصل شوید و تلاش کنید.',
+  'setup.bundledStarterSampleMessage':
+      'اتصال به گیت‌هاب برقرار نشد. سایت با نمونهٔ همراه آسان‌استارتر ساخته شد.',
+  'setup.starterSampleUnavailable':
+      'نمونهٔ آسان‌استارتر در دسترس نیست. دوباره به گیت‌هاب وصل شوید و تلاش کنید.',
   'setup.noThemesHint': 'از قالب پیش‌فرض AsanStarter استفاده می‌شود.',
+  'setup.githubSourceTitle': 'وارد کردن قالب از گیت‌هاب',
+  'setup.githubSourceSubtitle':
+      'یکی از مخزن‌های خود را انتخاب کنید (خصوصی یا عمومی) تا قالب آن وارد شود.',
+  'setup.githubImportSelectedBtn': 'وارد کردن قالب انتخاب‌شده',
 
   // Navigation & Breadcrumbs
   'nav.overview': 'نمای کلی',
@@ -134,10 +139,12 @@ const Map<String, String> faStrings = {
   'pages.subtitle': 'صفحه‌های ایستا و بخش‌های صفحهٔ اصلی سایت را مدیریت کنید.',
   'pages.newPage': 'صفحه جدید',
   'pages.aiCreatePage': 'ساخت صفحه با هوش مصنوعی',
-  'pages.empty': 'هنوز صفحه‌ای ساخته نشده است. به‌صورت دستی یا با هوش مصنوعی بسازید.',
+  'pages.empty':
+      'هنوز صفحه‌ای ساخته نشده است. به‌صورت دستی یا با هوش مصنوعی بسازید.',
   'pages.blocksCount': '{count} بلوک',
   'pages.deleteTitle': 'حذف صفحه',
-  'pages.deleteConfirm': 'صفحه «{title}» حذف شود؟ تا پیش از ذخیره قابل بازگشت است.',
+  'pages.deleteConfirm':
+      'صفحه «{title}» حذف شود؟ تا پیش از ذخیره قابل بازگشت است.',
   'pages.createDialogTitle': 'ساخت صفحه جدید',
   'pages.titleLabel': 'عنوان صفحه',
   'pages.slugLabel': 'نشانی کوتاه (Slug)',
@@ -146,7 +153,8 @@ const Map<String, String> faStrings = {
   'pages.notFound': 'صفحه پیدا نشد.',
   'pageEditor.pageDetails': 'مشخصات صفحه',
   'pageEditor.seoDescription': 'توضیح SEO',
-  'pageEditor.seoAutoHint': 'در صورت خالی بودن، از محتوای صفحه به‌صورت خودکار ساخته می‌شود.',
+  'pageEditor.seoAutoHint':
+      'در صورت خالی بودن، از محتوای صفحه به‌صورت خودکار ساخته می‌شود.',
   'pageEditor.seoManual': 'توضیح SEO دستی',
   'pageEditor.seoAuto': 'توضیح SEO خودکار',
   'pageEditor.publishSwitch': 'انتشار این صفحه در سایت',
@@ -181,10 +189,12 @@ const Map<String, String> faStrings = {
 
   // Collections & Items
   'collections.title': 'مجموعه‌ها',
-  'collections.subtitle': 'مقالات، پورتفولیو، نمایشگاه‌ها و گالری‌های تصویر را سازمان‌دهی کنید.',
+  'collections.subtitle':
+      'مقالات، پورتفولیو، نمایشگاه‌ها و گالری‌های تصویر را سازمان‌دهی کنید.',
   'collections.newCollection': 'مجموعه جدید',
   'collections.aiCreateOrImport': 'ساخت یا وارد کردن با هوش مصنوعی',
-  'collections.empty': 'هنوز مجموعه‌ای وجود ندارد. برای شروع یک مجموعه بسازید یا وارد کنید.',
+  'collections.empty':
+      'هنوز مجموعه‌ای وجود ندارد. برای شروع یک مجموعه بسازید یا وارد کنید.',
   'collections.itemsCount': '{count} مورد',
   'collections.kindContent': 'محتوا / مقالات',
   'collections.kindGallery': 'گالری تصویر',
@@ -261,6 +271,12 @@ const Map<String, String> faStrings = {
   'mediaGallery.aiImage': 'تولید تصویر با هوش مصنوعی',
   'mediaGallery.empty': 'هنوز تصویری اضافه نشده است.',
   'mediaGallery.altLabel': 'متن جایگزین / زیرنویس',
+  'mediaGallery.placementInline': 'هم‌خط',
+  'mediaGallery.placementWrapStart': 'پیچش از ابتدا',
+  'mediaGallery.placementWrapEnd': 'پیچش از انتها',
+  'mediaGallery.placementBlockStart': 'بلوک از ابتدا',
+  'mediaGallery.placementBlockCenter': 'بلوک میانی',
+  'mediaGallery.placementBlockEnd': 'بلوک از انتها',
   'mediaGallery.remove': 'حذف تصویر',
 
   // Settings & Theme Panel
@@ -288,25 +304,32 @@ const Map<String, String> faStrings = {
   'settings.geminiKeySavedMsg': 'کلید API جمینای روی این دستگاه ذخیره شد.',
   'settings.geminiKeyClearedMsg': 'کلید API جمینای از این دستگاه حذف شد.',
   'settings.geminiKeyGuide':
-      'هنوز کلید ندارید؟ در Google AI Studio یک کلید بسازید، آن را کپی کنید و اینجا بچسبانید و ذخیره کنید. اگر با Google وارد شوید و محیط استقرارتان کلید ارائه کند، نیازی به کلید شخصی نیست.',
+      'برای امکانات هوش مصنوعی به کلید API جمینای خودتان نیاز است. هنوز کلید ندارید؟ در Google AI Studio یک کلید بسازید، آن را کپی کنید و اینجا بچسبانید و ذخیره کنید.',
   'settings.geminiKeyCreateBtn': 'ساخت کلید در Google AI Studio',
   'settings.openSetupTitle': 'صفحه راه‌اندازی اولیه',
-  'settings.openSetupSubtitle': 'بازگشت به صفحه اولین اجرا برای انتخاب یا ساخت قالب و شروع یک سایت جدید',
+  'settings.openSetupSubtitle':
+      'بازگشت به صفحه اولین اجرا برای انتخاب یا ساخت قالب و شروع یک سایت جدید',
   'settings.openSetupBtn': 'باز کردن صفحه اولین اجرا',
   'settings.deleteDataTitle': 'حذف و بازنشانی داده‌های سایت',
-  'settings.deleteDataSubtitle': 'پاک کردن تمام محتوا، مقالات و تنظیمات برای بازنشانی سایت',
+  'settings.deleteDataSubtitle':
+      'پاک کردن تمام محتوا، مقالات و تنظیمات برای بازنشانی سایت',
   'settings.deleteDataBtn': 'حذف کامل داده‌های سایت',
   'settings.deleteDataConfirmTitle': 'تایید حذف داده‌ها',
-  'settings.deleteDataConfirmDesc': 'این عمل غیرقابل برگشت است. تمام محتوای سایت پاک خواهد شد. برای تایید عبارت "delete data" را در کادر زیر بنویسید:',
+  'settings.deleteDataConfirmDesc':
+      'این عمل غیرقابل برگشت است. تمام محتوای سایت پاک خواهد شد. برای تایید عبارت "delete data" را در کادر زیر بنویسید:',
   'settings.deleteDataConfirmAction': 'حذف قطعی داده‌ها',
   'settings.deleteDataSuccess': 'داده‌های سایت با موفقیت پاک و بازنشانی شدند.',
-  'settings.deleteDataCacheFailed': 'داده‌های سایت پاک شدند، اما پاک‌سازی حافظهٔ نهان مرورگر انجام نشد. صفحه را بارگذاری مجدد کنید و دوباره تلاش کنید.',
+  'settings.deleteDataCacheFailed':
+      'داده‌های سایت پاک شدند، اما پاک‌سازی حافظهٔ نهان مرورگر انجام نشد. صفحه را بارگذاری مجدد کنید و دوباره تلاش کنید.',
   'settings.importThemeSampleTitle': 'درج داده‌های نمونه از قالب',
-  'settings.importThemeSampleSubtitle': 'بارگذاری صفحات، نوشته‌ها و محتوای نمونهٔ همراه قالب فعال فعلی',
+  'settings.importThemeSampleSubtitle':
+      'بارگذاری صفحات، نوشته‌ها و محتوای نمونهٔ همراه قالب فعال فعلی',
   'settings.importThemeSampleBtn': 'درج داده‌های نمونهٔ قالب',
   'settings.importThemeSampleConfirmTitle': 'درج محتوای نمونه قالب؟',
-  'settings.importThemeSampleConfirmDesc': 'با این کار محتوای نمونهٔ قالب فعال ({theme}) بارگذاری می‌شود و داده‌های سایت با داده‌های نمونهٔ نمایشی این قالب جایگزین می‌گردند. آیا مایل به ادامه هستید؟',
-  'settings.importThemeSampleSuccess': 'داده‌های نمونهٔ قالب با موفقیت بارگذاری شدند.',
+  'settings.importThemeSampleConfirmDesc':
+      'با این کار محتوای نمونهٔ قالب فعال ({theme}) بارگذاری می‌شود و داده‌های سایت با داده‌های نمونهٔ نمایشی این قالب جایگزین می‌گردند. آیا مایل به ادامه هستید؟',
+  'settings.importThemeSampleSuccess':
+      'داده‌های نمونهٔ قالب با موفقیت بارگذاری شدند.',
   'settings.importThemeSampleFailed': 'دادهٔ نمونه‌ای برای این قالب یافت نشد.',
   'settings.importFromRepoLabel': 'مخزن گیت‌هاب',
   'settings.importFromRepoHint': 'مانند arashashrafii/asan-starter-theme',
@@ -340,7 +363,11 @@ const Map<String, String> faStrings = {
   'themeImport.tabGitHub': 'مخزن گیت‌هاب',
   'themeImport.tabZip': 'فایل .zip محلی',
   'themeImport.privateGitHubHint':
-      'نام کاربری گیت‌هاب خود را برای انتخاب از فهرست مخازن وارد کنید یا آدرس مخزن (owner/repo) را پایین بنویسید.',
+      'مخازن عمومی نیازی به ورود ندارند — برای وارد کردن، owner/repo را در زیر بنویسید. ورود فقط برای مرور مخازن خودتان، از جمله مخازن خصوصی، لازم است.',
+  'themeImport.signInUnavailableHint':
+      'ورود به گیت‌هاب در این نسخهٔ ساخته‌شده در دسترس نیست. مخازن عمومی را می‌توان بدون ورود و فقط با نوشتن owner/repo در زیر وارد کرد. برای مخازن خصوصی، از یک نسخهٔ پیکربندی‌شده وارد شوید، در تنظیمات توکن گیت‌هاب اضافه کنید، یا از زبانهٔ ZIP استفاده کنید.',
+  'themeImport.privateRepoAccessError':
+      'دسترسی به آن مخزن ممکن نشد. ممکن است خصوصی باشد یا نام owner/repo اشتباه نوشته شده باشد. وارد شوید، در تنظیمات توکن گیت‌هاب اضافه کنید، یا نام را بررسی و دوباره تلاش کنید.',
   'themeImport.refreshRepos': 'بروزرسانی',
   'themeImport.filterRepos': 'جست‌وجو در مخازن...',
   'themeImport.privateBadge': 'خصوصی',
@@ -355,25 +382,35 @@ const Map<String, String> faStrings = {
   'themeImport.importing': 'در حال بررسی قرارداد قالب و آزمایش ساخت با Hugo...',
   'themeImport.importGitHubBtn': 'وارد کردن از گیت‌هاب',
   'themeImport.importedLog': 'وارد کردن قالب اختصاصی «{name}»',
-  'themeImport.importedMessage': 'قالب اختصاصی «{name}» با موفقیت وارد و تأیید شد!',
+  'themeImport.importedMessage':
+      'قالب اختصاصی «{name}» با موفقیت وارد و تأیید شد!',
+  'themeImport.starterDemoTitle': 'محتوای نمایشی AsanStarter هم بارگذاری شود؟',
+  'themeImport.starterDemoDesc':
+      'این قالب رسمی AsanStarter است. می‌توانید فقط قالب را وارد کنید، یا محتوای نمایشی آن (صفحهٔ اصلی، صفحات، نمونه پروژه‌ها و تصاویر) را دقیقاً مانند سایت نمایشی عمومی بارگذاری کنید. بارگذاری محتوای نمایشی، محتوای فعلی سایت شما را جایگزین می‌کند.',
+  'themeImport.themeOnlyBtn': 'فقط وارد کردن قالب',
+  'themeImport.withDemoBtn': 'وارد کردن قالب + محتوای نمایشی',
 
   // Preview & Hugo Diagnostics
   'preview.title': 'پیش‌نمایش سایت',
-  'preview.subtitle': 'وب‌سایت استاتیک خود را با موتور داخلی Hugo به‌صورت آفلاین بسازید و ببینید.',
+  'preview.hugoError': 'خطای پیش‌نمایش Hugo: {error}',
+  'preview.subtitle':
+      'وب‌سایت استاتیک خود را با موتور داخلی Hugo به‌صورت آفلاین بسازید و ببینید.',
   'preview.rebuildButton': 'ساخت دوبارهٔ پیش‌نمایش',
   'preview.downloadZipButton': 'خروجی فایل ZIP',
   'preview.openFullscreen': 'نمایش تمام‌صفحه',
-  'preview.noBuildYet': 'هنوز خروجی ساخته نشده است. دکمهٔ ساخت دوبارهٔ پیش‌نمایش را بزنید.',
+  'preview.noBuildYet':
+      'هنوز خروجی ساخته نشده است. دکمهٔ ساخت دوبارهٔ پیش‌نمایش را بزنید.',
   'preview.buildSummary': '{files} فایل، {routes} مسیر HTML',
   'preview.offlineReady': 'خروجی استاتیک سایت آماده شد ({count} فایل).',
   'preview.zipReady': 'بستهٔ ZIP خروجی استاتیک سایت با موفقیت آماده شد.',
-  'preview.usingFallback': 'رندر جایگزین Pure-Dart فعال است',
+  'preview.engineUnavailable':
+      'موتور Hugo داخلی در دسترس نیست: پیش‌نمایش، خروجی ZIP و انتشار به موتور Hugo داخلی نیاز دارند که در این نسخه وجود ندارد یا بارگیری آن ناموفق بوده است. برنامه را دوباره نصب کنید؛ در نسخه‌های توسعهٔ محلی، موتور را با tool/build_hugo_engine.sh بسازید.',
+  'preview.engineFailed': 'ساخت با موتور Hugo داخلی ناموفق بود: {error}',
   'preview.usingHugo': 'موتور داخلی Hugo فعال است',
 
   // Publish Screen & Fallback Hosting
   'publish.title': 'ساخت و انتشار',
-  'publish.subtitle':
-      'سایت را منتشر کنید یا به‌صورت فایل ZIP دریافت نمایید.',
+  'publish.subtitle': 'سایت را منتشر کنید یا به‌صورت فایل ZIP دریافت نمایید.',
   'publish.staticExportTitle': 'ساخت آفلاین و خروجی ZIP',
   'publish.buildNow': 'ساخت خروجی استاتیک',
   'publish.downloadZip': 'دانلود بستهٔ ZIP سایت',
@@ -384,7 +421,6 @@ const Map<String, String> faStrings = {
   'publish.providerFtp': 'سرور FTP / FTPS',
   'publish.connected': 'متصل',
   'publish.notConnected': 'تنظیم‌نشده',
-  'publish.connectOAuth': 'اتصال کلودفلر (OAuth)',
   'publish.connectToken': 'اتصال با توکن API',
   'publish.tokenLabel': 'توکن API',
   'publish.disconnect': 'قطع اتصال',
@@ -393,8 +429,15 @@ const Map<String, String> faStrings = {
   'publish.githubRepoLabel': 'نام مخزن (اختیاری)',
   'publish.githubBranchLabel': 'شاخه (Branch)',
   'publish.publishGitHub': 'انتشار در GitHub Pages',
-  'publish.arvanAccessKey': 'Access Key',
-  'publish.arvanSecretKey': 'Secret Key',
+  'publish.ghPagesRequirementsTitle': 'پیش‌نیازهای GitHub Pages',
+  'publish.ghPagesRootSite':
+      'سایت ریشه: مخزنی با نام <owner>.github.io در نشانی https://<owner>.github.io/ منتشر می‌شود.',
+  'publish.ghPagesProjectSite':
+      'سایت پروژه‌ای: مخزن {repo} از شاخه {branch} در نشانی https://<owner>.github.io/<repo>/ منتشر می‌شود.',
+  'publish.ghPagesEnableHint':
+      'GitHub Pages باید برای مخزن فعال باشد. اگر حساب گیت‌هاب شما اجازه داشته باشد، اسان استودیو آن را خودکار فعال می‌کند.',
+  'publish.arvanAccessKey': 'کلید دسترسی',
+  'publish.arvanSecretKey': 'کلید محرمانه',
   'publish.arvanBucket': 'نام باکت',
   'publish.arvanRegion': 'منطقه (Region)',
   'publish.arvanEndpoint': 'نشانی Endpoint',
@@ -423,10 +466,12 @@ const Map<String, String> faStrings = {
   'ai.badge': 'هوش مصنوعی جمنای',
   'ai.fieldButtonTooltip': 'دستیار هوشمند متن و تصویر',
   'ai.chatTitle': 'باکس چت هوشمند متن و تصویر',
-  'ai.chatSubtitle': 'از جمنای بخواهید برای فیلد «{field}» متن بنویسد، ویرایش کند یا تصویر بسازد.',
+  'ai.chatSubtitle':
+      'از جمنای بخواهید برای فیلد «{field}» متن بنویسد، ویرایش کند یا تصویر بسازد.',
   'ai.modeText': 'تولید و ویرایش متن',
   'ai.modeImage': 'ساخت تصویر هوشمند',
-  'ai.promptHint': 'دستور خود را بنویسید (مثلاً خلاصه کن، بازنویسی کن یا تصویر بساز)...',
+  'ai.promptHint':
+      'دستور خود را بنویسید (مثلاً خلاصه کن، بازنویسی کن یا تصویر بساز)...',
   'ai.send': 'ارسال',
   'ai.thinking': 'در حال پردازش...',
   'ai.generatingImage': 'در حال طراحی تصویر...',
@@ -435,10 +480,16 @@ const Map<String, String> faStrings = {
   'ai.emptyChatHint':
       'برای نمونه بنویسید: «یک معرفی حرفه‌ای دو پاراگرافی بنویس» یا به بخش ساخت تصویر بروید.',
   'ai.imageStyleLabel': 'سبک تصویر',
+  'ai.imageStyleEditorial': 'تصویرسازی تحریری',
+  'ai.imageStyleMinimalist': 'معماری مینیمالیستی',
+  'ai.imageStyleBotanical': 'تصویر گیاه‌شناسی هنری',
+  'ai.imageStyleGeometric': 'هندسی مدرن',
   'ai.imagePromptLabel': 'توضیح تصویر موردنظر',
-  'ai.imagePromptHint': 'مثلاً: گلدان سرامیکی مینیمال روی میز کتان در نور صبحگاهی',
+  'ai.imagePromptHint':
+      'مثلاً: گلدان سرامیکی مینیمال روی میز کتان در نور صبحگاهی',
   'ai.generateImageBtn': 'تولید تصویر',
-  'ai.imagePreviewReady': 'پیش‌نمایش تصویر آماده است — برای درج روی دکمهٔ زیر بزنید.',
+  'ai.imagePreviewReady':
+      'پیش‌نمایش تصویر آماده است — برای درج روی دکمهٔ زیر بزنید.',
   'ai.themeDialogTitle': 'ساخت قالب جدید با هوش مصنوعی',
   'ai.themeDialogSubtitle':
       'سبک بصری، رنگ‌ها، فونت و حس‌وحال قالب را بنویسید تا قالب استاندارد Asan Studio ساخته و فعال شود.',
@@ -451,7 +502,8 @@ const Map<String, String> faStrings = {
       'قالب سفارشی «{name}» آماده است. سورس قالب و داده‌های سایت را در گیت‌هاب پشتیبان‌گیری کنید تا طراحی و محتوای شما همیشه امن بماند.',
   'ai.themeBackupToGitHub': 'پشتیبان‌گیری قالب و داده‌ها در گیت‌هاب',
   'ai.themeBackupConnecting': 'در حال ارسال سورس قالب و داده‌ها به گیت‌هاب...',
-  'ai.themeBackupSuccess': 'سورس قالب و داده‌های سایت در گیت‌هاب ({repo}) ذخیره شد.',
+  'ai.themeBackupSuccess':
+      'سورس قالب و داده‌های سایت در گیت‌هاب ({repo}) ذخیره شد.',
   'ai.themeConnectGitHubPrompt':
       'نام کاربری گیت‌هاب خود را وارد کنید تا سورس قالب و داده‌های سایت به‌صورت خودکار ذخیره شوند.',
   'ai.themeConnectAndBackup': 'اتصال گیت‌هاب و پشتیبان‌گیری',
@@ -487,22 +539,71 @@ const Map<String, String> faStrings = {
   // Validators & Messages
   'val.siteNameRequired': 'نام سایت را وارد کنید.',
   'val.emailInvalid': 'نشانی ایمیل معتبر نیست.',
-  'val.tooManyEntries': 'تعداد کل صفحه‌ها و موارد مجموعه از حد مجاز (۵۰۰) بیشتر است.',
+  'val.tooManyEntries':
+      'تعداد کل صفحه‌ها و موارد مجموعه از حد مجاز (۵۰۰) بیشتر است.',
   'val.duplicateId': 'شناسه تکراری است.',
-  'val.duplicatePath': 'این نشانی ({path}) از قبل توسط {owner} استفاده شده است.',
+  'val.duplicatePath':
+      'این نشانی ({path}) از قبل توسط {owner} استفاده شده است.',
   'val.pageTitleRequired': 'عنوان صفحه را وارد کنید.',
   'val.pageSlugInvalid': 'نشانی کوتاه صفحه معتبر نیست یا رزرو شده است.',
   'val.collectionNameRequired': 'نام مجموعه را وارد کنید.',
   'val.collectionSlugInvalid': 'نشانی فهرست مجموعه معتبر نیست یا رزرو شده است.',
-  'val.contentMasonryUnsupported': 'چیدمان آجری برای مجموعهٔ محتوایی پشتیبانی نمی‌شود.',
-  'val.galleryListUnsupported': 'برای گالری تصویر، شبکه یا چیدمان نامتقارن را انتخاب کنید.',
+  'val.contentMasonryUnsupported':
+      'چیدمان آجری برای مجموعهٔ محتوایی پشتیبانی نمی‌شود.',
+  'val.galleryListUnsupported':
+      'برای گالری تصویر، شبکه یا چیدمان نامتقارن را انتخاب کنید.',
   'val.collectionMissing': 'مجموعهٔ این مورد پیدا نشد.',
-  'val.itemSlugInvalid': 'نشانی مورد باید فقط حروف کوچک انگلیسی، عدد و خط تیره باشد.',
+  'val.itemSlugInvalid':
+      'نشانی مورد باید فقط حروف کوچک انگلیسی، عدد و خط تیره باشد.',
   'val.itemTitleRequired': 'عنوان این مورد را وارد کنید.',
   'val.galleryImageRequired': 'برای انتشار تصویر، ابتدا عکس را اضافه کنید.',
   'val.coverInvalid': 'مسیر تصویر روی جلد معتبر نیست.',
-  'val.linkInvalid': 'پیوند باید داخلی یا از نوع HTTP، HTTPS، ایمیل یا تلفن باشد.',
+  'val.linkInvalid':
+      'پیوند باید داخلی یا از نوع HTTP، HTTPS، ایمیل یا تلفن باشد.',
+  'val.defaultLangInvalid': 'برچسب زبان پیش‌فرض محتوایی معتبر نیست: {tag}.',
+  'val.contentLangInvalid': 'برچسب زبان محتوایی معتبر نیست: {tag}.',
+  'val.duplicateContentLang': 'برچسب‌های زبان محتوایی تکراری هستند.',
+  'val.defaultLangNotEnabled':
+      'زبان پیش‌فرض محتوایی {language} در فهرست زبان‌های فعال نیست.',
+  'val.recordLangInvalid': 'برچسب زبان معتبر نیست: {tag}.',
+  'val.recordLangNotEnabled': 'زبان {language} جزو زبان‌های فعال محتوایی نیست.',
+  'val.itemCollectionLangMismatch':
+      'زبان مورد {itemLanguage} با زبان مجموعهٔ آن یعنی {collectionLanguage} یکسان نیست.',
+  'val.duplicateVariant':
+      'نسخهٔ تکراری برای گروه ترجمهٔ {group} در زبان {language} وجود دارد.',
+  'val.slugCollidesLangPrefix':
+      'نشانی کوتاه {slug} با پیشوند زبان محتوایی تداخل دارد.',
+  'settings.contentLangsTitle': 'زبان‌های محتوا',
+  'settings.contentLangsSubtitle':
+      'زبان پیش‌فرض و زبان‌هایی را که این سایت می‌تواند داشته باشد انتخاب کنید. محتوای موجود نشانی فعلی خود را حفظ می‌کند.',
+  'settings.defaultContentLang': 'زبان پیش‌فرض محتوا',
+  'settings.enabledContentLangs': 'زبان‌های فعال محتوا',
+  'settings.contentLangDisableBlockedDefault':
+      'زبان پیش‌فرض محتوا باید همیشه فعال بماند.',
+  'settings.contentLangDisableBlockedRecords':
+      'غیرفعال‌کردن {language} ممکن نیست: هنوز {count} رکورد محتوا از این زبان استفاده می‌کند. ابتدا آن رکوردها را حذف کنید.',
+  'settings.contentLangsHint':
+      'در این بخش فقط زبان‌های موجود در فهرست برنامه (نسخهٔ ۱) قابل انتخاب هستند. برچسب زبان سفارشی هنوز پشتیبانی نمی‌شود.',
+  'contentLang.editingLabel': 'زبان ویرایش',
+  'contentLang.missingBadge': 'ترجمه ناموجود: {language}',
+  'contentLang.createTranslation': 'ساخت ترجمه',
+  'migration.reviewButton': 'بازبینی ترجمه‌های قدیمی ({count})',
+  'migration.reviewHint':
+      'ممکن است در محتوای واردشدهٔ پیش از برچسب‌گذاری زبان، نسخه‌های ترجمه‌شدهٔ پیوندنخورده وجود داشته باشد (مانند صفحه‌های فارسی در /about-fa/). جفت‌های پیشنهادی را بازبینی کنید تا درست پیوند بخورند.',
+  'migration.dialogTitle': 'پیوند ترجمه‌های قدیمی',
+  'migration.dialogDesc':
+      'هر جفت در ادامه مانند دو نسخه از محتوای واحدی به دو زبان به نظر می‌رسد که پیش از ثبت زبان‌ها وارد شده‌اند. پیوند زدن، نسخهٔ دارای پسوند را با زبانش برچسب می‌زند و به نسخهٔ دیگر متصل می‌کند. رکوردهای پیوندخورده به نشانی‌های دارای پیشوند زبان منتقل می‌شوند (برای نمونه /about-fa/ به /fa/about/ تبدیل می‌شود)؛ نشانی‌های قدیمی دارای پسوند دیگر کار نخواهند کرد و برای آن‌ها تغییر مسیر ساخته نمی‌شود.',
+  'migration.ambiguousBadge': 'نیازمند بازبینی',
+  'migration.ambiguousHint':
+      'این جفت‌سازی قطعی نیست. فقط وقتی انتخابش کنید که مطمئن باشید این رکوردها ترجمهٔ یکدیگرند.',
+  'migration.applyButton': 'پیوند انتخاب‌شده‌ها ({count})',
+  'migration.applyFailed': 'هیچ تغییری اعمال نشد. {error}',
+  'migration.appliedSuccess': '{count} جفت ترجمهٔ قدیمی پیوند خورد.',
+  'migration.collectionLangMismatch':
+      'یک مورد پیوندخورده در زبان خودش مجموعه‌ای ندارد. جفت مجموعهٔ متناظر را هم پیوند بزنید، سپس دوباره تلاش کنید.',
+  'migration.logApplied': 'ترجمه‌های قدیمی پیوند خوردند ({count})',
   'msg.savedLocal': 'تغییرات روی دستگاه ذخیره شد.',
+  'msg.noExampleDataInRepo': 'دادهٔ نمایشی در مخزن انتخاب‌شده یافت نشد.',
   'msg.saveFailed': 'ذخیره روی دستگاه انجام نشد ({error}).',
   'msg.discarded': 'تغییرات ذخیره‌نشده بازگردانده شد.',
   'msg.contentNotLoaded': 'محتوا بارگذاری نشده است.',
@@ -514,9 +615,9 @@ const Map<String, String> faStrings = {
   'msg.backupDownloadLog': 'دانلود نسخهٔ پشتیبان',
   'msg.backupRestoreLog': 'بازیابی نسخهٔ پشتیبان',
   'msg.cfConnectedToken': 'اتصال حساب Cloudflare با توکن API برقرار شد.',
-  'msg.cfConnected': 'اتصال حساب Cloudflare با موفقیت برقرار شد.',
   'msg.cfDisconnected': 'اتصال حساب Cloudflare قطع شد.',
-  'msg.cfProjectCreated': 'پروژه «{name}» در Cloudflare Pages ساخته و انتخاب شد.',
+  'msg.cfProjectCreated':
+      'پروژه «{name}» در Cloudflare Pages ساخته و انتخاب شد.',
   'msg.cfPublishedVerified': 'سایت با موفقیت منتشر و تأیید شد.',
   'msg.cfPublishedUploaded': 'سایت بارگذاری شد.',
   'msg.ghConnected': 'اتصال به حساب GitHub با موفقیت برقرار شد.',
@@ -639,7 +740,8 @@ const Map<String, String> faStrings = {
   'itemEditor.chooseCoverDialogTitle': 'انتخاب تصویر جلد از گالری',
   'itemEditor.addGalleryImagesFirst':
       'ابتدا تصاویری به گالری این مورد اضافه کنید.',
-  'itemEditor.autoExcerptFallback': 'خلاصه به‌طور خودکار از متن اصلی تولید می‌شود.',
+  'itemEditor.autoExcerptFallback':
+      'خلاصه به‌طور خودکار از متن اصلی تولید می‌شود.',
   'itemEditor.defineTagsBtn': 'تعریف برچسب',
   'settings.readFileFailed': 'خواندن فایل انتخاب‌شده ممکن نشد.',
   'settings.appearanceTitle': 'ظاهر برنامه (حالت روشن / تاریک)',
@@ -659,8 +761,6 @@ const Map<String, String> faStrings = {
   'preview.buildButton': 'ساخت پیش‌نمایش Hugo',
   'publish.cfSubtitle': 'انتشار مستقیم خروجی استاتیک روی Cloudflare Pages',
   'publish.activeAccount': 'حساب فعال: {name} ({mode})',
-  'publish.oauthChip': 'ورود سریع (OAuth)',
-  'publish.apiTokenChip': 'اتصال با توکن API (مستقل از دامنه)',
   'publish.cfAccountLabel': 'حساب Cloudflare',
   'publish.cfProjectLabel': 'نام پروژه Cloudflare Pages',
   'publish.cfProjectHint': 'my-site (حروف کوچک انگلیسی، عدد و خط تیره)',
@@ -677,12 +777,7 @@ const Map<String, String> faStrings = {
   'publish.cfPendingDesc':
       'در اولین انتشار، پروژه روی Cloudflare ساخته می‌شود و نشانی نهایی سایت پس از اولین انتشار در همین بخش ارائه خواهد شد.',
   'publish.cfTokenRequired': 'لطفاً توکن API کلودفلر را وارد کنید.',
-  'publish.cfCallbackRequired': 'لینک صفحهٔ بازگشت Cloudflare را وارد کنید.',
-  'publish.cfManualOAuthTitle': 'تکمیل دستی بازگشت OAuth',
-  'publish.cfManualOAuthDesc':
-      'اگر مجوز Cloudflare را در مرورگر تأیید کرده‌اید اما صفحه به‌صورت خودکار به استودیو برنگشت، نشانی صفحهٔ بازگشت (/oauth/callback?...) را اینجا وارد کنید:',
-  'publish.cfManualOAuthLabel': 'نشانی بازگشت OAuth',
-  'publish.cfManualOAuthBtn': 'تکمیل اتصال',
+  'publish.cfTokenHint': 'توکن API کلودفلر',
   'publish.advancedOptions': 'گزینه‌های پیشرفته',
   'publish.hideOptions': 'بستن گزینه‌ها',
   'publish.ghSubtitle':
@@ -810,7 +905,7 @@ const Map<String, String> faStrings = {
   'github.switchAccount': 'تغییر حساب',
   'github.repositoriesLabel': 'مخزن',
   'github.backupDestinationHint':
-      'یک مخزن خصوصی موجود انتخاب کنید که حساب شما دسترسی نوشتن به آن دارد.',
+      'یک مخزن برای نسخه پشتیبان انتخاب کنید. پشتیبان‌گیری به مخزنی خصوصی نیاز دارد که حساب شما دسترسی نوشتن به آن داشته باشد.',
   'github.backupViaSettingsBtn': 'تنظیم نسخه پشتیبان خصوصی در تنظیمات',
   'github.newRepoNameLabel': 'نام مخزن جدید',
   'github.createRepoBtn': 'ساخت مخزن جدید',
@@ -831,4 +926,15 @@ const Map<String, String> faStrings = {
   'github.deviceLaunchFailed':
       'باز کردن گیت‌هاب ممکن نشد. کد را کپی کنید و صفحه تأیید را دستی باز کنید.',
   'github.repoCreatedMsg': 'مخزن «{repo}» ساخته و انتخاب شد.',
+  'githubSource.createTitle': 'ساخت منبع تازه',
+  'githubSource.selectedSummary': 'انتخاب‌شده: {repo} · شاخه پیش‌فرض {branch}',
+  'githubSource.empty': 'هنوز هیچ مخزنی برای این حساب پیدا نشد.',
+  'githubSource.noPrivateRepos':
+      'مخزن خصوصی با دسترسی نوشتن پیدا نشد. از پایین یکی بسازید.',
+  'githubSource.createFailed': 'ساخت مخزن ممکن نشد.',
+  'githubSource.themeSourceBadge': 'منبع قالب',
+  'githubSource.backupEmpty':
+      'هیچ مخزنی برای این حساب پیدا نشد. برای پشتیبان‌گیری از سایت، از پایین یک مخزن خصوصی بسازید.',
+  'githubSource.backupRepoUnusable':
+      '«{repo}» برای نسخه پشتیبان قابل استفاده نیست. یک مخزن خصوصی با دسترسی نوشتن انتخاب کنید یا از پایین یکی بسازید.',
 };

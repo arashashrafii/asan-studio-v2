@@ -1,9 +1,11 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:asan_studio/models/content_v2.dart';
+import 'package:asan_studio/services/media_reference_collector.dart';
 import 'package:asan_studio/services/pure_dart_zip.dart';
-import 'package:asan_studio/services/static_site_generator.dart';
+import 'package:asan_studio/services/theme_sample_service.dart';
 
 void main() {
   group('PureDartZip', () {
@@ -45,13 +47,16 @@ void main() {
     });
   });
 
-  group('StaticSiteGenerator', () {
-    test('generates multi-page Atelier site, media extensions, sitemap, and XSS-safe HTML', () {
-      const jpgHeader = [0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10];
-      const pngHeader = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
-
+  // The Pure-Dart renderer was removed (docs/ISSUE_REMOVE_PURE_DART_RENDERER.md);
+  // embedded Hugo is the only renderer. What remains in Dart is media
+  // gathering for Hugo staging, covered here.
+  group('MediaReferenceCollector', () {
+    test('collects published /media/ refs and excludes drafts, unpublished items, and non-local srcs', () {
       const imgA = '/media/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.webp';
       const imgB = '/media/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb.webp';
+      const imgHero = '/media/cccccccc-cccc-cccc-cccc-cccccccccccc.webp';
+      const imgDraft = '/media/dddddddd-dddd-dddd-dddd-dddddddddddd.webp';
+      const imgUnpublished = '/media/eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee.webp';
 
       const content = ContentV2(
         site: SiteConfig(
@@ -69,6 +74,7 @@ void main() {
             title: 'خانه',
             published: true,
             description: DescriptionV2(source: 'manual', value: 'خوش آمدید'),
+            heroImage: MediaRef(src: imgHero, alt: 'تصویر شاخص'),
             blocks: [
               RichTextPageBlock(
                 document: RichTextDocumentV2(
@@ -80,6 +86,11 @@ void main() {
                           text: 'متن <script>alert(1)</script>',
                           marks: ['bold'],
                         ),
+                      ],
+                    ),
+                    RichGalleryBlock(
+                      images: [
+                        MediaRef(src: imgB, alt: 'عکس گالری'),
                       ],
                     ),
                   ],
@@ -96,7 +107,11 @@ void main() {
             title: 'پیش‌نویس',
             published: false,
             description: DescriptionV2(source: 'manual', value: ''),
-            blocks: [],
+            blocks: [
+              ImagePageBlock(
+                media: MediaRef(src: imgDraft, alt: 'پیش‌نویس'),
+              ),
+            ],
           ),
         ],
         collections: [
@@ -131,10 +146,13 @@ void main() {
             published: true,
             title: 'عکس اول',
             description: DescriptionV2(source: 'manual', value: 'توضیح اول'),
+            coverImage: MediaRef(src: imgA, alt: 'جلد'),
             values: {
               'f-cat': ['cat-1'],
               'f-img': [
-                {'src': imgB, 'alt': 'عکس گالری'}
+                {'src': imgB, 'alt': 'عکس گالری'},
+                {'src': 'https://example.com/remote.jpg', 'alt': 'دور'},
+                {'src': r'/\media\evil.webp', 'alt': 'بد'},
               ],
               'f-link': {'label': 'XSS Link', 'href': 'javascript:alert(1)'},
             },
@@ -143,59 +161,54 @@ void main() {
             id: 'i-2',
             collectionId: 'c-gallery',
             slug: 'second-shot',
-            published: true,
+            published: false,
             title: 'عکس دوم',
             description: DescriptionV2(source: 'manual', value: ''),
             values: {
               'f-img': [
-                {'src': imgB, 'alt': 'عکس دوم'}
+                {'src': imgUnpublished, 'alt': 'عکس دوم'},
               ],
             },
           ),
         ],
       );
 
-      final files = StaticSiteGenerator.generate(
-        content,
-        mediaBytes: {
-          imgA: Uint8List.fromList(jpgHeader),
-          imgB: Uint8List.fromList(pngHeader),
-        },
-        now: DateTime.utc(2026, 1, 1),
+      final referenced = MediaReferenceCollector.collectReferencedMedia(content);
+
+      expect(referenced, {imgA, imgB, imgHero});
+      expect(referenced, isNot(contains(imgDraft)));
+      expect(referenced, isNot(contains(imgUnpublished)));
+    });
+
+    test('starter demo referenced media covers theme-static images, logo and favicon', () {
+      final sampleJson = File(
+        '../../apps/site/themes/asan-starter/assets/studio.json',
+      ).readAsStringSync();
+      final parsed = ThemeSampleService.parseSample(
+        sampleJson,
+        targetLang: 'en',
+      );
+      // Renaming during setup must not break the demo home/hero.
+      final content = parsed.copyWith(
+        site: parsed.site.copyWith(name: 'My Own Studio'),
       );
 
-      expect(files.containsKey('index.html'), isTrue);
-      expect(files.containsKey('home/index.html'), isTrue);
-      expect(files.containsKey('draft-secret/index.html'), isFalse);
-      expect(files.containsKey('photos/index.html'), isTrue);
-      expect(files.containsKey('photos/page/2/index.html'), isTrue);
-      expect(files.containsKey('photo/first-shot/index.html'), isTrue);
-      expect(files.containsKey('photo/second-shot/index.html'), isTrue);
-      expect(files.containsKey('projects/index.html'), isTrue);
-      expect(files.containsKey('404.html'), isTrue);
-      expect(files.containsKey('assets/atelier.css'), isTrue);
-      expect(files.containsKey('robots.txt'), isTrue);
-      expect(files.containsKey('sitemap.xml'), isTrue);
-      expect(files.containsKey('favicon.svg'), isTrue);
-
-      // Media extensions normalized to match actual image bytes
-      expect(files.containsKey('media/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.jpg'), isTrue);
-      expect(files.containsKey('media/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb.png'), isTrue);
-
-      final homeHtml = utf8.decode(files['index.html']!);
-      expect(homeHtml.contains('dir="rtl"'), isTrue);
-      expect(homeHtml.contains('استودیو &lt;تست&gt;'), isTrue);
-      expect(homeHtml.contains('<script>alert(1)'), isFalse);
-      expect(homeHtml.contains('/media/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.jpg'), isTrue);
-
-      final item1Html = utf8.decode(files['photo/first-shot/index.html']!);
-      expect(item1Html.contains('javascript:alert(1)'), isFalse);
-      expect(item1Html.contains('href="/photo/second-shot/"'), isTrue);
-      expect(item1Html.contains('/media/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb.png'), isTrue);
-
-      final sitemap = utf8.decode(files['sitemap.xml']!);
-      expect(sitemap.contains('<loc>/photos/page/2/</loc>'), isTrue);
-      expect(sitemap.contains('<loc>/photo/first-shot/</loc>'), isTrue);
+      // Referenced-media collection covers theme-static paths + branding:
+      // these are the bytes the Hugo build stages into the shared file map.
+      final referenced = MediaReferenceCollector.collectReferencedMedia(content);
+      expect(
+        referenced,
+        containsAll({
+          '/images/sample-hero.jpg',
+          '/images/sample-1.jpg',
+          '/images/sample-2.jpg',
+          '/images/sample-3.jpg',
+          '/images/logo.svg',
+          '/favicon.svg',
+        }),
+      );
+      // The starter demo references theme-static /images/ assets (not CMS
+      // /media/ user media), which the Hugo build stages from the theme.
     });
   });
 }

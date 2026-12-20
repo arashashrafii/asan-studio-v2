@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:asan_studio/models/content_v2.dart';
 import 'package:asan_studio/services/api_client.dart';
 import 'package:asan_studio/services/github_token_destination_guard.dart';
 import 'package:asan_studio/services/theme_sample_service.dart';
@@ -383,6 +384,196 @@ void main() {
       );
       expect(content.items.every((i) => i.coverImage != null), isTrue);
     });
+
+    test(
+      'preserves demo home/hero, logo/favicon, nav titles, heading, eyebrow and link fields',
+      () {
+        final sampleJson = File(
+          '../../apps/site/themes/asan-starter/assets/studio.json',
+        ).readAsStringSync();
+        final content = ThemeSampleService.parseSample(
+          sampleJson,
+          targetLang: 'en',
+        );
+
+        // Site branding survives the parser (was dropped end-to-end).
+        expect(content.site.logo, '/images/logo.svg');
+        expect(content.site.favicon, '/favicon.svg');
+
+        // Demo home route (hasHomePage: false) is preserved as a real page:
+        // hero title on the page, short nav title separate from it.
+        final home = content.pages.firstWhere((p) => p.slug == 'home');
+        expect(
+          home.title,
+          'Official Starter Theme for Fast, Offline-Ready Sites',
+        );
+        expect(home.navTitle, 'Home');
+        expect(
+          home.blocks.whereType<CollectionViewPageBlock>().single.heading,
+          'Sample Projects',
+        );
+
+        // Page nav titles come from the contract nav, not long page titles.
+        final about = content.pages.firstWhere((p) => p.slug == 'about');
+        expect(about.title, 'About This Starter Site');
+        expect(about.navTitle, 'About');
+
+        // Collection name is the route title; heading/nav title preserved.
+        final col = content.collections.single;
+        expect(col.name, 'Projects');
+        expect(col.heading, 'Sample Projects');
+        expect(col.navTitle, isNull); // route/nav title already "Projects"
+        expect(
+          col.fields.any((f) => f.id == 'fld-link' && f.type == 'link'),
+          isTrue,
+        );
+
+        // Items keep eyebrow + back-link field values.
+        for (final item in content.items) {
+          expect(item.eyebrow, 'Sample Projects');
+          expect(item.values['fld-link'], {
+            'href': '/projects/',
+            'label': 'Back to Sample Projects',
+          });
+        }
+
+        // Everything round-trips through ContentV2 JSON unchanged.
+        final roundTrip = ContentV2.fromJson(content.toJson());
+        expect(roundTrip.site.logo, '/images/logo.svg');
+        expect(roundTrip.site.favicon, '/favicon.svg');
+        final rtHome = roundTrip.pages.firstWhere((p) => p.slug == 'home');
+        expect(rtHome.title, home.title);
+        expect(rtHome.navTitle, 'Home');
+        expect(
+          rtHome.blocks.whereType<CollectionViewPageBlock>().single.heading,
+          'Sample Projects',
+        );
+        final rtCol = roundTrip.collections.single;
+        expect(rtCol.name, 'Projects');
+        expect(rtCol.heading, 'Sample Projects');
+        final rtItem = roundTrip.items.first;
+        expect(rtItem.eyebrow, 'Sample Projects');
+        expect(rtItem.values['fld-link'], {
+          'href': '/projects/',
+          'label': 'Back to Sample Projects',
+        });
+      },
+    );
+
+    test('renamed starter site keeps its home hero after parse', () {
+      final sampleJson = File(
+        '../../apps/site/themes/asan-starter/assets/studio.json',
+      ).readAsStringSync();
+      final parsed = ThemeSampleService.parseSample(
+        sampleJson,
+        targetLang: 'en',
+      );
+      // Setup lets the user rename the site; the hero must not depend on
+      // the site name anymore.
+      final renamed = parsed.copyWith(
+        site: parsed.site.copyWith(name: 'My Own Studio'),
+      );
+      final home = renamed.pages.firstWhere((p) => p.slug == 'home');
+      expect(
+        home.title,
+        'Official Starter Theme for Fast, Offline-Ready Sites',
+      );
+      expect(home.navTitle, 'Home');
+    });
+
+    test(
+      'bilingual theme-file samples merge with preserved home and branding',
+      () {
+        final enBytes = File(
+          '../../apps/site/themes/asan-starter/assets/studio.json',
+        ).readAsBytesSync();
+        final faBytes = File(
+          '../../apps/site/themes/asan-starter/assets/studio.fa.json',
+        ).readAsBytesSync();
+        final merged = ThemeSampleService.loadAllLanguageSamplesFromThemeFiles(
+          {
+            'assets/studio.json': enBytes,
+            'assets/studio.fa.json': faBytes,
+          },
+          targetLang: 'en',
+        );
+        expect(merged, isNotNull);
+        expect(merged!.site.logo, '/images/logo.svg');
+        expect(merged.site.favicon, '/favicon.svg');
+        expect(merged.pages.map((p) => p.slug), contains('home'));
+        final home = merged.pages.firstWhere((p) => p.slug == 'home');
+        expect(home.navTitle, 'Home');
+        expect(
+          home.blocks.whereType<CollectionViewPageBlock>().single.heading,
+          'Sample Projects',
+        );
+        // Issue #26 P2: Persian variants are paired translations, not
+        // suffixed duplicates — same slugs, own language tag, shared
+        // translation group with the English primary.
+        expect(merged.pages.map((p) => p.slug), isNot(contains('home-fa')));
+        final faHome =
+            merged.pages.firstWhere((p) => p.slug == 'home' && p.language == 'fa');
+        expect(faHome.translationGroupId, home.id);
+        expect(faHome.id, isNot(home.id));
+        expect(home.language, 'en');
+        expect(merged.site.defaultLanguage, 'en');
+        expect(merged.site.effectiveEnabledLanguages, ['en', 'fa']);
+        // Collections pair by listing route; slugs carry no suffix.
+        final enCol = merged.collections.singleWhere((c) => c.language == 'en');
+        final faCol = merged.collections.singleWhere((c) => c.language == 'fa');
+        expect(faCol.slug, enCol.slug);
+        expect(faCol.routeBase, enCol.routeBase);
+        expect(faCol.translationGroupId, enCol.id);
+        // Field ids stay stable across variants (shared structure).
+        expect(
+          faCol.fields.map((f) => f.id),
+          enCol.fields.map((f) => f.id),
+        );
+        // Items pair by slug within the paired collection.
+        final enItem = merged.items.firstWhere((i) => i.language == 'en');
+        final faItem = merged.items.firstWhere(
+          (i) =>
+              i.language == 'fa' &&
+              i.collectionId == faCol.id &&
+              i.slug == enItem.slug,
+        );
+        expect(faItem.slug, enItem.slug);
+        expect(faItem.translationGroupId, enItem.id);
+        // Shared media bytes are referenced per variant (localized
+        // alt/title preserved, no duplicated media records).
+        expect(faItem.coverImage!.src, enItem.coverImage!.src);
+        expect(faItem.coverImage!.alt, isNot(enItem.coverImage!.alt));
+        // Paired content validates cleanly.
+        expect(validateContentV2(merged), isEmpty);
+      },
+    );
+
+    test(
+      'bilingual merge with fa target makes fa the default language',
+      () {
+        final enBytes = File(
+          '../../apps/site/themes/asan-starter/assets/studio.json',
+        ).readAsBytesSync();
+        final faBytes = File(
+          '../../apps/site/themes/asan-starter/assets/studio.fa.json',
+        ).readAsBytesSync();
+        final merged = ThemeSampleService.loadAllLanguageSamplesFromThemeFiles(
+          {
+            'assets/studio.json': enBytes,
+            'assets/studio.fa.json': faBytes,
+          },
+          targetLang: 'fa',
+        )!;
+        expect(merged.site.defaultLanguage, 'fa');
+        expect(merged.site.effectiveEnabledLanguages, containsAll(['fa', 'en']));
+        final faHome =
+            merged.pages.firstWhere((p) => p.slug == 'home' && p.language == 'fa');
+        final enHome =
+            merged.pages.firstWhere((p) => p.slug == 'home' && p.language == 'en');
+        expect(enHome.translationGroupId, faHome.id);
+        expect(validateContentV2(merged), isEmpty);
+      },
+    );
 
     test('parses Contract v1 studio.fa.json into Persian ContentV2', () {
       final sampleJson = File(

@@ -22,9 +22,6 @@ class MainActivity : FlutterActivity() {
     private val githubChannelName = "com.asanstudio/github_oauth"
     private val keyAlias = "asan_studio_cloudflare_oauth"
     private val preferencesName = "cloudflare_oauth_secure"
-    private var pendingCallback: String? = null
-    private var authorizationResult: MethodChannel.Result? = null
-    private var awaitingOAuthResume = false
     private var githubPendingCallback: String? = null
     private var githubAuthorizationResult: MethodChannel.Result? = null
     private var awaitingGitHubResume = false
@@ -61,46 +58,9 @@ class MainActivity : FlutterActivity() {
                             check(committed) { "Secure storage could not remove the value" }
                             result.success(null)
                         }
-                        "oauth.launch" -> {
-                            val url = call.argument<String>("url")
-                                ?: throw IllegalArgumentException("Missing authorization URL")
-                            val uri = Uri.parse(url)
-                            if (uri.scheme != "https" || uri.host != "dash.cloudflare.com") {
-                                throw IllegalArgumentException("Unexpected OAuth authorization URL")
-                            }
-                            val callback = uri.getQueryParameter("redirect_uri")
-                                ?.let { Uri.parse(it) }
-                                ?: throw IllegalArgumentException("Missing OAuth callback URL")
-                            if (!isOAuthCallback(callback)) {
-                                throw IllegalArgumentException("OAuth callback does not match the verified app link")
-                            }
-                            pendingCallback = null
-                            authorizationResult = result
-                            awaitingOAuthResume = true
-                            startActivity(Intent(Intent.ACTION_VIEW, uri))
-                        }
-                        "oauth.cancel" -> {
-                            awaitingOAuthResume = false
-                            authorizationResult?.success(null)
-                            authorizationResult = null
-                            result.success(null)
-                        }
-                        "oauth.takeCallback" -> {
-                            val callback = pendingCallback ?: intent?.dataString
-                            pendingCallback = null
-                            if (callback != null && isOAuthCallback(Uri.parse(callback))) {
-                                result.success(callback)
-                            } else {
-                                result.success(null)
-                            }
-                        }
                         else -> result.notImplemented()
                     }
                 } catch (error: Exception) {
-                    if (call.method == "oauth.launch") {
-                        awaitingOAuthResume = false
-                        authorizationResult = null
-                    }
                     result.error("CLOUDFLARE_OAUTH_ERROR", error.message, null)
                 }
             }
@@ -164,21 +124,7 @@ class MainActivity : FlutterActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         val callbackUri = intent.data ?: return
-        if (isOAuthCallback(callbackUri)) {
-            awaitingOAuthResume = false
-            val pendingResult = authorizationResult
-            if (pendingResult != null) {
-                pendingCallback = null
-                authorizationResult = null
-                pendingResult.success(callbackUri.toString())
-            } else {
-                val url = callbackUri.toString()
-                pendingCallback = url
-                mainHandler.post {
-                    oauthChannel?.invokeMethod("oauth.onCallback", url)
-                }
-            }
-        } else if (isGitHubOAuthCallback(callbackUri)) {
+        if (isGitHubOAuthCallback(callbackUri)) {
             awaitingGitHubResume = false
             val pendingResult = githubAuthorizationResult
             if (pendingResult != null) {
@@ -197,17 +143,6 @@ class MainActivity : FlutterActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (awaitingOAuthResume && authorizationResult != null) {
-            awaitingOAuthResume = false
-            // Give onNewIntent a generous window in case app-link delivery lags slightly.
-            mainHandler.postDelayed({
-                val pendingResult = authorizationResult
-                if (pendingResult != null && pendingCallback == null) {
-                    authorizationResult = null
-                    pendingResult.success(null)
-                }
-            }, 900)
-        }
         if (awaitingGitHubResume && githubAuthorizationResult != null) {
             awaitingGitHubResume = false
             mainHandler.postDelayed({
@@ -218,19 +153,6 @@ class MainActivity : FlutterActivity() {
                 }
             }, 900)
         }
-    }
-
-    private fun isOAuthCallback(uri: Uri): Boolean {
-        val configuredHost = packageManager
-            .getApplicationInfo(packageName, android.content.pm.PackageManager.GET_META_DATA)
-            .metaData
-            ?.getString("com.asanstudio.cloudflare_oauth_redirect_host")
-        return uri.scheme == "https" &&
-            uri.host == configuredHost &&
-            (uri.port == -1 || uri.port == 443) &&
-            uri.userInfo.isNullOrEmpty() &&
-            uri.fragment.isNullOrEmpty() &&
-            (uri.path == "/oauth/callback" || uri.path == "/oauth/callback/")
     }
 
     private fun isGitHubOAuthCallback(uri: Uri): Boolean {

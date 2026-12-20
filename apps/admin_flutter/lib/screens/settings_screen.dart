@@ -5,9 +5,10 @@ import '../core/theme/studio_theme.dart';
 import '../state/studio_controller.dart';
 import '../widgets/ai_field_chat_sheet.dart';
 import '../widgets/ai_workflow_dialogs.dart';
+import '../widgets/editing_language_picker.dart';
 import '../widgets/gemini_api_key_field.dart';
-import '../widgets/help_dialog.dart';
 import '../widgets/language_selector_button.dart';
+import '../widgets/legacy_translation_migration_dialog.dart';
 import '../widgets/studio_ui.dart';
 import '../widgets/theme_import_dialog.dart';
 import '../widgets/theme_settings_panel.dart';
@@ -24,6 +25,7 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   int _aiNameRev = 0;
   int _aiTaglineRev = 0;
+  String? _contentLangsError;
 
   StudioController get controller => widget.controller;
 
@@ -37,10 +39,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final file = result.files.first;
     final bytes = file.bytes;
     if (bytes == null) {
-      controller.showMessage(
-        l10n.t('settings.readFileFailed'),
-        isError: true,
-      );
+      controller.showMessage(l10n.t('settings.readFileFailed'), isError: true);
       return;
     }
     await controller.restoreBackup(bytes, file.name);
@@ -55,7 +54,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
-          final matches = confirmCtrl.text.trim().toLowerCase() == 'delete data';
+          final matches =
+              confirmCtrl.text.trim().toLowerCase() == 'delete data';
           return AlertDialog(
             title: Text(l10n.t('settings.deleteDataConfirmTitle')),
             content: Column(
@@ -66,9 +66,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const SizedBox(height: StudioSpacing.md),
                 TextField(
                   controller: confirmCtrl,
-                  decoration: const InputDecoration(
-                    hintText: 'delete data',
-                  ),
+                  decoration: const InputDecoration(hintText: 'delete data'),
                   onChanged: (_) => setDialogState(() {}),
                 ),
               ],
@@ -106,7 +104,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     StudioLocalizations l10n,
   ) async {
     final activeTheme = controller.selectedTheme;
-    final defaultRepo = (activeTheme.repository != null && activeTheme.repository!.isNotEmpty)
+    final defaultRepo =
+        (activeTheme.repository != null && activeTheme.repository!.isNotEmpty)
         ? activeTheme.repository!
         : 'arashashrafii/asan-starter-theme';
     final repoCtrl = TextEditingController(text: defaultRepo);
@@ -133,7 +132,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               children: [
                 Icon(Icons.auto_awesome_motion_outlined, color: scheme.primary),
                 const SizedBox(width: StudioSpacing.sm),
-                Expanded(child: Text(l10n.t('settings.importThemeSampleTitle'))),
+                Expanded(
+                  child: Text(l10n.t('settings.importThemeSampleTitle')),
+                ),
               ],
             ),
             content: ConstrainedBox(
@@ -153,7 +154,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     children: [
                       Expanded(
                         child: ChoiceChip(
-                          label: Text(l10n.t('settings.importSourceActiveTheme')),
+                          label: Text(
+                            l10n.t('settings.importSourceActiveTheme'),
+                          ),
                           selected: useActiveRepo,
                           onSelected: (val) {
                             if (val) {
@@ -168,7 +171,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       const SizedBox(width: StudioSpacing.xs),
                       Expanded(
                         child: ChoiceChip(
-                          label: Text(l10n.t('settings.importSourceCustomRepo')),
+                          label: Text(
+                            l10n.t('settings.importSourceCustomRepo'),
+                          ),
                           selected: !useActiveRepo,
                           onSelected: (val) {
                             if (val) {
@@ -184,15 +189,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const SizedBox(height: StudioSpacing.md),
                   if (!useActiveRepo && allRepoSuggestions.isNotEmpty) ...[
                     DropdownButtonFormField<String>(
-                      value: allRepoSuggestions.contains(repoCtrl.text.trim()) ? repoCtrl.text.trim() : null,
+                      value: allRepoSuggestions.contains(repoCtrl.text.trim())
+                          ? repoCtrl.text.trim()
+                          : null,
                       decoration: InputDecoration(
                         labelText: l10n.t('settings.importFromRepoLabel'),
                       ),
                       items: allRepoSuggestions
-                          .map((r) => DropdownMenuItem(
-                                value: r,
-                                child: Text(r, textDirection: TextDirection.ltr),
-                              ))
+                          .map(
+                            (r) => DropdownMenuItem(
+                              value: r,
+                              child: Text(r, textDirection: TextDirection.ltr),
+                            ),
+                          )
                           .toList(),
                       onChanged: (val) {
                         if (val != null) {
@@ -354,7 +363,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
             controller,
             applyImmediately: true,
           ),
-          usingPureDartFallback: controller.usingPureDartFallback,
         ),
         const SizedBox(height: StudioSpacing.lg),
 
@@ -423,7 +431,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       initialValue: site.tagline,
                       onApplyText: (text) {
                         controller.updateSiteConfig(
-                          controller.content!.site.copyWith(tagline: text.trim()),
+                          controller.content!.site.copyWith(
+                            tagline: text.trim(),
+                          ),
                         );
                         setState(() => _aiTaglineRev++);
                       },
@@ -489,25 +499,161 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       }
                     },
                   ),
-                  TextFormField(
-                    key: const ValueKey('site_lang'),
-                    initialValue: site.language,
-                    textDirection: TextDirection.ltr,
-                    decoration: InputDecoration(
-                      labelText: l10n.t('settings.siteContentLang'),
-                      suffixIcon: HelpButton(
-                        title: l10n.t('settings.langCodeHelpTitle'),
-                        description: l10n.t('settings.langCodeHelpDesc'),
-                        controller: controller,
-                      ),
-                    ),
-                    onChanged: (v) => controller.updateSiteConfig(
-                      site.copyWith(language: v.trim()),
-                    ),
-                  ),
                 ],
               ),
             ],
+          ),
+        ),
+        const SizedBox(height: StudioSpacing.lg),
+
+        // Content Languages (issue #26 P3): default + enabled set.
+        // Choices come from the StudioLocaleRegistry (v1); custom BCP 47
+        // tags already present on the site stay listed so they can be
+        // managed, but new custom tags cannot be typed here yet. The
+        // per-site direction above remains the default language's
+        // direction; changing default/enabled never re-slugs records.
+        StudioSectionCard(
+          title: l10n.t('settings.contentLangsTitle'),
+          subtitle: l10n.t('settings.contentLangsSubtitle'),
+          icon: Icons.language_rounded,
+          child: Builder(
+            builder: (context) {
+              final enabledLangs = site.effectiveEnabledLanguages;
+              final defaultTag = site.defaultLanguage;
+              final defaultChoices = enabledLangs.contains(defaultTag)
+                  ? enabledLangs
+                  : [defaultTag, ...enabledLangs];
+              final registryCodes = StudioLocaleRegistry.supported
+                  .map((def) => def.code)
+                  .toList();
+              final chipTags = <String>[
+                ...registryCodes,
+                for (final tag in enabledLangs)
+                  if (!registryCodes.contains(tag)) tag,
+              ];
+              void applyLanguageChange(String? error) {
+                setState(() => _contentLangsError = error);
+                if (error != null) {
+                  controller.showMessage(error, isError: true);
+                }
+              }
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  DropdownButtonFormField<String>(
+                    key: const ValueKey('settings_default_lang'),
+                    value: defaultTag,
+                    decoration: InputDecoration(
+                      labelText: l10n.t('settings.defaultContentLang'),
+                    ),
+                    items: [
+                      for (final tag in defaultChoices)
+                        DropdownMenuItem(
+                          value: tag,
+                          child: Text(contentLanguageLabel(tag)),
+                        ),
+                    ],
+                    onChanged: (v) {
+                      if (v == null || v == defaultTag) return;
+                      applyLanguageChange(
+                        controller.updateContentLanguages(defaultLanguage: v),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: StudioSpacing.md),
+                  Text(
+                    l10n.t('settings.enabledContentLangs'),
+                    style: theme.textTheme.labelLarge,
+                  ),
+                  const SizedBox(height: StudioSpacing.xs),
+                  Wrap(
+                    spacing: StudioSpacing.sm,
+                    runSpacing: StudioSpacing.xs,
+                    children: [
+                      for (final tag in chipTags)
+                        FilterChip(
+                          key: ValueKey('content_lang_chip_$tag'),
+                          label: Text(contentLanguageLabel(tag)),
+                          selected: enabledLangs.contains(tag),
+                          onSelected: (selected) {
+                            final next = selected
+                                ? [...enabledLangs, tag]
+                                : enabledLangs.where((t) => t != tag).toList();
+                            applyLanguageChange(
+                              controller.updateContentLanguages(
+                                enabledLanguages: next,
+                              ),
+                            );
+                          },
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: StudioSpacing.sm),
+                  Text(
+                    l10n.t('settings.contentLangsHint'),
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  if (_contentLangsError != null) ...[
+                    const SizedBox(height: StudioSpacing.sm),
+                    Text(
+                      _contentLangsError!,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.error,
+                      ),
+                    ),
+                  ],
+                  // Legacy suffixed translations (issue #26 P5): only
+                  // shown when deterministic pair proposals exist.
+                  // Opening the review never applies anything by itself.
+                  Builder(
+                    builder: (context) {
+                      final detection = controller.legacyMigrationDetection;
+                      if (detection == null || !detection.hasProposals) {
+                        return const SizedBox.shrink();
+                      }
+                      return Padding(
+                        padding: const EdgeInsets.only(top: StudioSpacing.md),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: OutlinedButton.icon(
+                                key: const ValueKey(
+                                  'legacy_migration_review_btn',
+                                ),
+                                onPressed: controller.busy
+                                    ? null
+                                    : () =>
+                                          showLegacyTranslationMigrationDialog(
+                                            context,
+                                            controller,
+                                          ),
+                                icon: const Icon(
+                                  Icons.link_rounded,
+                                  size: StudioIconSize.md,
+                                ),
+                                label: Text(
+                                  l10n.tf('migration.reviewButton', {
+                                    'count': detection.pairs.length,
+                                  }),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: StudioSpacing.xs),
+                            Text(
+                              l10n.t('migration.reviewHint'),
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              );
+            },
           ),
         ),
         const SizedBox(height: StudioSpacing.lg),

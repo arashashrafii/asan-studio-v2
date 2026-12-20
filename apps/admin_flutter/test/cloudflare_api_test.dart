@@ -5,64 +5,30 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:asan_studio/services/api_client.dart';
-import 'package:asan_studio/services/cloudflare_oauth.dart';
+import 'package:asan_studio/services/cloudflare_auth.dart';
 
 const _apiPrefix = kIsWeb ? '/api/cloudflare-pages' : '/client/v4';
 
 class _FakeCloudflareAuth implements CloudflareAuth {
   String? token;
   String? mode;
-  bool pending = false;
   final Map<String, String> preferences = {};
-
-  @override
-  bool get configured => true;
 
   @override
   String? get authMode => mode;
 
   @override
-  Stream<String> get incomingCallbacks => const Stream.empty();
-
-  @override
   Future<String?> accessToken() async => token;
-
-  @override
-  Future<bool> hasPendingAuthorization() async => pending;
 
   @override
   Future<void> clearLocalSession() async {
     token = null;
     mode = null;
-    pending = false;
     preferences.clear();
   }
 
   @override
-  Future<void> completePendingAuthorization() async {}
-
-  @override
-  Future<void> completeAuthorizationWithCallback(String callbackUrl) async {
-    pending = false;
-    mode = 'oauth';
-    token = 'oauth-access-token';
-  }
-
-  @override
-  Future<void> cancelPendingAuthorization() async {
-    pending = false;
-  }
-
-  @override
-  Future<void> connect() async {
-    pending = false;
-    mode = 'oauth';
-    token = 'oauth-access-token';
-  }
-
-  @override
   Future<void> setApiToken(String value) async {
-    pending = false;
     mode = 'api_token';
     token = value;
   }
@@ -83,6 +49,7 @@ class _CloudflareMockClient extends http.BaseClient {
   final List<String> calls = [];
   final List<String?> authorizationHeaders = [];
   bool failProjectCreation = false;
+  bool failAccounts = false;
   bool splitOnTimeout = false;
   int publicStatus = 200;
   final uploadBatchSizes = <int>[];
@@ -99,6 +66,15 @@ class _CloudflareMockClient extends http.BaseClient {
     final path = request.url.path;
     calls.add('${request.method} $path');
     authorizationHeaders.add(request.headers['Authorization']);
+    if (failAccounts && path == '$_apiPrefix/accounts') {
+      return http.StreamedResponse(
+        Stream.value(utf8.encode(jsonEncode({
+          'success': false,
+          'errors': [{'code': 10000, 'message': 'Authentication error'}],
+        }))),
+        401,
+      );
+    }
     Object result;
     if (path == '$_apiPrefix/user/tokens/verify') {
       result = {'status': 'active'};
@@ -169,7 +145,7 @@ void main() {
       httpClient: _CloudflareMockClient()..failProjectCreation = true,
       cloudflareAuth: _FakeCloudflareAuth(),
     );
-    await api.connectCloudflare();
+    await api.connectCloudflareWithToken('cf-token-abc');
 
     await expectLater(
       api.createCloudflareProject('demo-site'),
@@ -186,7 +162,7 @@ void main() {
       final client = _CloudflareMockClient();
       final auth = _FakeCloudflareAuth();
       final api = StudioApiClient(httpClient: client, cloudflareAuth: auth);
-      await api.connectCloudflare();
+      await api.connectCloudflareWithToken('cf-token-abc');
       final status = await api.getCloudflareStatus();
       expect(status.authenticated, isTrue);
       expect(status.accountId, 'account-1');
@@ -221,7 +197,7 @@ void main() {
       );
       expect(
         client.authorizationHeaders,
-        contains('Bearer oauth-access-token'),
+        contains('Bearer cf-token-abc'),
       );
       expect(
         client.authorizationHeaders,
@@ -249,7 +225,7 @@ void main() {
   test('splits a timed-out batch and caps regular batches by file count', () async {
     final client = _CloudflareMockClient()..splitOnTimeout = true;
     final api = StudioApiClient(httpClient: client, cloudflareAuth: _FakeCloudflareAuth());
-    await api.connectCloudflare();
+    await api.connectCloudflareWithToken('cf-token-abc');
     await api.getCloudflareProjects();
     await api.selectCloudflareProject('demo-site');
     api.setCloudflareBuildFiles({
@@ -269,7 +245,7 @@ void main() {
   test('deployment success does not verify a public URL returning 500', () async {
     final client = _CloudflareMockClient()..publicStatus = 500;
     final api = StudioApiClient(httpClient: client, cloudflareAuth: _FakeCloudflareAuth());
-    await api.connectCloudflare();
+    await api.connectCloudflareWithToken('cf-token-abc');
     await api.getCloudflareProjects();
     await api.selectCloudflareProject('demo-site');
     api.setCloudflareBuildFiles({'index.html': Uint8List.fromList([1])});
@@ -282,7 +258,9 @@ void main() {
     final client = _CloudflareMockClient();
     final api = StudioApiClient(
       httpClient: client,
-      cloudflareAuth: _FakeCloudflareAuth()..token = 'oauth-access-token',
+      cloudflareAuth: _FakeCloudflareAuth()
+        ..token = 'cf-token-abc'
+        ..mode = 'api_token',
     );
     await api.getCloudflareProjects();
     await api.selectCloudflareProject('demo-site');
@@ -331,5 +309,38 @@ void main() {
     );
     expect(await auth.accessToken(), isNull);
     expect(client.calls, isEmpty);
+  });
+
+  test('connectCloudflareWithToken verify failure does not store the token', () async {
+    final client = _CloudflareMockClient()..failAccounts = true;
+    final auth = _FakeCloudflareAuth();
+    final api = StudioApiClient(httpClient: client, cloudflareAuth: auth);
+
+    await expectLater(
+      api.connectCloudflareWithToken('bad-token'),
+      throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 401)),
+    );
+    expect(await auth.accessToken(), isNull);
+    expect(auth.authMode, isNull);
+    expect((await api.getCloudflareStatus()).authenticated, isFalse);
+  });
+
+  test('disconnectCloudflare clears the stored token and preferences', () async {
+    final client = _CloudflareMockClient();
+    final auth = _FakeCloudflareAuth();
+    final api = StudioApiClient(httpClient: client, cloudflareAuth: auth);
+
+    await api.connectCloudflareWithToken('cf-token-abc');
+    await api.selectCloudflareProject('demo-site');
+    expect(await auth.readPreference('account'), isNotNull);
+    expect(await auth.readPreference('project'), 'demo-site');
+
+    await api.disconnectCloudflare();
+
+    expect(await auth.accessToken(), isNull);
+    expect(auth.authMode, isNull);
+    expect(await auth.readPreference('account'), isNull);
+    expect(await auth.readPreference('project'), isNull);
+    expect((await api.getCloudflareStatus()).authenticated, isFalse);
   });
 }

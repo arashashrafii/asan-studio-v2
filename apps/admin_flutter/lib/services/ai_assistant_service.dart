@@ -227,6 +227,7 @@ class AiAssistantService {
   final http.Client _http;
   final Uri _baseUri;
   final HostSecretStore _secretStore;
+  final HugoSiteBuilder _hugoBuilder;
   String? _cachedGeminiApiKey;
   bool _geminiApiKeyLoaded = false;
 
@@ -234,9 +235,13 @@ class AiAssistantService {
     http.Client? httpClient,
     Uri? baseUri,
     HostSecretStore? secretStore,
+    // Test seam: defaults to the embedded Hugo engine. A null result from
+    // the builder is a validation failure (see buildAndRegisterThemeBundle).
+    HugoSiteBuilder? hugoBuilder,
   }) : _http = httpClient ?? http.Client(),
        _baseUri = baseUri ?? Uri.base,
-       _secretStore = secretStore ?? PlatformHostSecretStore();
+       _secretStore = secretStore ?? PlatformHostSecretStore(),
+       _hugoBuilder = hugoBuilder ?? buildWithLocalHugo;
 
   Uri _endpoint(String path) => _baseUri.resolve(path);
 
@@ -455,12 +460,21 @@ class AiAssistantService {
 
     registerLocalThemeBundle(theme.id, zipBytes);
     try {
-      final validation = await buildWithLocalHugo(
+      final validation = await _hugoBuilder(
         jsonEncode(ContentV2.empty().toJson()),
         const {},
         themeId: theme.id,
       );
-      if (validation != null && !validation.containsKey('index.html')) {
+      if (validation == null) {
+        // The embedded Hugo engine is the only renderer: without it the
+        // theme cannot be validated, so this is a validation failure
+        // (handled by the catch below), never a pass.
+        throw const ApiException(
+          'Hugo engine unavailable: theme validation requires the '
+          'embedded Hugo engine.',
+        );
+      }
+      if (!validation.containsKey('index.html')) {
         throw const ApiException('Generated theme did not render index.html.');
       }
     } catch (e) {

@@ -9,7 +9,7 @@ import '../core/interfaces/studio_interfaces.dart';
 import '../models/theme_config.dart';
 import '../models/content_v2.dart';
 import 'pure_dart_zip.dart';
-import 'cloudflare_oauth.dart';
+import 'cloudflare_auth.dart';
 import 'local_hugo_engine.dart';
 import 'offline_store.dart';
 import 'bundled_sample_assets.dart';
@@ -758,20 +758,17 @@ class StudioApiClient implements StudioApiGateway {
     OfflineStore? store,
     HugoSiteBuilder? hugoBuilder,
     LocalThemeLister? localThemeLister,
-  }) : _http = httpClient ?? http.Client(),
-       _cloudflareAuth = cloudflareAuth ?? CloudflareOAuthSession(),
+   }) : _http = httpClient ?? http.Client(),
+       _cloudflareAuth = cloudflareAuth ?? CloudflareTokenSession(),
        _store = store ?? OfflineStore(),
        _hugoBuilder = hugoBuilder ?? buildWithLocalHugo,
        _localThemeLister = localThemeLister ?? listLocalHugoThemes;
 
-  @override
-  bool get cloudflareOAuthConfigured => _cloudflareAuth.configured;
-
   http.Client get httpClient => _http;
 
-  @override
-  Stream<String> get cloudflareIncomingCallbacks =>
-      _cloudflareAuth.incomingCallbacks;
+  /// The Hugo builder used for theme validation; defaults to the embedded
+  /// engine ([buildWithLocalHugo]) and is injectable for tests.
+  HugoSiteBuilder get hugoBuilder => _hugoBuilder;
 
   static const _cloudflareApiRoot = 'https://api.cloudflare.com/client/v4';
   static const _maxCloudflareFiles = 20000;
@@ -830,7 +827,6 @@ class StudioApiClient implements StudioApiGateway {
   }
 
   Future<void> _refreshCloudflareBearerToken() async {
-    await _cloudflareAuth.completePendingAuthorization();
     final token = await _cloudflareAuth.accessToken();
     if (token == null || token.isEmpty) {
       _clearCloudflareRuntimeState();
@@ -864,9 +860,6 @@ class StudioApiClient implements StudioApiGateway {
   }
 
   Future<void> _restoreCloudflareSession() async {
-    if (_cloudflareAuth.configured) {
-      await _cloudflareAuth.completePendingAuthorization();
-    }
     final token = await _cloudflareAuth.accessToken();
     if (token == null || token.isEmpty) {
       _clearCloudflareRuntimeState();
@@ -1544,17 +1537,6 @@ class StudioApiClient implements StudioApiGateway {
   }
 
   @override
-  Future<bool> hasPendingCloudflareAuth() =>
-      _cloudflareAuth.hasPendingAuthorization();
-
-  @override
-  Future<void> connectCloudflare() async {
-    await _cloudflareAuth.connect();
-    _clearCloudflareRuntimeState();
-    await _restoreCloudflareSession();
-  }
-
-  @override
   Future<void> connectCloudflareWithToken(String token) async {
     final clean = token.trim();
     if (clean.isEmpty) {
@@ -1587,17 +1569,6 @@ class StudioApiClient implements StudioApiGateway {
     _cloudflareAccountsLoaded = true;
     await getCloudflareProjects();
   }
-
-  @override
-  Future<void> completeCloudflareCallback(String callbackUrl) async {
-    await _cloudflareAuth.completeAuthorizationWithCallback(callbackUrl);
-    _clearCloudflareRuntimeState();
-    await _restoreCloudflareSession();
-  }
-
-  @override
-  Future<void> cancelPendingCloudflareAuth() =>
-      _cloudflareAuth.cancelPendingAuthorization();
 
   @override
   Future<void> disconnectCloudflare() async {

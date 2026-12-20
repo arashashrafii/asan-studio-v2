@@ -1,6 +1,6 @@
 # Build, run, and distribute Asan Studio
 
-Asan Studio supports Android, iOS, desktop, and Web. See [Contributing](../CONTRIBUTING.md) for toolchain setup, authorized sample assets, and building embedded Hugo. Flutter handles local editing, media, preview, site generation, and ZIP export. The Go Web host serves the Flutter bundle and provides a stateless browser relay.
+Asan Studio supports Android, desktop, and Web in release builds (iOS builds are produced separately by the maintainer; the release workflow publishes no IPA or Play Store bundle). See [Contributing](../CONTRIBUTING.md) for toolchain setup, authorized sample assets, and building embedded Hugo. Flutter handles local editing, media, preview, site generation, and ZIP export. The Go Web host serves the Flutter bundle and provides a stateless browser relay.
 
 ## Build locally
 
@@ -79,16 +79,20 @@ The CI and release workflows are in `.github/workflows/`. The release workflow (
 
 | Platform | Asset |
 | --- | --- |
-| Android | `asan-studio-android-<version>.apk`, `asan-studio-android-<version>.aab` |
-| iOS | `asan-studio-ios-<version>-unsigned.ipa` |
-| Linux x64 | `asan-studio-linux-x64-<version>.tar.gz` |
-| Windows x64 | `asan-studio-windows-x64-<version>.zip` |
-| macOS arm64 | `asan-studio-macos-arm64-<version>.zip` |
+| Android | `asan-studio-android-<version>.apk` |
+| Linux x64 | `asan-studio-linux-x64-<version>.deb` (Ubuntu/Debian) and `asan-studio-linux-x64-<version>.AppImage` (portable) |
+| Windows x64 | `Asan-Studio-Setup-<version>-x64.exe` (Inno Setup installer) |
+| macOS arm64 | `asan-studio-macos-arm64-<version>.dmg` |
 | Web | `asan-studio-web-<version>.tar.gz` (bundle with `engine.wasm`) |
 | Web host + bundle | `asan-studio-web-host-<linux/darwin/windows>-<amd64/arm64>-<version>.tar.gz` |
 
 Use a version tag (`v*`) to trigger a release, or select the release workflow under **Actions** and choose **Run workflow** (optionally passing a release tag). The workflow needs permission to write release assets. Optional repository variables `CLOUDFLARE_OAUTH_CLIENT_ID`, `CLOUDFLARE_OAUTH_REDIRECT_URI`, `CLOUDFLARE_OAUTH_REDIRECT_HOST`, and `GITHUB_OAUTH_CLIENT_ID` are passed to every Flutter build as `--dart-define`s; the Cloudflare values fall back to the production defaults when unset.
 
-The Web host packages bundle the Flutter Web build with a standalone `asan-studio` binary; extract, run the binary from the package root, and open `http://127.0.0.1:46219`. The macOS app is arm64-only and ad-hoc signed, and the iOS IPA is unsigned. To install it on a device, sign it with a suitable identity and provisioning profile.
+The Web host packages bundle the Flutter Web build with a standalone `asan-studio` binary; extract, run the binary from the package root, and open `http://127.0.0.1:46219`. The macOS app is arm64-only and ad-hoc signed. On Linux, install the `.deb` with `sudo apt install ./asan-studio-linux-x64-<version>.deb`, or run the portable `.AppImage` after `chmod +x`. On Windows, run the setup `.exe` (per-user install with Start-menu shortcut and uninstaller; it is unsigned, so SmartScreen may warn).
 
-For signed Android releases, configure `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` as GitHub Actions secrets. The unsigned iOS IPA can be inspected without a paid Apple Developer account. To install it on a device, sign it with a suitable identity and provisioning profile.
+Desktop packaging lives in `.github/packaging/`: `package-linux.sh` builds the `.deb` (with `dpkg-deb`) and the AppImage (linuxdeploy + appimagetool, without FUSE) from the Flutter bundle, preserving the `lib/libasan_hugo.so` layout next to `asan_studio`; `asan-studio-setup.iss` is the Inno Setup script compiled on the Windows runner; `package-macos.sh` builds the drag-to-Applications `.dmg` with `hdiutil`. No Android App Bundle (`.aab`) or iOS IPA is published by the release workflow.
+
+For signed Android releases, configure `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` as GitHub Actions secrets.
+The Android release job installs the NDK version used by the pinned Flutter SDK
+and requires a successful embedded Hugo build. Before uploading the APK, it
+checks for `libasan_hugo.so` for `arm64-v8a`, `armeabi-v7a`, and `x86_64`.

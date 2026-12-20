@@ -8,8 +8,6 @@
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
 	<string>Asan Studio</string>
-	<key>CloudflareOAuthRedirectHost</key>
-	<string>asan-studio.raynab.ir</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

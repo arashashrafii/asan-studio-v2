@@ -35,6 +35,21 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
     });
   }
 
+  /// Text direction for a variant's title/content fields (issue #26
+  /// P3): follows the variant language, not the site direction.
+  TextDirection _variantDirection(String? language) {
+    final fallback = widget.controller.content?.defaultLanguage ?? 'en';
+    return directionForLanguage(resolveLanguageTag(language, fallback)) ==
+            'rtl'
+        ? TextDirection.rtl
+        : TextDirection.ltr;
+  }
+
+  String _variantLanguage(String? language) {
+    final fallback = widget.controller.content?.defaultLanguage ?? 'en';
+    return resolveLanguageTag(language, fallback);
+  }
+
   List<MediaRef> _galleryImages(
     CollectionV2 collection,
     CollectionItemV2 item,
@@ -117,7 +132,9 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final data = widget.controller.content;
-    final item = widget.controller.findItem(widget.itemId);
+    // Issue #26 P3: a group opened from any variant shows the
+    // editing-language variant when one exists.
+    final item = widget.controller.resolveItemForEditing(widget.itemId);
     final collection =
         item != null ? widget.controller.findCollection(item.collectionId) : null;
     if (data == null || item == null || collection == null) {
@@ -172,6 +189,7 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
                         'item_title_${item.id}_${_aiFieldRev['title'] ?? 0}',
                       ),
                       initialValue: item.title ?? '',
+                      textDirection: _variantDirection(item.language),
                       decoration: InputDecoration(
                         labelText: collection.kind == 'gallery'
                             ? l10n.t('itemEditor.imageTitleOptional')
@@ -447,6 +465,7 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
                           ),
                           initialValue: item.description.value ?? '',
                           maxLines: 3,
+                          textDirection: _variantDirection(item.language),
                           decoration: InputDecoration(
                             labelText: l10n.t('itemEditor.excerptLabel'),
                           ),
@@ -535,6 +554,7 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
                       item.values[field.id] as Map<String, dynamic>,
                     )
                   : RichTextDocumentV2.empty(),
+              languageTag: _variantLanguage(item.language),
               onChanged: (doc) => setFieldValue(doc.toJson()),
             )
           else if (field.type == 'text')
@@ -547,6 +567,7 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
                       'field_${item.id}_${field.id}_${_aiFieldRev['f_${field.id}'] ?? 0}',
                     ),
                     initialValue: item.values[field.id] as String? ?? '',
+                    textDirection: _variantDirection(item.language),
                     decoration: InputDecoration(labelText: field.label),
                     onChanged: setFieldValue,
                   ),
@@ -660,6 +681,7 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
                   'link_lbl_${item.id}_${field.id}_${_aiFieldRev['link_${field.id}'] ?? 0}',
                 ),
                 initialValue: currentLabel,
+                textDirection: _variantDirection(item.language),
                 decoration: InputDecoration(
                   labelText: l10n.t('itemEditor.linkLabel'),
                 ),

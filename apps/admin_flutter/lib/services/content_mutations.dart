@@ -5,6 +5,171 @@ import '../models/content_v2.dart';
 class ContentMutations {
   const ContentMutations._();
 
+  static PageV2? pageVariant(
+    ContentV2? current,
+    String group,
+    String language,
+  ) {
+    if (current == null) return null;
+    for (final page in current.pages) {
+      if (page.resolvedTranslationGroupId == group &&
+          resolveLanguageTag(page.language, current.defaultLanguage) ==
+              language) {
+        return page;
+      }
+    }
+    return null;
+  }
+
+  static CollectionV2? collectionVariant(
+    ContentV2? current,
+    String group,
+    String language,
+  ) {
+    if (current == null) return null;
+    for (final collection in current.collections) {
+      if (collection.resolvedTranslationGroupId == group &&
+          resolveLanguageTag(collection.language, current.defaultLanguage) ==
+              language) {
+        return collection;
+      }
+    }
+    return null;
+  }
+
+  static CollectionItemV2? itemVariant(
+    ContentV2? current,
+    String group,
+    String language,
+  ) {
+    if (current == null) return null;
+    for (final item in current.items) {
+      if (item.resolvedTranslationGroupId == group &&
+          resolveLanguageTag(item.language, current.defaultLanguage) ==
+              language) {
+        return item;
+      }
+    }
+    return null;
+  }
+
+  static ({ContentV2 content, PageV2 variant, String sourceTitle})?
+  createPageTranslation(
+    ContentV2 current,
+    String sourcePageId,
+    String editing,
+  ) {
+    final source = current.pages.where((p) => p.id == sourcePageId).firstOrNull;
+    if (source == null) return null;
+    final group = source.resolvedTranslationGroupId;
+    if (pageVariant(current, group, editing) != null) return null;
+    final variant = PageV2(
+      id: newUuid(),
+      slug: source.slug,
+      title: '',
+      published: false,
+      description: const DescriptionV2(source: 'manual', value: ''),
+      blocks: [
+        RichTextPageBlock(
+          placementId: newUuid(),
+          document: RichTextDocumentV2.empty(),
+        ),
+      ],
+      language: editing,
+      translationGroupId: group,
+    );
+    return (
+      content: current.copyWith(pages: [...current.pages, variant]),
+      variant: variant,
+      sourceTitle: source.title,
+    );
+  }
+
+  static ({ContentV2 content, CollectionV2 variant, String sourceName})?
+  createCollectionTranslation(
+    ContentV2 current,
+    String sourceCollectionId,
+    String editing,
+  ) {
+    final source = current.collections
+        .where((c) => c.id == sourceCollectionId)
+        .firstOrNull;
+    if (source == null) return null;
+    final group = source.resolvedTranslationGroupId;
+    if (collectionVariant(current, group, editing) != null) return null;
+    final variant = CollectionV2(
+      id: newUuid(),
+      slug: source.slug,
+      name: '',
+      kind: source.kind,
+      listLayout: source.listLayout,
+      loading: source.loading,
+      pageSize: source.pageSize,
+      presetId: source.presetId,
+      routeBase: source.routeBase,
+      fields: [
+        for (final field in source.fields)
+          field.copyWith(
+            label: '',
+            categories: [
+              for (final category in field.categories)
+                CollectionCategory(
+                  id: category.id,
+                  slug: category.slug,
+                  name: '',
+                ),
+            ],
+          ),
+      ],
+      excerptSourceFieldId: source.excerptSourceFieldId,
+      language: editing,
+      translationGroupId: group,
+    );
+    return (
+      content: current.copyWith(collections: [...current.collections, variant]),
+      variant: variant,
+      sourceName: source.name,
+    );
+  }
+
+  static ({ContentV2 content, CollectionItemV2 variant, String collectionName})?
+  createItemTranslation(
+    ContentV2 current,
+    String sourceItemId,
+    String editing,
+  ) {
+    final source = current.items.where((i) => i.id == sourceItemId).firstOrNull;
+    if (source == null) return null;
+    final group = source.resolvedTranslationGroupId;
+    if (itemVariant(current, group, editing) != null) return null;
+    final sourceCollection = current.collections
+        .where((c) => c.id == source.collectionId)
+        .firstOrNull;
+    if (sourceCollection == null) return null;
+    final targetCollection = collectionVariant(
+      current,
+      sourceCollection.resolvedTranslationGroupId,
+      editing,
+    );
+    if (targetCollection == null) return null;
+    final variant = CollectionItemV2(
+      id: newUuid(),
+      collectionId: targetCollection.id,
+      slug: source.slug,
+      published: false,
+      title: targetCollection.kind == 'gallery' ? null : '',
+      description: const DescriptionV2(source: 'manual', value: ''),
+      values: defaultValuesForFields(targetCollection.fields),
+      language: editing,
+      translationGroupId: group,
+    );
+    return (
+      content: current.copyWith(items: [...current.items, variant]),
+      variant: variant,
+      collectionName: targetCollection.name,
+    );
+  }
+
   static ({ContentV2 content, PageV2 page}) createPage(
     ContentV2 current, {
     required String title,
@@ -15,7 +180,13 @@ class ContentMutations {
         : (slugify(title).isNotEmpty
             ? slugify(title)
             : 'page-${current.pages.length + 1}');
-    final uniqueSlug = current.pages.any((p) => p.slug == cleanSlug)
+    // Slug uniqueness is per language (issue #26: paired variants share a
+    // slug across languages and are prefixed at generation). New pages
+    // are site-default language until the P3 editor picker exists.
+    final defaultTag = current.site.defaultLanguage;
+    final uniqueSlug = current.pages.any((p) =>
+            p.slug == cleanSlug &&
+            resolveLanguageTag(p.language, defaultTag) == defaultTag)
         ? '$cleanSlug-${current.pages.length + 1}'
         : cleanSlug;
     final page = PageV2(

@@ -20,6 +20,78 @@ String slugify(String value) {
   return cleaned;
 }
 
+/// Light BCP 47 shape check (issue #26 P1): a 2–3 letter primary subtag
+/// followed by 2–8 character alphanumeric subtags (`en`, `fa`, `en-US`,
+/// `zh-Hant-TW`, `es-419`). Deliberately permissive — registry validity of
+/// individual subtags is not enforced.
+final _languageTagRegExp = RegExp(r'^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$');
+
+bool isValidLanguageTag(String? tag) =>
+    tag != null && _languageTagRegExp.hasMatch(tag.trim());
+
+/// Normalizes a language tag to canonical BCP 47 casing: primary subtag
+/// lower-cased, 4-letter script subtags title-cased, 2-letter region
+/// subtags upper-cased, `_` accepted as separator. Empty stays empty.
+String normalizeLanguageTag(String? tag) {
+  final trimmed = (tag ?? '').trim().replaceAll('_', '-');
+  if (trimmed.isEmpty) return '';
+  final parts = trimmed.split('-');
+  final buffer = StringBuffer(parts.first.toLowerCase());
+  for (final part in parts.skip(1)) {
+    var normalized = part.toLowerCase();
+    if (part.length == 4 && RegExp(r'^[A-Za-z]{4}$').hasMatch(part)) {
+      normalized =
+          part[0].toUpperCase() + part.substring(1).toLowerCase();
+    } else if (part.length == 2 && RegExp(r'^[A-Za-z]{2}$').hasMatch(part)) {
+      normalized = part.toUpperCase();
+    }
+    buffer
+      ..write('-')
+      ..write(normalized);
+  }
+  return buffer.toString();
+}
+
+/// Resolves a record's stored language tag against the site default:
+/// empty/absent means "site default" (migration-on-read for legacy files).
+String resolveLanguageTag(String? tag, String siteDefault) {
+  final normalized = normalizeLanguageTag(tag);
+  if (normalized.isNotEmpty) return normalized;
+  final fallback = normalizeLanguageTag(siteDefault);
+  return fallback.isNotEmpty ? fallback : 'en';
+}
+
+/// Resolves a record's translation group: empty/absent means the record is
+/// its own group (keyed by its own id).
+String resolveTranslationGroup(String? groupId, String recordId) {
+  final group = (groupId ?? '').trim();
+  return group.isNotEmpty ? group : recordId;
+}
+
+/// Primary subtags whose default script is written right-to-left.
+const _rtlPrimarySubtags = {
+  'ar', 'fa', 'ur', 'he', 'ps', 'sd', 'ug', 'ckb', 'dv', 'prs', 'pnb',
+};
+
+/// Script subtags written right-to-left (overrides the primary subtag,
+/// e.g. `az-Arab` is rtl while `az-Latn` is ltr).
+const _rtlScriptSubtags = {'Arab', 'Hebr', 'Thaa', 'Nkoo', 'Syrc'};
+
+/// Infers `rtl`/`ltr` for a language tag. An explicit 4-letter script
+/// subtag wins; otherwise the primary subtag decides. Unknown or empty
+/// tags are `ltr`.
+String directionForLanguage(String? tag) {
+  final normalized = normalizeLanguageTag(tag);
+  if (normalized.isEmpty) return 'ltr';
+  final parts = normalized.split('-');
+  for (final part in parts.skip(1)) {
+    if (part.length == 4 && RegExp(r'^[A-Za-z]{4}$').hasMatch(part)) {
+      return _rtlScriptSubtags.contains(part) ? 'rtl' : 'ltr';
+    }
+  }
+  return _rtlPrimarySubtags.contains(parts.first) ? 'rtl' : 'ltr';
+}
+
 class MediaRef {
   final String src;
   final String alt;
@@ -330,6 +402,9 @@ sealed class PageBlockV2 {
               .toList(),
           sort: json['sort'] as String? ?? 'manual',
           limit: (json['limit'] as num?)?.toInt() ?? 12,
+          heading: (json['heading'] as String?)?.trim().isNotEmpty == true
+              ? (json['heading'] as String).trim()
+              : null,
         );
     }
   }
@@ -442,6 +517,10 @@ class CollectionViewPageBlock extends PageBlockV2 {
   final List<String> categoryIds;
   final String sort; // 'manual' | 'newest' | 'title'
   final int limit;
+  /// Optional heading override (e.g. a theme contract fallback collection's
+  /// `collectionName` such as "Sample Projects", which may differ from the
+  /// collection's own name). Null falls back to the collection name.
+  final String? heading;
 
   const CollectionViewPageBlock({
     super.placementId,
@@ -452,6 +531,7 @@ class CollectionViewPageBlock extends PageBlockV2 {
     this.categoryIds = const [],
     this.sort = 'manual',
     this.limit = 12,
+    this.heading,
   });
 
   @override
@@ -468,6 +548,8 @@ class CollectionViewPageBlock extends PageBlockV2 {
     List<String>? categoryIds,
     String? sort,
     int? limit,
+    String? heading,
+    bool clearHeading = false,
   }) =>
       CollectionViewPageBlock(
         placementId: placementId ?? this.placementId,
@@ -480,6 +562,7 @@ class CollectionViewPageBlock extends PageBlockV2 {
         categoryIds: categoryIds ?? this.categoryIds,
         sort: sort ?? this.sort,
         limit: limit ?? this.limit,
+        heading: clearHeading ? null : (heading ?? this.heading),
       );
 
   @override
@@ -494,6 +577,7 @@ class CollectionViewPageBlock extends PageBlockV2 {
         'categoryIds': categoryIds,
         'sort': sort,
         'limit': limit,
+        if (heading != null && heading!.isNotEmpty) 'heading': heading,
       };
 }
 
@@ -504,6 +588,18 @@ class PageV2 {
   final bool published;
   final DescriptionV2 description;
   final List<PageBlockV2> blocks;
+  /// Optional navigation label when it differs from [title] (theme contract
+  /// demo pages often have a short nav title such as "Home"/"About" while the
+  /// page/hero title is longer). Null falls back to [title].
+  final String? navTitle;
+  /// Optional hero image for the home page (theme contract `heroImage`).
+  final MediaRef? heroImage;
+  /// BCP 47 language tag of this variant; empty means the site default
+  /// language (legacy records). See [resolveLanguageTag].
+  final String language;
+  /// Stable identity shared by translations of the same logical page;
+  /// empty means this record is its own group (its [id]).
+  final String translationGroupId;
 
   const PageV2({
     required this.id,
@@ -512,7 +608,15 @@ class PageV2 {
     required this.published,
     required this.description,
     required this.blocks,
+    this.navTitle,
+    this.heroImage,
+    this.language = '',
+    this.translationGroupId = '',
   });
+
+  /// This page's translation group, resolved against its own id.
+  String get resolvedTranslationGroupId =>
+      resolveTranslationGroup(translationGroupId, id);
 
   PageV2 copyWith({
     String? id,
@@ -521,6 +625,12 @@ class PageV2 {
     bool? published,
     DescriptionV2? description,
     List<PageBlockV2>? blocks,
+    String? navTitle,
+    bool clearNavTitle = false,
+    MediaRef? heroImage,
+    bool clearHeroImage = false,
+    String? language,
+    String? translationGroupId,
   }) =>
       PageV2(
         id: id ?? this.id,
@@ -529,6 +639,10 @@ class PageV2 {
         published: published ?? this.published,
         description: description ?? this.description,
         blocks: blocks ?? this.blocks,
+        navTitle: clearNavTitle ? null : (navTitle ?? this.navTitle),
+        heroImage: clearHeroImage ? null : (heroImage ?? this.heroImage),
+        language: language ?? this.language,
+        translationGroupId: translationGroupId ?? this.translationGroupId,
       );
 
   factory PageV2.fromJson(Map<String, dynamic> json) {
@@ -544,6 +658,15 @@ class PageV2 {
           .whereType<Map<String, dynamic>>()
           .map(PageBlockV2.fromJson)
           .toList(),
+      navTitle: (json['navTitle'] as String?)?.trim().isNotEmpty == true
+          ? (json['navTitle'] as String).trim()
+          : null,
+      heroImage: json['heroImage'] is Map<String, dynamic>
+          ? MediaRef.fromJson(json['heroImage'] as Map<String, dynamic>)
+          : null,
+      language: normalizeLanguageTag(json['language'] as String?),
+      translationGroupId:
+          (json['translationGroupId'] as String?)?.trim() ?? '',
     );
   }
 
@@ -554,6 +677,11 @@ class PageV2 {
         'published': published,
         'description': description.toJson(),
         'blocks': blocks.map((b) => b.toJson()).toList(),
+        if (navTitle != null && navTitle!.isNotEmpty) 'navTitle': navTitle,
+        if (heroImage != null) 'heroImage': heroImage!.toJson(),
+        if (language.isNotEmpty) 'language': language,
+        if (translationGroupId.isNotEmpty)
+          'translationGroupId': translationGroupId,
       };
 }
 
@@ -655,6 +783,20 @@ class CollectionV2 {
   final String routeBase;
   final List<CollectionFieldV2> fields;
   final String? excerptSourceFieldId;
+  /// Optional navigation label when it differs from [name] (theme contract
+  /// routes carry a short nav title such as "Projects" while the listing
+  /// heading is "Sample Projects"). Null falls back to [name].
+  final String? navTitle;
+  /// Optional listing heading when it differs from [name] (theme contract
+  /// route `heading`). Null falls back to [name].
+  final String? heading;
+  /// BCP 47 language tag of this variant; empty means the site default
+  /// language (legacy records). Field ids/types are shared across variants
+  /// of one translation group — only labels/categories/items localize.
+  final String language;
+  /// Stable identity shared by translations of the same logical collection;
+  /// empty means this record is its own group (its [id]).
+  final String translationGroupId;
 
   const CollectionV2({
     required this.id,
@@ -668,7 +810,15 @@ class CollectionV2 {
     required this.routeBase,
     required this.fields,
     this.excerptSourceFieldId,
+    this.navTitle,
+    this.heading,
+    this.language = '',
+    this.translationGroupId = '',
   });
+
+  /// This collection's translation group, resolved against its own id.
+  String get resolvedTranslationGroupId =>
+      resolveTranslationGroup(translationGroupId, id);
 
   CollectionV2 copyWith({
     String? id,
@@ -683,6 +833,12 @@ class CollectionV2 {
     List<CollectionFieldV2>? fields,
     String? excerptSourceFieldId,
     bool clearExcerptSource = false,
+    String? navTitle,
+    bool clearNavTitle = false,
+    String? heading,
+    bool clearHeading = false,
+    String? language,
+    String? translationGroupId,
   }) {
     return CollectionV2(
       id: id ?? this.id,
@@ -698,6 +854,10 @@ class CollectionV2 {
       excerptSourceFieldId: clearExcerptSource
           ? null
           : (excerptSourceFieldId ?? this.excerptSourceFieldId),
+      navTitle: clearNavTitle ? null : (navTitle ?? this.navTitle),
+      heading: clearHeading ? null : (heading ?? this.heading),
+      language: language ?? this.language,
+      translationGroupId: translationGroupId ?? this.translationGroupId,
     );
   }
 
@@ -717,6 +877,15 @@ class CollectionV2 {
           .map(CollectionFieldV2.fromJson)
           .toList(),
       excerptSourceFieldId: json['excerptSourceFieldId'] as String?,
+      navTitle: (json['navTitle'] as String?)?.trim().isNotEmpty == true
+          ? (json['navTitle'] as String).trim()
+          : null,
+      heading: (json['heading'] as String?)?.trim().isNotEmpty == true
+          ? (json['heading'] as String).trim()
+          : null,
+      language: normalizeLanguageTag(json['language'] as String?),
+      translationGroupId:
+          (json['translationGroupId'] as String?)?.trim() ?? '',
     );
   }
 
@@ -733,6 +902,11 @@ class CollectionV2 {
         'fields': fields.map((f) => f.toJson()).toList(),
         if (excerptSourceFieldId != null)
           'excerptSourceFieldId': excerptSourceFieldId,
+        if (navTitle != null && navTitle!.isNotEmpty) 'navTitle': navTitle,
+        if (heading != null && heading!.isNotEmpty) 'heading': heading,
+        if (language.isNotEmpty) 'language': language,
+        if (translationGroupId.isNotEmpty)
+          'translationGroupId': translationGroupId,
       };
 }
 
@@ -745,6 +919,15 @@ class CollectionItemV2 {
   final MediaRef? coverImage;
   final DescriptionV2 description;
   final Map<String, dynamic> values;
+  /// Optional eyebrow label for the item detail header (theme contract route
+  /// `eyebrow`, e.g. "Sample Projects"). Null falls back to the collection name.
+  final String? eyebrow;
+  /// BCP 47 language tag of this variant; empty means the site default
+  /// language (legacy records).
+  final String language;
+  /// Stable identity shared by translations of the same logical item;
+  /// empty means this record is its own group (its [id]).
+  final String translationGroupId;
 
   const CollectionItemV2({
     required this.id,
@@ -755,7 +938,14 @@ class CollectionItemV2 {
     this.coverImage,
     required this.description,
     this.values = const {},
+    this.eyebrow,
+    this.language = '',
+    this.translationGroupId = '',
   });
+
+  /// This item's translation group, resolved against its own id.
+  String get resolvedTranslationGroupId =>
+      resolveTranslationGroup(translationGroupId, id);
 
   CollectionItemV2 copyWith({
     String? id,
@@ -767,6 +957,10 @@ class CollectionItemV2 {
     bool clearCoverImage = false,
     DescriptionV2? description,
     Map<String, dynamic>? values,
+    String? eyebrow,
+    bool clearEyebrow = false,
+    String? language,
+    String? translationGroupId,
   }) {
     return CollectionItemV2(
       id: id ?? this.id,
@@ -777,6 +971,9 @@ class CollectionItemV2 {
       coverImage: clearCoverImage ? null : (coverImage ?? this.coverImage),
       description: description ?? this.description,
       values: values ?? this.values,
+      eyebrow: clearEyebrow ? null : (eyebrow ?? this.eyebrow),
+      language: language ?? this.language,
+      translationGroupId: translationGroupId ?? this.translationGroupId,
     );
   }
 
@@ -795,6 +992,12 @@ class CollectionItemV2 {
         (json['description'] as Map<String, dynamic>?) ?? const {},
       ),
       values: Map<String, dynamic>.from(rawValues),
+      eyebrow: (json['eyebrow'] as String?)?.trim().isNotEmpty == true
+          ? (json['eyebrow'] as String).trim()
+          : null,
+      language: normalizeLanguageTag(json['language'] as String?),
+      translationGroupId:
+          (json['translationGroupId'] as String?)?.trim() ?? '',
     );
   }
 
@@ -807,6 +1010,10 @@ class CollectionItemV2 {
         if (coverImage != null) 'coverImage': coverImage!.toJson(),
         'description': description.toJson(),
         'values': values,
+        if (eyebrow != null && eyebrow!.isNotEmpty) 'eyebrow': eyebrow,
+        if (language.isNotEmpty) 'language': language,
+        if (translationGroupId.isNotEmpty)
+          'translationGroupId': translationGroupId,
       };
 }
 
@@ -815,8 +1022,18 @@ class SiteConfig {
   final String tagline;
   final String email;
   final String phone;
+  /// Default content language (BCP 47). This is the legacy `language`
+  /// field: existing readers keep working because [toJson] writes it
+  /// alongside `defaultLanguage`.
   final String language;
+  /// Enabled content languages (BCP 47 tags), including the default.
+  /// Empty means unset (legacy files) — see [effectiveEnabledLanguages].
+  final List<String> enabledLanguages;
   final String direction; // 'ltr' | 'rtl'
+  /// Optional site logo src (theme contract `site.logo`, e.g. `/images/logo.svg`).
+  final String logo;
+  /// Optional favicon src (theme contract `site.favicon`, e.g. `/favicon.svg`).
+  final String favicon;
 
   const SiteConfig({
     required this.name,
@@ -824,8 +1041,34 @@ class SiteConfig {
     this.email = '',
     this.phone = '',
     this.language = 'en',
+    this.enabledLanguages = const [],
     this.direction = 'ltr',
+    this.logo = '',
+    this.favicon = '',
   });
+
+  /// The site's default content language, normalized (legacy `language`
+  /// field; falls back to `en` when empty).
+  String get defaultLanguage {
+    final normalized = normalizeLanguageTag(language);
+    return normalized.isNotEmpty ? normalized : 'en';
+  }
+
+  /// Enabled content languages after normalization and de-duplication.
+  /// Legacy configs without an explicit list resolve to just the default
+  /// language, preserving single-language behavior and paths.
+  List<String> get effectiveEnabledLanguages {
+    final seen = <String>{};
+    final result = <String>[];
+    for (final tag in enabledLanguages) {
+      final normalized = normalizeLanguageTag(tag);
+      if (normalized.isNotEmpty && seen.add(normalized)) {
+        result.add(normalized);
+      }
+    }
+    if (result.isEmpty) result.add(defaultLanguage);
+    return result;
+  }
 
   SiteConfig copyWith({
     String? name,
@@ -833,7 +1076,10 @@ class SiteConfig {
     String? email,
     String? phone,
     String? language,
+    List<String>? enabledLanguages,
     String? direction,
+    String? logo,
+    String? favicon,
   }) =>
       SiteConfig(
         name: name ?? this.name,
@@ -841,17 +1087,31 @@ class SiteConfig {
         email: email ?? this.email,
         phone: phone ?? this.phone,
         language: language ?? this.language,
+        enabledLanguages: enabledLanguages ?? this.enabledLanguages,
         direction: direction ?? this.direction,
+        logo: logo ?? this.logo,
+        favicon: favicon ?? this.favicon,
       );
 
   factory SiteConfig.fromJson(Map<String, dynamic> json) {
+    final legacyLanguage = json['language'] as String?;
+    final defaultLanguage = json['defaultLanguage'] as String?;
+    final rawEnabled = json['enabledLanguages'] as List<dynamic>?;
     return SiteConfig(
       name: json['name'] as String? ?? StudioLocalizations.current.t('app.title'),
       tagline: json['tagline'] as String? ?? '',
       email: json['email'] as String? ?? '',
       phone: json['phone'] as String? ?? '',
-      language: json['language'] as String? ?? 'en',
+      language: normalizeLanguageTag(defaultLanguage ?? legacyLanguage).isNotEmpty
+          ? normalizeLanguageTag(defaultLanguage ?? legacyLanguage)
+          : 'en',
+      enabledLanguages: [
+        for (final tag in rawEnabled ?? const [])
+          normalizeLanguageTag(tag.toString()),
+      ].where((tag) => tag.isNotEmpty).toList(),
       direction: json['direction'] as String? ?? 'ltr',
+      logo: (json['logo'] as String? ?? '').trim(),
+      favicon: ((json['favicon'] as String?) ?? (json['icon'] as String?) ?? '').trim(),
     );
   }
 
@@ -860,8 +1120,15 @@ class SiteConfig {
         'tagline': tagline,
         'email': email,
         'phone': phone,
-        'language': language,
+        // Legacy `language` (= default) is written alongside the new
+        // fields so existing readers (backups, theme contract, Go
+        // projection of older builds) keep working unchanged.
+        'language': defaultLanguage,
+        'defaultLanguage': defaultLanguage,
+        'enabledLanguages': effectiveEnabledLanguages,
         'direction': direction,
+        if (logo.isNotEmpty) 'logo': logo,
+        if (favicon.isNotEmpty) 'favicon': favicon,
       };
 }
 
@@ -906,24 +1173,51 @@ class ContentV2 {
   }
 
   factory ContentV2.fromJson(Map<String, dynamic> json) {
+    final site = SiteConfig.fromJson(
+      (json['site'] as Map<String, dynamic>?) ?? const {},
+    );
+    // Migration-on-read (issue #26 P1): untagged legacy records become
+    // variants of the site default language, each its own translation
+    // group. Slugs/ids are untouched, so legacy paths are preserved.
+    final defaultTag = site.defaultLanguage;
     return ContentV2(
-      site: SiteConfig.fromJson(
-        (json['site'] as Map<String, dynamic>?) ?? const {},
-      ),
+      site: site,
       pages: (json['pages'] as List<dynamic>? ?? const [])
           .whereType<Map<String, dynamic>>()
           .map(PageV2.fromJson)
+          .map((p) => p.copyWith(
+                language: resolveLanguageTag(p.language, defaultTag),
+                translationGroupId: p.resolvedTranslationGroupId,
+              ))
           .toList(),
       collections: (json['collections'] as List<dynamic>? ?? const [])
           .whereType<Map<String, dynamic>>()
           .map(CollectionV2.fromJson)
+          .map((c) => c.copyWith(
+                language: resolveLanguageTag(c.language, defaultTag),
+                translationGroupId: c.resolvedTranslationGroupId,
+              ))
           .toList(),
       items: (json['items'] as List<dynamic>? ?? const [])
           .whereType<Map<String, dynamic>>()
           .map(CollectionItemV2.fromJson)
+          .map((i) => i.copyWith(
+                language: resolveLanguageTag(i.language, defaultTag),
+                translationGroupId: i.resolvedTranslationGroupId,
+              ))
           .toList(),
     );
   }
+
+  /// The site's default content language (normalized BCP 47 tag).
+  String get defaultLanguage => site.defaultLanguage;
+
+  /// Effective enabled content languages (see
+  /// [SiteConfig.effectiveEnabledLanguages]).
+  List<String> get enabledLanguages => site.effectiveEnabledLanguages;
+
+  /// True when the site publishes more than one content language.
+  bool get isMultilingual => enabledLanguages.length > 1;
 
   Map<String, dynamic> toJson() => {
         'site': site.toJson(),
@@ -1077,6 +1371,90 @@ List<ContentValidationIssue> validateContentV2(ContentV2 content) {
   if (content.site.email.isNotEmpty && !_emailRegExp.hasMatch(content.site.email)) {
     issues.add(ContentValidationIssue('site.email', l10n.t('val.emailInvalid')));
   }
+
+  // --- Content languages (issue #26 P1, localized in P3) ---
+  final defaultLang = content.site.defaultLanguage;
+  final enabledLangs = content.site.effectiveEnabledLanguages;
+  final enabledSet = enabledLangs.toSet();
+  if (content.site.language.trim().isNotEmpty &&
+      !isValidLanguageTag(content.site.language)) {
+    issues.add(ContentValidationIssue(
+      'site.language',
+      l10n.tf('val.defaultLangInvalid', {'tag': content.site.language}),
+    ));
+  }
+  {
+    final normalizedRaw = [
+      for (final tag in content.site.enabledLanguages)
+        normalizeLanguageTag(tag),
+    ];
+    for (var i = 0; i < normalizedRaw.length; i++) {
+      if (!isValidLanguageTag(normalizedRaw[i])) {
+        issues.add(ContentValidationIssue(
+          'site.enabledLanguages',
+          l10n.tf('val.contentLangInvalid', {
+            'tag': content.site.enabledLanguages[i],
+          }),
+        ));
+      }
+    }
+    if (normalizedRaw.toSet().length != normalizedRaw.length) {
+      issues.add(ContentValidationIssue(
+        'site.enabledLanguages',
+        l10n.t('val.duplicateContentLang'),
+      ));
+    }
+  }
+  if (!enabledSet.contains(defaultLang)) {
+    issues.add(ContentValidationIssue(
+      'site.enabledLanguages',
+      l10n.tf('val.defaultLangNotEnabled', {'language': defaultLang}),
+    ));
+  }
+  final nonDefaultTags = {
+    for (final tag in enabledSet)
+      if (tag != defaultLang) tag.toLowerCase(),
+  };
+  String langPrefix(String resolvedLang) =>
+      resolvedLang == defaultLang ? '' : '/${resolvedLang.toLowerCase()}';
+  String langOf(String tag) => resolveLanguageTag(tag, defaultLang);
+
+  void checkRecordLanguage(
+    String tag,
+    String groupId,
+    String recordId,
+    String basePath,
+    Set<String> variantKeys,
+  ) {
+    if (tag.trim().isNotEmpty && !isValidLanguageTag(tag)) {
+      issues.add(ContentValidationIssue(
+        '$basePath.language',
+        l10n.tf('val.recordLangInvalid', {'tag': tag}),
+      ));
+    }
+    final resolved = langOf(tag);
+    if (!enabledSet.contains(resolved)) {
+      issues.add(ContentValidationIssue(
+        '$basePath.language',
+        l10n.tf('val.recordLangNotEnabled', {'language': resolved}),
+      ));
+    }
+    final group = resolveTranslationGroup(groupId, recordId);
+    if (!variantKeys.add('$group|$resolved')) {
+      issues.add(ContentValidationIssue(
+        '$basePath.translationGroupId',
+        l10n.tf('val.duplicateVariant', {
+          'group': group,
+          'language': resolved,
+        }),
+      ));
+    }
+  }
+
+  final pageVariants = <String>{};
+  final collectionVariants = <String>{};
+  final itemVariants = <String>{};
+
   if (content.pages.length + content.items.length > 500) {
     issues.add(ContentValidationIssue('items', l10n.t('val.tooManyEntries')));
   }
@@ -1108,25 +1486,43 @@ List<ContentValidationIssue> validateContentV2(ContentV2 content) {
   for (var i = 0; i < content.pages.length; i++) {
     final page = content.pages[i];
     addUniqueId(page.id, 'pages.$i.id');
+    checkRecordLanguage(page.language, page.translationGroupId, page.id,
+        'pages.$i', pageVariants);
     if (page.title.trim().isEmpty) {
       issues.add(ContentValidationIssue('pages.$i.title', l10n.t('val.pageTitleRequired')));
     }
     if (!_slugRegExp.hasMatch(page.slug) || _reservedSlugs.contains(page.slug)) {
       issues.add(ContentValidationIssue('pages.$i.slug', l10n.t('val.pageSlugInvalid')));
     }
-    addPath('/${page.slug}/', 'pages.$i.slug', page.title);
+    if (nonDefaultTags.contains(page.slug)) {
+      issues.add(ContentValidationIssue(
+        'pages.$i.slug',
+        l10n.tf('val.slugCollidesLangPrefix', {'slug': page.slug}),
+      ));
+    }
+    addPath('${langPrefix(langOf(page.language))}/${page.slug}/',
+        'pages.$i.slug', page.title);
   }
 
   for (var i = 0; i < content.collections.length; i++) {
     final c = content.collections[i];
     addUniqueId(c.id, 'collections.$i.id');
+    checkRecordLanguage(c.language, c.translationGroupId, c.id,
+        'collections.$i', collectionVariants);
     if (c.name.trim().isEmpty) {
       issues.add(ContentValidationIssue('collections.$i.name', l10n.t('val.collectionNameRequired')));
     }
     if (!_slugRegExp.hasMatch(c.slug) || _reservedSlugs.contains(c.slug)) {
       issues.add(ContentValidationIssue('collections.$i.slug', l10n.t('val.collectionSlugInvalid')));
     }
-    addPath('/${c.slug}/', 'collections.$i.slug', c.name);
+    if (nonDefaultTags.contains(c.slug)) {
+      issues.add(ContentValidationIssue(
+        'collections.$i.slug',
+        l10n.tf('val.slugCollidesLangPrefix', {'slug': c.slug}),
+      ));
+    }
+    addPath('${langPrefix(langOf(c.language))}/${c.slug}/',
+        'collections.$i.slug', c.name);
     if (c.kind == 'content' && c.listLayout == 'masonry') {
       issues.add(ContentValidationIssue('collections.$i.listLayout', l10n.t('val.contentMasonryUnsupported')));
     }
@@ -1138,10 +1534,23 @@ List<ContentValidationIssue> validateContentV2(ContentV2 content) {
   for (var i = 0; i < content.items.length; i++) {
     final item = content.items[i];
     addUniqueId(item.id, 'items.$i.id');
+    checkRecordLanguage(item.language, item.translationGroupId, item.id,
+        'items.$i', itemVariants);
     final collection = collectionsById[item.collectionId];
     if (collection == null) {
       issues.add(ContentValidationIssue('items.$i.collectionId', l10n.t('val.collectionMissing')));
       continue;
+    }
+    final itemLanguage = langOf(item.language);
+    final collectionLanguage = langOf(collection.language);
+    if (itemLanguage != collectionLanguage) {
+      issues.add(ContentValidationIssue(
+        'items.$i.language',
+        l10n.tf('val.itemCollectionLangMismatch', {
+          'itemLanguage': itemLanguage,
+          'collectionLanguage': collectionLanguage,
+        }),
+      ));
     }
     if (!_slugRegExp.hasMatch(item.slug)) {
       issues.add(ContentValidationIssue('items.$i.slug', l10n.t('val.itemSlugInvalid')));
@@ -1164,7 +1573,10 @@ List<ContentValidationIssue> validateContentV2(ContentV2 content) {
             !_mediaSrcRegExp.hasMatch(item.coverImage!.src))) {
       issues.add(ContentValidationIssue('items.$i.coverImage', l10n.t('val.coverInvalid')));
     }
-    addPath('/${collection.routeBase}/${item.slug}/', 'items.$i.slug', item.title ?? item.slug);
+    addPath(
+        '${langPrefix(itemLanguage)}/${collection.routeBase}/${item.slug}/',
+        'items.$i.slug',
+        item.title ?? item.slug);
 
     for (final field in collection.fields) {
       final value = item.values[field.id];

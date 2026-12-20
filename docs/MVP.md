@@ -17,5 +17,5 @@ Enable a non-technical site owner to create, edit, preview, and publish a person
 ## First-Release Boundaries
 
 - **Bundled theme:** Ships with **Atelier v1.0.0** supporting RTL and LTR (`<html lang dir>`) and customizable design tokens.
-- **Standalone client distributions:** Distributed as `asan-studio.apk` (Android with embedded `libasan_hugo.so`), `asan-studio-unsigned.ipa` (iOS), and `asan-studio-web-*.tar.gz` (Flutter Web with embedded `engine.wasm`).
+- **Standalone client distributions:** Distributed as `asan-studio-android-*.apk` (Android with embedded `libasan_hugo.so`), `asan-studio-linux-x64-*.deb` / `*.AppImage` (Linux), `Asan-Studio-Setup-*-x64.exe` (Windows installer), `asan-studio-macos-arm64-*.dmg` (macOS), and `asan-studio-web-*.tar.gz` (Flutter Web with embedded `engine.wasm`). No iOS IPA or Android App Bundle is published by the release workflow (the maintainer builds iOS themselves later).
 - **Zero independent CMS backend:** No external Go CMS server or `hugo` CLI installation required for end users.

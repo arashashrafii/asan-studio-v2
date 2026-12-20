@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -16,20 +17,10 @@ class _FakePublishingApi implements PublishingApiGateway {
   );
   List<CloudflareProject> projectsResponse = const [];
   bool connectLeavesUnauthenticated = false;
-  bool pendingAuth = false;
   bool throwOnPublish = false;
   Set<String> takenGlobalProjectNames = {};
   bool failAfterCreatingProject = false;
   int createProjectCalls = 0;
-
-  @override
-  bool get cloudflareOAuthConfigured => true;
-
-  @override
-  Stream<String> get cloudflareIncomingCallbacks => const Stream.empty();
-
-  @override
-  Future<bool> hasPendingCloudflareAuth() async => pendingAuth;
 
   @override
   Future<CloudflareStatus> getCloudflareStatus() async => statusResponse;
@@ -43,24 +34,8 @@ class _FakePublishingApi implements PublishingApiGateway {
       projectsResponse.where((p) => p.name == projectName).firstOrNull;
 
   @override
-  Future<void> connectCloudflare() async {
-    if (!connectLeavesUnauthenticated) {
-      pendingAuth = false;
-      statusResponse = CloudflareStatus(
-        authenticated: true,
-        accounts: [CloudflareAccount(id: 'a' * 32, name: 'Demo')],
-        accountId: 'a' * 32,
-        accountName: 'Demo',
-        authMode: 'oauth',
-        connectionState: 'connected',
-      );
-    }
-  }
-
-  @override
   Future<void> connectCloudflareWithToken(String token) async {
     if (!connectLeavesUnauthenticated) {
-      pendingAuth = false;
       statusResponse = CloudflareStatus(
         authenticated: true,
         accounts: [CloudflareAccount(id: 'a' * 32, name: 'Demo Token')],
@@ -70,23 +45,6 @@ class _FakePublishingApi implements PublishingApiGateway {
         connectionState: 'connected',
       );
     }
-  }
-
-  @override
-  Future<void> completeCloudflareCallback(String callbackUrl) async {
-    pendingAuth = false;
-    statusResponse = CloudflareStatus(
-      authenticated: true,
-      accounts: [CloudflareAccount(id: 'a' * 32, name: 'Demo')],
-      accountId: 'a' * 32,
-      accountName: 'Demo',
-      connectionState: 'connected',
-    );
-  }
-
-  @override
-  Future<void> cancelPendingCloudflareAuth() async {
-    pendingAuth = false;
   }
 
   @override
@@ -168,6 +126,16 @@ class _FakePublishingApi implements PublishingApiGateway {
 }
 
 class _ProductionApi extends StudioApiClient {
+  _ProductionApi()
+      : super(
+          // Fake Hugo builder seam (no Pure-Dart renderer anymore).
+          hugoBuilder:
+              (contentJson, media, {String themeId = 'asan-starter'}) async => {
+                'index.html':
+                    Uint8List.fromList(utf8.encode(contentJson)),
+              },
+        );
+
   final calls = <String>[];
   String? projectName;
 
@@ -308,17 +276,17 @@ void main() {
   });
 
   test(
-    'connectCloudflare fails when status does not verify authentication',
+    'connectCloudflareWithToken fails when status does not verify authentication',
     () async {
       final api = _FakePublishingApi()..connectLeavesUnauthenticated = true;
       final controller = PublishingController(api: api);
 
       await expectLater(
-        controller.connectCloudflare(),
+        controller.connectCloudflareWithToken('token-value'),
         throwsA(isA<ApiException>()),
       );
       expect(controller.isCloudflareConnected, isFalse);
-      expect(controller.lastFailedAction, 'connect');
+      expect(controller.lastFailedAction, 'connect_token');
     },
   );
 
@@ -337,7 +305,7 @@ void main() {
         isFalse,
       );
 
-      await controller.connectCloudflare();
+      await controller.connectCloudflareWithToken('token-value');
       expect(
         controller.canPublish(
           previewAvailable: true,
@@ -384,7 +352,7 @@ void main() {
 
   test('first publish recovers a project created despite a server error', () async {
     final api = _FakePublishingApi()..failAfterCreatingProject = true;
-    await api.connectCloudflare();
+    await api.connectCloudflareWithToken('token-value');
     final controller = PublishingController(api: api);
     await controller.loadCloudflareState();
 

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import '../core/i18n/studio_localizations.dart';
 import '../core/theme/studio_theme.dart';
+import '../models/content_v2.dart';
 import '../state/studio_controller.dart';
 import '../widgets/ai_workflow_dialogs.dart';
+import '../widgets/editing_language_picker.dart';
 import '../widgets/paged_local_list.dart';
 import '../widgets/studio_ui.dart';
 
@@ -17,6 +19,33 @@ class CollectionsScreen extends StatelessWidget {
     final data = controller.content;
     if (data == null) return const SizedBox.shrink();
     final theme = Theme.of(context);
+    // Issue #26 P3: one row per translation group — the editing-language
+    // variant when present, otherwise a representative variant flagged
+    // with a missing-translation badge and a create-translation action.
+    final editingLang = controller.editingLanguage;
+    final groups = <String, List<CollectionV2>>{};
+    for (final collection in data.collections) {
+      groups
+          .putIfAbsent(collection.resolvedTranslationGroupId, () => [])
+          .add(collection);
+    }
+    CollectionV2 representative(List<CollectionV2> variants) {
+      for (final variant in variants) {
+        if (controller.resolvedRecordLanguage(variant.language) ==
+            editingLang) {
+          return variant;
+        }
+      }
+      for (final variant in variants) {
+        if (controller.resolvedRecordLanguage(variant.language) ==
+            data.defaultLanguage) {
+          return variant;
+        }
+      }
+      return variants.first;
+    }
+
+    final visibleCollections = groups.values.map(representative).toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -24,7 +53,7 @@ class CollectionsScreen extends StatelessWidget {
         StudioPageHeader(
           title: l10n.t('collections.title'),
           subtitle: l10n.tf('collections.countSubtitle', {
-            'count': '${data.collections.length}',
+            'count': '${visibleCollections.length}',
           }),
           actions: [
             FilledButton.tonalIcon(
@@ -48,6 +77,9 @@ class CollectionsScreen extends StatelessWidget {
             ),
           ],
         ),
+        EditingLanguagePicker(controller: controller),
+        if (data.enabledLanguages.length > 1)
+          const SizedBox(height: StudioSpacing.md),
         if (data.collections.isEmpty)
           StudioEmptyState(
             icon: Icons.collections_bookmark_outlined,
@@ -86,7 +118,7 @@ class CollectionsScreen extends StatelessWidget {
           )
         else
           PagedLocalList(
-            items: data.collections,
+            items: visibleCollections,
             itemBuilder: (context, collection) => Column(
               children: [
                 Builder(
@@ -95,6 +127,11 @@ class CollectionsScreen extends StatelessWidget {
                         .where((i) => i.collectionId == collection.id)
                         .length;
                     final isGallery = collection.kind == 'gallery';
+                    final missing =
+                        controller.collectionVariantInEditingLanguage(
+                              collection,
+                            ) ==
+                            null;
                     return Card(
                       clipBehavior: Clip.antiAlias,
                       child: ListTile(
@@ -123,14 +160,57 @@ class CollectionsScreen extends StatelessWidget {
                           ),
                         ),
                         title: Text(collection.name),
-                        subtitle: Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: Directionality(
-                            textDirection: TextDirection.ltr,
-                            child: Text(
-                              '/${collection.slug}/  ·  ${l10n.tf('collections.itemsCount', {'count': '$count'})}',
+                        subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Directionality(
+                                textDirection: TextDirection.ltr,
+                                child: Text(
+                                  '/${collection.slug}/  ·  ${l10n.tf('collections.itemsCount', {'count': '$count'})}',
+                                ),
+                              ),
                             ),
-                          ),
+                            if (missing) ...[
+                              const SizedBox(height: StudioSpacing.xs),
+                              Wrap(
+                                spacing: StudioSpacing.sm,
+                                runSpacing: StudioSpacing.xs,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  MissingTranslationBadge(
+                                    languageTag: editingLang,
+                                  ),
+                                  TextButton.icon(
+                                    key: ValueKey(
+                                      'create_collection_translation_${collection.resolvedTranslationGroupId}',
+                                    ),
+                                    onPressed: controller.busy
+                                        ? null
+                                        : () {
+                                            final created = controller
+                                                .createCollectionTranslation(
+                                                  collection.id,
+                                                );
+                                            if (created != null) {
+                                              controller.goTo(
+                                                'collection-settings:${created.id}',
+                                              );
+                                            }
+                                          },
+                                    icon: const Icon(
+                                      Icons.translate_rounded,
+                                      size: StudioIconSize.md,
+                                    ),
+                                    label: Text(
+                                      l10n.t('contentLang.createTranslation'),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ],
                         ),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,

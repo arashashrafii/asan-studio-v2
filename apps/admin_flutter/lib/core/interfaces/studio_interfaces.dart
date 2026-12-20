@@ -60,18 +60,12 @@ abstract interface class ThemeGateway {
   Future<InstalledTheme> installTheme(InstalledTheme theme);
 }
 
-/// Segregated publishing gateway (Cloudflare OAuth / Token + Pages Direct Upload).
+/// Segregated publishing gateway (Cloudflare API Token + Pages Direct Upload).
 abstract interface class PublishingApiGateway {
   Future<CloudflareStatus> getCloudflareStatus();
   Future<List<CloudflareProject>> getCloudflareProjects();
   Future<CloudflareProject?> findCloudflareProject(String projectName);
-  bool get cloudflareOAuthConfigured;
-  Stream<String> get cloudflareIncomingCallbacks;
-  Future<bool> hasPendingCloudflareAuth();
-  Future<void> connectCloudflare();
   Future<void> connectCloudflareWithToken(String token);
-  Future<void> completeCloudflareCallback(String callbackUrl);
-  Future<void> cancelPendingCloudflareAuth();
   Future<void> disconnectCloudflare();
   Future<void> selectCloudflareAccount(String accountId);
   Future<void> selectCloudflareProject(String projectName);

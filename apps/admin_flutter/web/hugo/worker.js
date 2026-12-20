@@ -227,7 +227,14 @@ self.onmessage = ({ data }) => {
       }
       if (themeBundle && themeBundle.length) fs.writeFileSync('/site/theme.zip', Buffer.from(themeBundle));
       for (const [path, bytes] of media) {
-        if (/^\/media\/[a-zA-Z0-9_.-]+$/.test(path) && !/\/\.{1,2}$/.test(path)) {
+        const isStagedAsset =
+          (/^(\/media\/|\/images\/|\/assets\/)[a-zA-Z0-9_.\-/]+$/.test(path) ||
+            path === '/favicon.svg' ||
+            path === '/favicon.png' ||
+            path === '/favicon.ico') &&
+          !path.includes('..');
+        if (isStagedAsset) {
+          fs.mkdirSync('/site/public' + path.substring(0, path.lastIndexOf('/')), { recursive: true });
           fs.writeFileSync('/site/public' + path, Buffer.from(bytes));
         }
       }

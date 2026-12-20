@@ -8,9 +8,11 @@ import '../core/theme/studio_theme.dart';
 import '../services/api_client.dart';
 import '../services/arvan_cloud_publisher.dart';
 import '../services/ftp_publisher.dart';
+import '../services/github_pages_publisher.dart';
 import '../state/publishing_controller.dart';
 import '../state/studio_controller.dart';
 import '../widgets/account_signin_dialog.dart';
+import '../widgets/github_source_selector.dart';
 import '../widgets/github_sync_panel.dart';
 import '../widgets/studio_ui.dart';
 
@@ -25,17 +27,12 @@ class PublishScreen extends StatefulWidget {
 
 class _PublishScreenState extends State<PublishScreen>
     with WidgetsBindingObserver {
-  final TextEditingController _callbackController = TextEditingController();
-
   // Cloudflare Pages fields
   final TextEditingController _cfTokenController = TextEditingController();
   final TextEditingController _cfProjectController = TextEditingController();
-  bool _cfUseTokenAuth = false;
   bool _cfShowOptions = false;
-  bool _cfAuthChoiceInitialized = false;
   bool _cfObscureToken = true;
   bool _cfHydrated = false;
-  StreamSubscription<String>? _cfCallbackSub;
 
   // ArvanCloud fields
   final TextEditingController _arvanAccessController = TextEditingController();
@@ -65,13 +62,6 @@ class _PublishScreenState extends State<PublishScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _cfCallbackSub = widget.controller.cloudflareIncomingCallbacks.listen((url) {
-      if (!mounted) return;
-      final c = widget.controller;
-      if (!c.busy && c.cloudflareStatus?.authenticated != true) {
-        c.completeCloudflareCallback(url);
-      }
-    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _loadInitialStates();
@@ -83,11 +73,6 @@ class _PublishScreenState extends State<PublishScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
       final c = widget.controller;
-      if (!c.busy &&
-          c.cloudflareStatus?.authenticated != true &&
-          c.hasPendingCloudflareAuth) {
-        c.loadCloudflareState();
-      }
       if (!c.busy && !c.isGitHubConnected && c.hasPendingGitHubAuth) {
         c.loadGitHubState();
       }
@@ -103,11 +88,6 @@ class _PublishScreenState extends State<PublishScreen>
   void _hydrateHostFields() {
     final c = widget.controller;
     final defaultSlug = c.derivedCloudflareProjectName;
-
-    if (!_cfAuthChoiceInitialized) {
-      _cfUseTokenAuth = !c.cloudflareOAuthConfigured;
-      _cfAuthChoiceInitialized = true;
-    }
 
     if (!_cfHydrated) {
       final cf = c.cloudflareStatus;
@@ -142,7 +122,8 @@ class _PublishScreenState extends State<PublishScreen>
           _arvanEndpointController.text = ar.endpoint;
         }
         _arvanHydrated = true;
-      } else if (defaultSlug.isNotEmpty && _arvanBucketController.text.isEmpty) {
+      } else if (defaultSlug.isNotEmpty &&
+          _arvanBucketController.text.isEmpty) {
         _arvanBucketController.text = ArvanCloudPublisher.normalizeBucketName(
           defaultSlug,
         );
@@ -170,8 +151,6 @@ class _PublishScreenState extends State<PublishScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _cfCallbackSub?.cancel();
-    _callbackController.dispose();
     _cfTokenController.dispose();
     _cfProjectController.dispose();
     _arvanAccessController.dispose();
@@ -195,21 +174,6 @@ class _PublishScreenState extends State<PublishScreen>
       return uri;
     }
     return null;
-  }
-
-  Future<void> _submitCallback(StudioLocalizations l10n) async {
-    final value = _callbackController.text.trim();
-    if (value.isEmpty) {
-      widget.controller.showMessage(
-        l10n.t('publish.cfCallbackRequired'),
-        isError: true,
-      );
-      return;
-    }
-    await widget.controller.completeCloudflareCallback(value);
-    if (mounted && widget.controller.cloudflareStatus?.authenticated == true) {
-      _callbackController.clear();
-    }
   }
 
   Future<void> _submitCloudflareTokenConnect(StudioLocalizations l10n) async {
@@ -242,7 +206,9 @@ class _PublishScreenState extends State<PublishScreen>
       secretKey: sk,
       bucketName: _arvanBucketController.text.trim(),
       region: _arvanRegion,
-      endpoint: _arvanCustomRegion ? _arvanEndpointController.text.trim() : null,
+      endpoint: _arvanCustomRegion
+          ? _arvanEndpointController.text.trim()
+          : null,
     );
     if (mounted && widget.controller.isArvanConnected) {
       _arvanAccessController.clear();
@@ -404,21 +370,21 @@ class _PublishScreenState extends State<PublishScreen>
     required Uri? url,
     required bool hasPublishedUrl,
   }) {
-    final theme = Theme.of(context);
     final status = controller.cloudflareStatus;
     final connected = status?.authenticated == true;
     final accounts = status?.accounts ?? const [];
     final accountName = status?.accountName?.trim();
     final projects = controller.cloudflareProjects;
     final rawProjectInput = _cfProjectController.text.trim();
-    final sanitizedProject = PublishingController.normalizeCloudflareProjectName(
-      rawProjectInput.isNotEmpty
-          ? rawProjectInput
-          : (status?.projectName ?? controller.derivedCloudflareProjectName),
-      fallbackSeed: controller.content?.site.name ?? 'asan-site',
-    );
-    final authBadgeText =
-        status?.authMode == 'api_token' ? l10n.t('publish.tokenLabel') : 'OAuth';
+    final sanitizedProject =
+        PublishingController.normalizeCloudflareProjectName(
+          rawProjectInput.isNotEmpty
+              ? rawProjectInput
+              : (status?.projectName ??
+                    controller.derivedCloudflareProjectName),
+          fallbackSeed: controller.content?.site.name ?? 'asan-site',
+        );
+    final authBadgeText = l10n.t('publish.tokenLabel');
 
     return StudioSectionCard(
       title: l10n.t('publish.providerCloudflare'),
@@ -434,9 +400,7 @@ class _PublishScreenState extends State<PublishScreen>
             ? l10n.t('publish.connected')
             : l10n.t('publish.notConnected'),
         tone: connected ? StudioTone.success : StudioTone.neutral,
-        icon: connected
-            ? Icons.cloud_done_outlined
-            : Icons.cloud_off_outlined,
+        icon: connected ? Icons.cloud_done_outlined : Icons.cloud_off_outlined,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -452,66 +416,42 @@ class _PublishScreenState extends State<PublishScreen>
             const SizedBox(height: StudioSpacing.md),
           ],
           if (!connected && _cfShowOptions) ...[
-            Wrap(
-              spacing: StudioSpacing.sm,
-              runSpacing: StudioSpacing.xs,
-              children: [
-                if (controller.cloudflareOAuthConfigured)
-                  ChoiceChip(
-                    label: Text(l10n.t('publish.oauthChip')),
-                    selected: !_cfUseTokenAuth,
-                    onSelected: controller.busy
-                        ? null
-                        : (_) => setState(() => _cfUseTokenAuth = false),
+            TextField(
+              controller: _cfTokenController,
+              enabled: !controller.busy,
+              obscureText: _cfObscureToken,
+              decoration: InputDecoration(
+                labelText: l10n.t('publish.tokenLabel'),
+                hintText: l10n.t('publish.cfTokenHint'),
+                suffixIcon: IconButton(
+                  tooltip: _cfObscureToken
+                      ? l10n.t('app.show')
+                      : l10n.t('app.hide'),
+                  icon: Icon(
+                    _cfObscureToken
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
                   ),
-                ChoiceChip(
-                  label: Text(l10n.t('publish.apiTokenChip')),
-                  selected: _cfUseTokenAuth,
-                  onSelected: controller.busy
-                      ? null
-                      : (_) => setState(() => _cfUseTokenAuth = true),
+                  onPressed: () =>
+                      setState(() => _cfObscureToken = !_cfObscureToken),
                 ),
+              ),
+              onSubmitted: (_) => _submitCloudflareTokenConnect(l10n),
+            ),
+            const SizedBox(height: StudioSpacing.sm),
+            _TokenGuideBox(
+              title: l10n.t('publish.cfTokenGuideTitle'),
+              steps: [
+                l10n.t('publish.cfTokenStep1'),
+                l10n.t('publish.cfTokenStep2'),
+                l10n.t('publish.cfTokenStep3'),
               ],
+              actionLabel: l10n.t('publish.cfCreateTokenLink'),
+              onOpenGuide: () => launchUrl(
+                Uri.parse('https://dash.cloudflare.com/profile/api-tokens'),
+              ),
             ),
             const SizedBox(height: StudioSpacing.md),
-            if (_cfUseTokenAuth) ...[
-              TextField(
-                controller: _cfTokenController,
-                enabled: !controller.busy,
-                obscureText: _cfObscureToken,
-                decoration: InputDecoration(
-                  labelText: l10n.t('publish.tokenLabel'),
-                  hintText: 'Cloudflare API Token',
-                  suffixIcon: IconButton(
-                    tooltip: _cfObscureToken
-                        ? l10n.t('app.show')
-                        : l10n.t('app.hide'),
-                    icon: Icon(
-                      _cfObscureToken
-                          ? Icons.visibility_outlined
-                          : Icons.visibility_off_outlined,
-                    ),
-                    onPressed: () =>
-                        setState(() => _cfObscureToken = !_cfObscureToken),
-                  ),
-                ),
-                onSubmitted: (_) => _submitCloudflareTokenConnect(l10n),
-              ),
-              const SizedBox(height: StudioSpacing.sm),
-              _TokenGuideBox(
-                title: l10n.t('publish.cfTokenGuideTitle'),
-                steps: [
-                  l10n.t('publish.cfTokenStep1'),
-                  l10n.t('publish.cfTokenStep2'),
-                  l10n.t('publish.cfTokenStep3'),
-                ],
-                actionLabel: l10n.t('publish.cfCreateTokenLink'),
-                onOpenGuide: () => launchUrl(
-                  Uri.parse('https://dash.cloudflare.com/profile/api-tokens'),
-                ),
-              ),
-              const SizedBox(height: StudioSpacing.md),
-            ],
           ],
           if (_cfShowOptions && connected && accounts.length > 1) ...[
             DropdownButtonFormField<String>(
@@ -533,8 +473,7 @@ class _PublishScreenState extends State<PublishScreen>
               onChanged: controller.busy
                   ? null
                   : (accountId) {
-                      if (accountId != null &&
-                          accountId != status?.accountId) {
+                      if (accountId != null && accountId != status?.accountId) {
                         controller.selectCloudflareAccount(accountId);
                       }
                     },
@@ -591,15 +530,7 @@ class _PublishScreenState extends State<PublishScreen>
             runSpacing: StudioSpacing.sm,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              if (!connected && _cfShowOptions && !_cfUseTokenAuth)
-                FilledButton.icon(
-                  onPressed: controller.busy
-                      ? null
-                      : controller.connectCloudflare,
-                  icon: const Icon(Icons.cloud_outlined),
-                  label: Text(l10n.t('publish.connectOAuth')),
-                ),
-              if (!connected && _cfShowOptions && _cfUseTokenAuth)
+              if (!connected && _cfShowOptions)
                 FilledButton.icon(
                   onPressed: controller.busy
                       ? null
@@ -642,13 +573,7 @@ class _PublishScreenState extends State<PublishScreen>
               TextButton(
                 onPressed: controller.busy
                     ? null
-                    : () => setState(() {
-                        _cfShowOptions = !_cfShowOptions;
-                        if (!_cfShowOptions &&
-                            controller.cloudflareOAuthConfigured) {
-                          _cfUseTokenAuth = false;
-                        }
-                      }),
+                    : () => setState(() => _cfShowOptions = !_cfShowOptions),
                 child: Text(
                   _cfShowOptions
                       ? l10n.t('publish.hideOptions')
@@ -657,68 +582,6 @@ class _PublishScreenState extends State<PublishScreen>
               ),
             ],
           ),
-          if (!connected &&
-              !_cfUseTokenAuth &&
-              controller.hasPendingCloudflareAuth) ...[
-            const SizedBox(height: StudioSpacing.lg),
-            Container(
-              padding: const EdgeInsets.all(StudioSpacing.md),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerLow,
-                borderRadius: StudioRadius.medium,
-                border: Border.all(
-                  color: theme.colorScheme.outlineVariant,
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    l10n.t('publish.cfManualOAuthTitle'),
-                    style: theme.textTheme.titleSmall,
-                  ),
-                  const SizedBox(height: StudioSpacing.xs),
-                  Text(
-                    l10n.t('publish.cfManualOAuthDesc'),
-                    style: theme.textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: StudioSpacing.sm),
-                  TextField(
-                    controller: _callbackController,
-                    enabled: !controller.busy,
-                    decoration: InputDecoration(
-                      labelText: l10n.t('publish.cfManualOAuthLabel'),
-                      hintText: 'https://.../oauth/callback?code=...&state=...',
-                    ),
-                    onSubmitted: (_) => _submitCallback(l10n),
-                  ),
-                  const SizedBox(height: StudioSpacing.sm),
-                  Wrap(
-                    spacing: StudioSpacing.sm,
-                    runSpacing: StudioSpacing.sm,
-                    children: [
-                      FilledButton.tonalIcon(
-                        onPressed: controller.busy
-                            ? null
-                            : () => _submitCallback(l10n),
-                        icon: const Icon(Icons.check_rounded),
-                        label: Text(l10n.t('publish.cfManualOAuthBtn')),
-                      ),
-                      TextButton(
-                        onPressed: controller.busy
-                            ? null
-                            : () {
-                                _callbackController.clear();
-                                controller.cancelPendingCloudflareAuth();
-                              },
-                        child: Text(l10n.t('app.cancel')),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
           if (lastResult != null &&
               (lastResult.providerId == null ||
                   lastResult.providerId == 'cloudflare-pages'))
@@ -746,6 +609,15 @@ class _PublishScreenState extends State<PublishScreen>
     final status = controller.gitHubStatus;
     final connected = status?.connected == true;
     final owner = status?.username ?? '';
+    final slug = controller.derivedCloudflareProjectName;
+    final savedRepo = status?.repoName?.trim() ?? '';
+    final themeSourceRepo = _themeSourceRepo(controller);
+    final siteTarget = owner.isNotEmpty && slug.isNotEmpty
+        ? '$owner/$slug'
+        : slug;
+    final initialTarget = savedRepo.isNotEmpty
+        ? savedRepo
+        : (themeSourceRepo.isNotEmpty ? themeSourceRepo : siteTarget);
 
     return StudioSectionCard(
       title: l10n.t('github.panelTitle'),
@@ -762,20 +634,60 @@ class _PublishScreenState extends State<PublishScreen>
             ? Icons.check_circle_outline_rounded
             : Icons.link_off_rounded,
       ),
-      child: GitHubSyncPanel(
-        controller: controller,
-        showPagesPublishButton: true,
-        liveUrl: hasPublishedUrl ? url : null,
-        footerSection: lastResult != null && lastResult.providerId == 'github-pages'
-            ? _buildResultSection(
-                l10n: l10n,
-                lastResult: lastResult,
-                url: url,
-                hasPublishedUrl: hasPublishedUrl,
-              )
-            : null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (connected) ...[
+            GitHubSourceSelector(
+              key: const ValueKey('gh_repo_selector'),
+              controller: controller,
+              selectedRepo: initialTarget,
+              autoSelectFirst: false,
+              themeSourceRepo: themeSourceRepo,
+              defaultNewRepoName: slug,
+              dropdownKey: const ValueKey('gh_repo_dropdown'),
+              refreshKey: const ValueKey('gh_refresh_repos_btn'),
+              nameFieldKey: const ValueKey('gh_new_repo_name_input'),
+              createButtonKey: const ValueKey('gh_create_repo_btn'),
+              privateToggleKey: const ValueKey('gh_create_private_toggle'),
+              onRepoChanged: (repo) {
+                unawaited(controller.selectGitHubRepository(repo));
+              },
+            ),
+            const SizedBox(height: StudioSpacing.lg),
+          ],
+          GitHubSyncPanel(
+            controller: controller,
+            showPagesPublishButton: true,
+            showSourceSelector: false,
+            repoTargetOverride: initialTarget,
+            liveUrl: hasPublishedUrl ? url : null,
+            footerSection:
+                lastResult != null && lastResult.providerId == 'github-pages'
+                ? _buildResultSection(
+                    l10n: l10n,
+                    lastResult: lastResult,
+                    url: url,
+                    hasPublishedUrl: hasPublishedUrl,
+                  )
+                : null,
+          ),
+        ],
       ),
     );
+  }
+
+  /// `selectedTheme.repository` as canonical `owner/name` (the field may hold
+  /// a full GitHub URL). Returns an empty string when there is no usable
+  /// source, so callers can fall back to the site repository.
+  static String _themeSourceRepo(StudioController controller) {
+    final raw = controller.selectedTheme.repository?.trim() ?? '';
+    if (raw.isEmpty) return '';
+    try {
+      return GitHubPagesPublisher.normalizeRepoReference(raw);
+    } on Object {
+      return '';
+    }
   }
 
   Widget _buildArvanCard({
@@ -812,9 +724,7 @@ class _PublishScreenState extends State<PublishScreen>
             ? l10n.t('publish.connected')
             : l10n.t('publish.notConnected'),
         tone: connected ? StudioTone.success : StudioTone.neutral,
-        icon: connected
-            ? Icons.cloud_done_outlined
-            : Icons.cloud_off_outlined,
+        icon: connected ? Icons.cloud_done_outlined : Icons.cloud_off_outlined,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1045,9 +955,7 @@ class _PublishScreenState extends State<PublishScreen>
           TextField(
             controller: _ftpUserController,
             enabled: !controller.busy,
-            decoration: InputDecoration(
-              labelText: l10n.t('publish.ftpUser'),
-            ),
+            decoration: InputDecoration(labelText: l10n.t('publish.ftpUser')),
           ),
           const SizedBox(height: StudioSpacing.md),
           TextField(
@@ -1107,7 +1015,8 @@ class _PublishScreenState extends State<PublishScreen>
                 label: Text(l10n.t('publish.connectFtp')),
               ),
               FilledButton.icon(
-                onPressed: (!controller.busy &&
+                onPressed:
+                    (!controller.busy &&
                         !controller.saving &&
                         controller.content != null &&
                         (controller.canPublishFtp ||
@@ -1275,9 +1184,7 @@ class _PublishScreenState extends State<PublishScreen>
     }
     if (lastResult.deletedFiles != null && lastResult.deletedFiles! > 0) {
       statsParts.add(
-        l10n.tf('publish.statDeleted', {
-          'count': '${lastResult.deletedFiles}',
-        }),
+        l10n.tf('publish.statDeleted', {'count': '${lastResult.deletedFiles}'}),
       );
     }
 
@@ -1377,7 +1284,8 @@ class _GoogleFallbackPublishBox extends StatelessWidget {
                   key: buttonKey,
                   onPressed: controller.busy
                       ? null
-                      : () => showGoogleAccountSignInDialog(context, controller),
+                      : () =>
+                            showGoogleAccountSignInDialog(context, controller),
                   icon: const Icon(Icons.account_circle_outlined, size: 18),
                   label: Text(l10n.t('publish.fallbackSignInFirst')),
                 )
@@ -1393,7 +1301,8 @@ class _GoogleFallbackPublishBox extends StatelessWidget {
                 TextButton(
                   onPressed: controller.busy
                       ? null
-                      : () => showGoogleAccountSignInDialog(context, controller),
+                      : () =>
+                            showGoogleAccountSignInDialog(context, controller),
                   child: Text(l10n.t('app.edit')),
                 ),
               ],
@@ -1439,9 +1348,7 @@ class _TokenGuideBox extends StatelessWidget {
                 color: theme.colorScheme.primary,
               ),
               const SizedBox(width: StudioSpacing.xs),
-              Expanded(
-                child: Text(title, style: theme.textTheme.titleSmall),
-              ),
+              Expanded(child: Text(title, style: theme.textTheme.titleSmall)),
             ],
           ),
           const SizedBox(height: StudioSpacing.xs),

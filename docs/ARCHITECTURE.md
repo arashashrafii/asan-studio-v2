@@ -8,7 +8,7 @@
 2. **Embedded Hugo Engine (`apps/server_go/engine/localhugo` + `apps/site`):** Embeds the Atelier Go templates (`apps/site/templates.go`, `layouts/`, `hugo.json`) directly into the app:
    - Compiled to `libasan_hugo.so` for Android and Desktop via Dart FFI (`local_hugo_engine_native.dart`).
    - Compiled to `engine.wasm` for Flutter Web inside a Web Worker with an in-memory filesystem (`local_hugo_engine_web.dart`).
-   - Backed by pure-Dart `StaticSiteGenerator` where native FFI is absent.
+   - Embedded Hugo is the only renderer: when the engine is unavailable or a build fails, the app surfaces a localized engine error and caches no substitute output (there is no Dart fallback renderer).
 3. **Web Host & Stateless Browser Relay (`apps/server_go`):** Thin Go standard-library HTTP server used **only** for hosting Flutter Web (`apps/admin_flutter/build/web`) and relaying browser requests that face CORS or raw-socket restrictions (`/api/cloudflare-oauth/`, `/api/cloudflare-pages/`, `/api/arvan-s3/`, `/api/publish/ftp`). It stores no CMS content, user data, or credentials.
 4. **Static Hosts:** Cloudflare Pages, GitHub Pages, ArvanCloud Object Storage, or FTP/FTPS host only the generated static files with zero server-side CMS runtime or database.
 

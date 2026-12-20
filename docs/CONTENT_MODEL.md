@@ -22,10 +22,11 @@
 
 ## 3. Domain Model
 
-- **Site (`SiteConfig`):** `name`, `tagline`, `email`, `phone`, `language` (BCP 47 tag, e.g. `fa` or `en`), and `direction` (`rtl` or `ltr`).
-- **Page (`PageV2`):** Unique `id` (UUID), unique `slug`, `title`, `published` boolean, `description` (`manual` or `auto`), and ordered `blocks` (up to 30 per page).
-- **Collection (`CollectionV2`):** Unique `id`, optional `presetId` (e.g. `project`), unique list `slug`, detail `routeBase`, `kind` (`content` or `gallery`), `listLayout` (`grid`, `list`, `masonry`), `loading` (`show-more`, `pagination`, `all`), `pageSize`, optional `excerptSourceFieldId`, and typed `fields`.
-- **CollectionItem (`CollectionItemV2`):** Unique `id`, `collectionId`, internal `slug`, `published` boolean, optional/required `title` (required for `content` collections), optional `coverImage` (`MediaRef`), `description`, and `values` keyed by field ID.
+- **Site (`SiteConfig`):** `name`, `tagline`, `email`, `phone`, default content language and enabled content languages (BCP 47 tags, e.g. `fa`, `en`, `en-US`), and `direction` (`rtl` or `ltr`) for the default language. JSON is backward compatible: the legacy `language` field is the default language and is still written alongside `defaultLanguage` + `enabledLanguages`, so older readers keep working. A config without `enabledLanguages` resolves to just the default language (single-language behavior and paths unchanged). Direction for any other language is inferred per tag (`directionForLanguage`: fa/ar/ur/he/ps/sd/ug/ckb/dv/prs/pnb primaries and Arab/Hebr/Thaa/Nkoo/Syrc script subtags are RTL).
+- **Page (`PageV2`):** Unique `id` (UUID), per-language `slug`, `title`, `published` boolean, `description` (`manual` or `auto`), ordered `blocks` (up to 30 per page), `language` (BCP 47; empty = site default), and `translationGroupId` (empty = own `id`). Variants of one logical page share a group id and differ by language; a slug may repeat across languages but not within one (untagged legacy records load as default-language, own-group variants — migration-on-read).
+- **Collection (`CollectionV2`):** Unique `id`, optional `presetId` (e.g. `project`), per-language list `slug`, detail `routeBase`, `kind` (`content` or `gallery`), `listLayout` (`grid`, `list`, `masonry`), `loading` (`show-more`, `pagination`, `all`), `pageSize`, optional `excerptSourceFieldId`, typed `fields`, plus `language`/`translationGroupId` as on pages. Field ids/types/layout are shared across variants of a group (v1 decision); labels, categories, name/heading/nav title localize per variant.
+- **CollectionItem (`CollectionItemV2`):** Unique `id`, `collectionId` (the same-language collection variant), per-language internal `slug`, `published` boolean, optional/required `title` (required for `content` collections), optional `coverImage` (`MediaRef`), `description`, `values` keyed by (shared) field ID, plus `language`/`translationGroupId` as on pages. Media stays one shared library; variants keep localized alt/title on the same `/images/...` (or `/media/...`) references.
+- **Validation (languages):** malformed BCP 47 tags (light shape check), a default language missing from the enabled list, duplicate `(translationGroupId, language)` variants, and record languages outside the enabled list are rejected; an item must match the resolved language of its collection (an empty tag resolves to the site default); duplicate-path checks are language-scoped (default language at the root, others under `/<tag>/`), and a page/collection slug equal to a non-default language tag is rejected (it would shadow that language's home route).
 - **Category (`CollectionCategory`):** Scoped within a single `category` field on a collection (`id`, `slug`, `name`); one level deep. An item may reference multiple category IDs without duplicating media files.
 - **PageBlock:**
   - `richText`: Structured `RichDocumentV2` (paragraphs, H2–H4 headings, bold/italic marks, small/normal/large presets, logical `start`/`center`/`end` alignment, inline images with placement options, and embedded `gallery` blocks). Rendered via fixed safe tags — never arbitrary raw HTML.
@@ -47,6 +48,8 @@
     "email": "",
     "phone": "",
     "language": "fa",
+    "defaultLanguage": "fa",
+    "enabledLanguages": ["fa", "en"],
     "direction": "rtl"
   },
   "pages": [
@@ -55,6 +58,8 @@
       "slug": "home",
       "title": "Home",
       "published": true,
+      "language": "fa",
+      "translationGroupId": "00000000-0000-4000-8000-000000000005",
       "description": { "source": "manual", "value": "" },
       "blocks": [
         {

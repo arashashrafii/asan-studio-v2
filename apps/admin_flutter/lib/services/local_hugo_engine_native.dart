@@ -10,7 +10,14 @@ import '../models/theme_config.dart';
 
 typedef _BuildNative = Int Function(Pointer<Utf8>);
 typedef _BuildDart = int Function(Pointer<Utf8>);
-final _mediaPath = RegExp(r'^/media/[a-zA-Z0-9_.-]+$');
+final _mediaPath = RegExp(r'^/(media|images|assets)/[a-zA-Z0-9_.\-/]+$');
+
+bool _isStagedAssetPath(String key) =>
+    !key.contains('..') &&
+    (_mediaPath.hasMatch(key) ||
+        key == '/favicon.svg' ||
+        key == '/favicon.png' ||
+        key == '/favicon.ico');
 final _slugPattern = RegExp(r'^[a-z0-9]+(?:-[a-z0-9]+)*$');
 final Map<String, Uint8List> _themeBundles = {};
 
@@ -61,9 +68,7 @@ Future<Map<String, Uint8List>?> _build(
       if (bundle != null) await File('${workspace.path}/theme.zip').writeAsBytes(bundle);
     }
     for (final entry in media.entries) {
-      if (!_mediaPath.hasMatch(entry.key) ||
-          entry.key.endsWith('/.') ||
-          entry.key.endsWith('/..')) {
+      if (!_isStagedAssetPath(entry.key)) {
         continue;
       }
       final file = File('${workspace.path}/public${entry.key}');

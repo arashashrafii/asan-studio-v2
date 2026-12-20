@@ -31,16 +31,20 @@ import 'package:asan_studio/widgets/search_bar_widget.dart';
 import 'package:asan_studio/widgets/studio_ui.dart';
 
 class _WidgetPublishingApi extends StudioApiClient {
-  bool _pending = false;
+  _WidgetPublishingApi()
+      : super(
+          // Fake Hugo builder seam: the real engine returns null under
+          // FLUTTER_TEST and there is no Pure-Dart renderer anymore.
+          hugoBuilder:
+              (contentJson, media, {String themeId = 'asan-starter'}) async => {
+                'index.html':
+                    Uint8List.fromList(utf8.encode(contentJson)),
+              },
+        );
+
   bool _connected = false;
   String? _authMode;
   String? _projectName;
-
-  @override
-  bool get cloudflareOAuthConfigured => true;
-
-  @override
-  Future<bool> hasPendingCloudflareAuth() async => _pending;
 
   @override
   Future<CloudflareStatus> getCloudflareStatus() async => CloudflareStatus(
@@ -62,23 +66,9 @@ class _WidgetPublishingApi extends StudioApiClient {
   Future<CloudflareProject?> findCloudflareProject(String name) async => null;
 
   @override
-  Future<void> connectCloudflare() async {
-    _pending = true;
-    throw const ApiException('Sign-in window closed.');
-  }
-
-  @override
   Future<void> connectCloudflareWithToken(String token) async {
-    _pending = false;
     _connected = true;
     _authMode = 'api_token';
-  }
-
-  @override
-  Future<void> completeCloudflareCallback(String callbackUrl) async {
-    _pending = false;
-    _connected = true;
-    _authMode = 'oauth';
   }
 
   @override
@@ -103,7 +93,6 @@ class _WidgetPublishingApi extends StudioApiClient {
 
   @override
   Future<void> disconnectCloudflare() async {
-    _pending = false;
     _connected = false;
     _authMode = null;
     _projectName = null;
@@ -133,7 +122,14 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final store = OfflineStore();
     final mediaService = OfflineMediaService(store);
-    final api = StudioApiClient(httpClient: httpClient);
+    final api = StudioApiClient(
+      httpClient: httpClient,
+      // Fake Hugo builder seam: the real engine returns null under
+      // FLUTTER_TEST and there is no Pure-Dart renderer anymore.
+      hugoBuilder: (contentJson, media, {String themeId = 'asan-starter'}) async => {
+        'index.html': Uint8List.fromList(utf8.encode(contentJson)),
+      },
+    );
     final controller = StudioController(
       store: store,
       mediaService: mediaService,
@@ -448,7 +444,7 @@ void main() {
     expect(find.text('Offline mode (retry)'), findsNothing);
   });
 
-  testWidgets('Publishing supports OAuth, API token, and Google username fallback without API key UI', (
+  testWidgets('Publishing supports API token connection and Google username fallback without OAuth UI', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1280, 900);
@@ -462,42 +458,31 @@ void main() {
     await tester.tap(find.text('Publish').first);
     await tester.pumpAndSettle();
 
-    // Google fallback publish card is present for unconfigured Cloudflare; advanced OAuth/token fields stay collapsed until expanded.
+    // Google fallback publish card is present for unconfigured Cloudflare; the token field stays collapsed until Advanced Options is expanded.
     expect(find.byKey(const ValueKey('cf_fallback_publish_btn')), findsOneWidget);
     expect(find.text('Cloudflare Pages Project Name'), findsNothing);
-    expect(find.text('API Token (domain-independent)'), findsNothing);
+    expect(find.text('Connect with API Token'), findsNothing);
 
     final advancedOptions = find.text('Advanced Options');
     await tester.ensureVisible(advancedOptions);
     await tester.pumpAndSettle();
     await tester.tap(advancedOptions);
     await tester.pumpAndSettle();
-    final connect = find.widgetWithText(FilledButton, 'Connect Cloudflare (OAuth)');
+
+    // API token is the only Cloudflare connection method: no OAuth UI at all.
+    expect(find.text('Connect Cloudflare (OAuth)'), findsNothing);
+    expect(find.text('Quick Sign-In (OAuth)'), findsNothing);
+    expect(find.text('Complete OAuth Callback Manually'), findsNothing);
+    final connect = find.widgetWithText(FilledButton, 'Connect with API Token');
     expect(connect, findsOneWidget);
     expect(tester.widget<FilledButton>(connect).onPressed, isNotNull);
-    expect(find.text('Quick Sign-In (OAuth)'), findsOneWidget);
-    expect(find.text('API Token (domain-independent)'), findsOneWidget);
-    expect(find.text('Complete OAuth Callback Manually'), findsNothing);
-
-    final tokenOption = find.widgetWithText(
-      ChoiceChip,
-      'API Token (domain-independent)',
-    );
-    await tester.ensureVisible(tokenOption);
-    await tester.pumpAndSettle();
-    await tester.tap(tokenOption);
-    await tester.pumpAndSettle();
 
     expect(find.text('API Token'), findsWidgets);
     expect(find.text('Cloudflare API Token Guide (domain-independent)'), findsOneWidget);
     expect(find.text('Create Token in Cloudflare'), findsOneWidget);
-    expect(
-      find.widgetWithText(FilledButton, 'Connect with API Token'),
-      findsOneWidget,
-    );
   });
 
-  testWidgets('PublishScreen completes OAuth, builds custom target, and reveals live URL after first publish', (
+  testWidgets('PublishScreen connects with API token, builds custom target, and reveals live URL after first publish', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1280, 900);
@@ -529,29 +514,25 @@ void main() {
     await tester.tap(advancedOptions);
     await tester.pumpAndSettle();
 
+    final tokenField = find.widgetWithText(TextField, 'API Token');
+    expect(tokenField, findsOneWidget);
+    await tester.ensureVisible(tokenField);
+    await tester.pumpAndSettle();
+    await tester.enterText(tokenField, 'cf-test-token');
+    await tester.pumpAndSettle();
     final connectButton = find.widgetWithText(
       FilledButton,
-      'Connect Cloudflare (OAuth)',
+      'Connect with API Token',
     );
     await tester.ensureVisible(connectButton);
     await tester.pumpAndSettle();
     await tester.tap(connectButton);
     await tester.pumpAndSettle();
 
-    expect(find.text('Complete OAuth Callback Manually'), findsOneWidget);
-    await tester.enterText(
-      find.byType(TextField).last,
-      'https://asan-studio.raynab.ir/oauth/callback?code=abc&state=xyz',
-    );
-    await tester.ensureVisible(find.text('Complete Connection'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Complete Connection'));
-    await tester.pumpAndSettle();
-
     expect(controller.cloudflareStatus?.authenticated, isTrue);
-    expect(find.text('Active account: Personal (OAuth)'), findsOneWidget);
+    expect(find.text('Active account: Personal (API Token)'), findsOneWidget);
     expect(find.text('Disconnect'), findsOneWidget);
-    expect(find.text('Complete OAuth Callback Manually'), findsNothing);
+    expect(find.text('Connect with API Token'), findsNothing);
 
     await tester.ensureVisible(
       find.widgetWithText(FilledButton, 'Publish Production'),

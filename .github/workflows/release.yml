@@ -1,4 +1,4 @@
-name: Asan Studio Build & Release (Android/iOS/Linux/Windows/macOS/Web, Embedded Hugo)
+name: Asan Studio Build & Release (Android/Linux/Windows/macOS/Web, Embedded Hugo)
 
 on:
   push:
@@ -22,8 +22,6 @@ env:
   FLUTTER_VERSION: '3.50.1'
   GO_VERSION: '1.25.5'
   NODE_VERSION: '24'
-  CLOUDFLARE_OAUTH_CLIENT_ID: ${{ vars.CLOUDFLARE_OAUTH_CLIENT_ID || '19daf717fdf794dfcc0020abfc08dcd7' }}
-  CLOUDFLARE_OAUTH_REDIRECT_URI: ${{ vars.CLOUDFLARE_OAUTH_REDIRECT_URI || 'https://asan-studio.raynab.ir/oauth/callback' }}
   CLOUDFLARE_OAUTH_REDIRECT_HOST: ${{ vars.CLOUDFLARE_OAUTH_REDIRECT_HOST || 'asan-studio.raynab.ir' }}
   GITHUB_OAUTH_CLIENT_ID: ${{ vars.GITHUB_OAUTH_CLIENT_ID }}
 
@@ -105,8 +103,6 @@ jobs:
           flutter build web --release --no-web-resources-cdn \
             --build-name=${{ needs.prepare.outputs.build_name }} \
             --build-number=${{ needs.prepare.outputs.build_number }} \
-            --dart-define="CLOUDFLARE_OAUTH_CLIENT_ID=$CLOUDFLARE_OAUTH_CLIENT_ID" \
-            --dart-define="CLOUDFLARE_OAUTH_REDIRECT_URI=$CLOUDFLARE_OAUTH_REDIRECT_URI" \
             --dart-define="GITHUB_OAUTH_CLIENT_ID=$GITHUB_OAUTH_CLIENT_ID"
           mkdir -p ../../release-artifacts
           tar -czf ../../release-artifacts/asan-studio-web-${{ needs.prepare.outputs.version }}.tar.gz -C build/web .
@@ -192,7 +188,7 @@ jobs:
           name: web-host-${{ matrix.asset }}
           path: release-artifacts/*.tar.gz
 
-  # ── Android APK + AAB ───────────────────────────────────────────────────────
+  # ── Android APK (no AAB: maintainer adds Play Store builds later) ───────────
   build-flutter-android-apk:
     needs: prepare
     # Pinned: ubuntu-24.04 images ship a working preinstalled Android SDK
@@ -233,25 +229,14 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Android SDK is required}}"
           export PATH="$PATH:$SDK_ROOT/cmdline-tools/latest/bin:$SDK_ROOT/platform-tools"
-          yes | flutter doctor --android-licenses >/dev/null 2>&1 || true
-          if command -v sdkmanager >/dev/null 2>&1; then
-            yes | sdkmanager --licenses >/dev/null 2>&1 || true
-            sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools" >/dev/null 2>&1 || true
-          fi
+          ndk_version="28.2.13676358"
+          ndk_root="$SDK_ROOT/ndk/$ndk_version"
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools" "ndk;$ndk_version"
           (cd apps/admin_flutter && dart run tool/configure_runners.dart android)
-          NDK_ROOT=""
-          if [ -d "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/ndk" ]; then
-            NDK_ROOT="$(ls -1d "${ANDROID_SDK_ROOT:-$ANDROID_HOME}"/ndk/* 2>/dev/null | sort -V | tail -n 1 || true)"
-          fi
-          if [ -z "$NDK_ROOT" ] && command -v sdkmanager >/dev/null 2>&1; then
-            sdkmanager --install "ndk;27.2.12479018" >/dev/null || true
-            NDK_ROOT="$(ls -1d "${ANDROID_SDK_ROOT:-$ANDROID_HOME}"/ndk/* 2>/dev/null | sort -V | tail -n 1 || true)"
-          fi
-          if [ -n "$NDK_ROOT" ] && [ -d "$NDK_ROOT" ]; then
-            ANDROID_NDK_HOME="$NDK_ROOT" bash apps/admin_flutter/tool/build_hugo_engine.sh android
-          fi
+          ANDROID_NDK_HOME="$ndk_root" bash apps/admin_flutter/tool/build_hugo_engine.sh android
           sudo apt-get update && sudo apt-get install -y librsvg2-bin
           ICON_SVG="apps/admin_flutter/assets/branding/asan_studio_icon.svg"
           RES_DIR="apps/admin_flutter/android/app/src/main/res"
@@ -264,7 +249,7 @@ jobs:
             done
           fi
 
-      - name: Build Flutter Android APK & AAB
+      - name: Build Flutter Android APK
         working-directory: apps/admin_flutter
         run: |
           flutter pub get
@@ -275,82 +260,37 @@ jobs:
           flutter build apk --release \
             --build-name=${{ needs.prepare.outputs.build_name }} \
             --build-number=${{ needs.prepare.outputs.build_number }} \
-            --dart-define="CLOUDFLARE_OAUTH_CLIENT_ID=$CLOUDFLARE_OAUTH_CLIENT_ID" \
-            --dart-define="CLOUDFLARE_OAUTH_REDIRECT_URI=$CLOUDFLARE_OAUTH_REDIRECT_URI" \
             --dart-define="GITHUB_OAUTH_CLIENT_ID=$GITHUB_OAUTH_CLIENT_ID" \
           || { sleep 30; flutter build apk --release \
             --build-name=${{ needs.prepare.outputs.build_name }} \
             --build-number=${{ needs.prepare.outputs.build_number }} \
-            --dart-define="CLOUDFLARE_OAUTH_CLIENT_ID=$CLOUDFLARE_OAUTH_CLIENT_ID" \
-            --dart-define="CLOUDFLARE_OAUTH_REDIRECT_URI=$CLOUDFLARE_OAUTH_REDIRECT_URI" \
             --dart-define="GITHUB_OAUTH_CLIENT_ID=$GITHUB_OAUTH_CLIENT_ID"; }
-          flutter build appbundle --release \
-            --build-name=${{ needs.prepare.outputs.build_name }} \
-            --build-number=${{ needs.prepare.outputs.build_number }} \
-            --dart-define="CLOUDFLARE_OAUTH_CLIENT_ID=$CLOUDFLARE_OAUTH_CLIENT_ID" \
-            --dart-define="CLOUDFLARE_OAUTH_REDIRECT_URI=$CLOUDFLARE_OAUTH_REDIRECT_URI" \
-            --dart-define="GITHUB_OAUTH_CLIENT_ID=$GITHUB_OAUTH_CLIENT_ID"
+          apk="build/app/outputs/flutter-apk/app-release.apk"
+          python3 - "$apk" <<'PYTHON'
+          import sys
+          import zipfile
+
+          with zipfile.ZipFile(sys.argv[1]) as apk:
+              files = {info.filename for info in apk.infolist() if info.file_size > 0}
+              expected = {
+                  f"lib/{abi}/libasan_hugo.so"
+                  for abi in ("arm64-v8a", "armeabi-v7a", "x86_64")
+              }
+              missing = sorted(expected - files)
+              if missing:
+                  sys.exit("Android APK is missing embedded Hugo: " + ", ".join(missing))
+          PYTHON
           mkdir -p ../../release-artifacts
-          cp build/app/outputs/flutter-apk/app-release.apk \
-            ../../release-artifacts/asan-studio-android-${{ needs.prepare.outputs.version }}.apk
-          cp build/app/outputs/bundle/release/app-release.aab \
-            ../../release-artifacts/asan-studio-android-${{ needs.prepare.outputs.version }}.aab
+          cp "$apk" ../../release-artifacts/asan-studio-android-${{ needs.prepare.outputs.version }}.apk
           ls -lh ../../release-artifacts/
 
       - name: Upload Android artifacts
         uses: actions/upload-artifact@v4
         with:
           name: android-apk
-          path: release-artifacts/*
+          path: release-artifacts/*.apk
 
-  # ── iOS unsigned IPA ────────────────────────────────────────────────────────
-  build-flutter-ios-app:
-    needs: prepare
-    runs-on: macos-latest
-    timeout-minutes: 45
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Go for embedded Hugo
-        uses: actions/setup-go@v5
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache-dependency-path: apps/server_go/engine/go.sum
-
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: 'stable'
-
-      - name: Stage public theme assets
-        run: bash scripts/prepare-theme-assets.sh --public-ci
-
-      - name: Build unsigned Flutter iOS IPA
-        working-directory: apps/admin_flutter
-        run: |
-          dart run tool/configure_runners.dart ios
-          flutter pub get
-          flutter build ios --release --no-codesign \
-            --build-name=${{ needs.prepare.outputs.build_name }} \
-            --build-number=${{ needs.prepare.outputs.build_number }} \
-            --dart-define="CLOUDFLARE_OAUTH_CLIENT_ID=$CLOUDFLARE_OAUTH_CLIENT_ID" \
-            --dart-define="CLOUDFLARE_OAUTH_REDIRECT_URI=$CLOUDFLARE_OAUTH_REDIRECT_URI" \
-            --dart-define="GITHUB_OAUTH_CLIENT_ID=$GITHUB_OAUTH_CLIENT_ID"
-          bash tool/build_hugo_engine.sh ios || true
-          mkdir -p ../../release-artifacts/ios-build/Payload
-          cp -R build/ios/iphoneos/Runner.app ../../release-artifacts/ios-build/Payload/
-          cd ../../release-artifacts/ios-build
-          zip -r ../asan-studio-ios-${{ needs.prepare.outputs.version }}-unsigned.ipa Payload
-          rm -rf ../ios-build
-
-      - name: Upload iOS artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ios-app
-          path: release-artifacts/*.ipa
-
+  # No iOS job: the maintainer builds/submits iOS themselves later.
   # ── Linux desktop bundle ────────────────────────────────────────────────────
   build-flutter-linux:
     needs: prepare
@@ -378,7 +318,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y clang cmake ninja-build pkg-config \
-            libgtk-3-dev liblzma-dev g++
+            libgtk-3-dev liblzma-dev g++ patchelf
 
       - name: Stage public theme assets
         run: bash scripts/prepare-theme-assets.sh --public-ci
@@ -395,25 +335,27 @@ jobs:
           flutter build linux --release \
             --build-name=${{ needs.prepare.outputs.build_name }} \
             --build-number=${{ needs.prepare.outputs.build_number }} \
-            --dart-define="CLOUDFLARE_OAUTH_CLIENT_ID=$CLOUDFLARE_OAUTH_CLIENT_ID" \
-            --dart-define="CLOUDFLARE_OAUTH_REDIRECT_URI=$CLOUDFLARE_OAUTH_REDIRECT_URI" \
             --dart-define="GITHUB_OAUTH_CLIENT_ID=$GITHUB_OAUTH_CLIENT_ID"
           test -f build/hugo/libasan_hugo.so
           mkdir -p build/linux/x64/release/bundle/lib
           cp build/hugo/libasan_hugo.so build/linux/x64/release/bundle/lib/
-          STAGE="../../release-artifacts/asan-studio-linux-x64-${{ needs.prepare.outputs.version }}"
-          mkdir -p "$STAGE"
-          cp -R build/linux/x64/release/bundle/. "$STAGE/"
-          tar -czf "../../release-artifacts/asan-studio-linux-x64-${{ needs.prepare.outputs.version }}.tar.gz" \
-            -C ../../release-artifacts "asan-studio-linux-x64-${{ needs.prepare.outputs.version }}"
-          rm -rf "$STAGE"
+          mkdir -p ../../release-artifacts
+          # Produces the .deb and the .AppImage (verifies lib/libasan_hugo.so
+          # is present in both; no FUSE needed for the AppImage tooling).
+          bash ../../.github/packaging/package-linux.sh \
+            build/linux/x64/release/bundle \
+            "${{ needs.prepare.outputs.version }}" \
+            ../../release-artifacts \
+            "$GITHUB_WORKSPACE/apps/admin_flutter/linux/runner/asan_studio_icon.png"
           ls -lh ../../release-artifacts/
 
       - name: Upload Linux artifact
         uses: actions/upload-artifact@v4
         with:
           name: linux-bundle
-          path: release-artifacts/*.tar.gz
+          path: |
+            release-artifacts/*.deb
+            release-artifacts/*.AppImage
 
   # ── Windows desktop bundle ──────────────────────────────────────────────────
   build-flutter-windows:
@@ -466,22 +408,33 @@ jobs:
           flutter build windows --release `
             --build-name=${{ needs.prepare.outputs.build_name }} `
             --build-number=${{ needs.prepare.outputs.build_number }} `
-            --dart-define="CLOUDFLARE_OAUTH_CLIENT_ID=$env:CLOUDFLARE_OAUTH_CLIENT_ID" `
-            --dart-define="CLOUDFLARE_OAUTH_REDIRECT_URI=$env:CLOUDFLARE_OAUTH_REDIRECT_URI" `
             --dart-define="GITHUB_OAUTH_CLIENT_ID=$env:GITHUB_OAUTH_CLIENT_ID"
           if (!(Test-Path 'build/windows/x64/runner/Release/asan_studio.exe')) { throw 'Windows build output missing' }
           Copy-Item 'build/hugo/asan_hugo.dll' 'build/windows/x64/runner/Release/asan_hugo.dll' -Force
-          New-Item -ItemType Directory -Force -Path '../../release-artifacts' | Out-Null
-          Compress-Archive -Force `
-            -Path 'build/windows/x64/runner/Release/*' `
-            -DestinationPath "../../release-artifacts/asan-studio-windows-x64-${{ needs.prepare.outputs.version }}.zip"
-          Get-ChildItem '../../release-artifacts'
+          if (!(Test-Path 'build/windows/x64/runner/Release/asan_hugo.dll')) { throw 'Embedded Hugo DLL missing beside asan_studio.exe' }
+          Get-ChildItem 'build/windows/x64/runner/Release'
+
+      - name: Build Windows installer (Inno Setup)
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          $iscc = @('C:\Program Files (x86)\Inno Setup 6\ISCC.exe', 'C:\Program Files\Inno Setup 6\ISCC.exe') |
+            Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            $cmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+            if ($cmd) { $iscc = $cmd.Source }
+          }
+          if (-not $iscc) { throw 'ISCC.exe not found after choco install innosetup' }
+          New-Item -ItemType Directory -Force -Path 'release-artifacts' | Out-Null
+          & $iscc "/DSourceDir=$PWD\apps\admin_flutter\build\windows\x64\runner\Release" "/DOutputDir=$PWD\release-artifacts" "/DMyAppVersion=${{ needs.prepare.outputs.version }}" '.github\packaging\asan-studio-setup.iss'
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+          Get-ChildItem 'release-artifacts'
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
           name: windows-bundle
-          path: release-artifacts/*.zip
+          path: release-artifacts/*.exe
 
   # ── macOS desktop app (Apple Silicon, ad-hoc signed) ────────────────────────
   build-flutter-macos:
@@ -516,8 +469,6 @@ jobs:
           flutter build macos --release \
             --build-name=${{ needs.prepare.outputs.build_name }} \
             --build-number=${{ needs.prepare.outputs.build_number }} \
-            --dart-define="CLOUDFLARE_OAUTH_CLIENT_ID=$CLOUDFLARE_OAUTH_CLIENT_ID" \
-            --dart-define="CLOUDFLARE_OAUTH_REDIRECT_URI=$CLOUDFLARE_OAUTH_REDIRECT_URI" \
             --dart-define="GITHUB_OAUTH_CLIENT_ID=$GITHUB_OAUTH_CLIENT_ID"
           APP="build/macos/Build/Products/Release/asan_studio.app"
           test -d "$APP"
@@ -525,20 +476,22 @@ jobs:
           mkdir -p "$APP/Contents/Frameworks"
           cp build/hugo/libasan_hugo.dylib "$APP/Contents/Frameworks/"
           codesign --force --timestamp=none --sign - "$APP/Contents/Frameworks/libasan_hugo.dylib" || true
+          codesign --force --timestamp=none --sign - "$APP" || true
           mkdir -p ../../release-artifacts
-          ditto -c -k --keepParent "$APP" \
-            "../../release-artifacts/asan-studio-macos-arm64-${{ needs.prepare.outputs.version }}.zip"
+          bash ../../.github/packaging/package-macos.sh "$APP" \
+            "${{ needs.prepare.outputs.version }}" \
+            "../../release-artifacts/asan-studio-macos-arm64-${{ needs.prepare.outputs.version }}.dmg"
           ls -lh ../../release-artifacts/
 
       - name: Upload macOS artifact
         uses: actions/upload-artifact@v4
         with:
           name: macos-app
-          path: release-artifacts/*.zip
+          path: release-artifacts/*.dmg
 
   # ── Publish the GitHub Release ──────────────────────────────────────────────
   publish-github-release:
-    needs: [prepare, build-flutter-web, build-web-host, build-flutter-android-apk, build-flutter-ios-app, build-flutter-linux, build-flutter-windows, build-flutter-macos]
+    needs: [prepare, build-flutter-web, build-web-host, build-flutter-android-apk, build-flutter-linux, build-flutter-windows, build-flutter-macos]
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -576,21 +529,19 @@ jobs:
             | Platform | Asset |
             | --- | --- |
             | Android (APK, sideload) | `asan-studio-android-${{ needs.prepare.outputs.version }}.apk` |
-            | Android (AAB, for Play Store upload) | `asan-studio-android-${{ needs.prepare.outputs.version }}.aab` |
-            | iOS (unsigned IPA) | `asan-studio-ios-${{ needs.prepare.outputs.version }}-unsigned.ipa` |
-            | Linux x64 | `asan-studio-linux-x64-${{ needs.prepare.outputs.version }}.tar.gz` |
-            | Windows x64 | `asan-studio-windows-x64-${{ needs.prepare.outputs.version }}.zip` |
-            | macOS arm64 (ad-hoc signed) | `asan-studio-macos-arm64-${{ needs.prepare.outputs.version }}.zip` |
+            | Linux x64 (.deb, Ubuntu/Debian) | `asan-studio-linux-x64-${{ needs.prepare.outputs.version }}.deb` |
+            | Linux x64 (AppImage, portable) | `asan-studio-linux-x64-${{ needs.prepare.outputs.version }}.AppImage` |
+            | Windows x64 installer | `Asan-Studio-Setup-${{ needs.prepare.outputs.version }}-x64.exe` |
+            | macOS arm64 (.dmg, ad-hoc signed) | `asan-studio-macos-arm64-${{ needs.prepare.outputs.version }}.dmg` |
             | Flutter Web bundle | `asan-studio-web-${{ needs.prepare.outputs.version }}.tar.gz` |
             | Web host + bundle (Linux/macOS/Windows) | `asan-studio-web-host-*.tar.gz` |
 
             **Install notes**
 
-            - **Android:** install the APK directly. The AAB is for a signed Play Store upload.
-            - **iOS:** the IPA is unsigned — sign it with your own certificate/provisioning profile (e.g. AltStore/SideStore) before installing.
-            - **macOS:** unsigned/ad-hoc — right-click the app and choose *Open* on first launch, or run `xattr -dr com.apple.quarantine Asan\ Studio.app`.
-            - **Windows:** unsigned — SmartScreen may warn; choose *More info → Run anyway*.
-            - **Linux:** extract, install GTK 3 runtime libraries if prompted by your distro, then run `./asan_studio`.
+            - **Android:** install the APK directly (sideload).
+            - **macOS:** open the `.dmg` and drag `asan_studio.app` to *Applications*. It is ad-hoc signed (not notarized) — right-click the app and choose *Open* on first launch, or run `xattr -dr com.apple.quarantine /Applications/asan_studio.app`.
+            - **Windows:** run `Asan-Studio-Setup-<version>-x64.exe` (per-user install with Start-menu shortcut and uninstaller). It is unsigned — SmartScreen may warn; choose *More info → Run anyway*.
+            - **Linux (.deb):** `sudo apt install ./asan-studio-linux-x64-<version>.deb` on Ubuntu/Debian, then launch *Asan Studio* from the app menu. **Linux (AppImage):** `chmod +x asan-studio-linux-x64-<version>.AppImage && ./asan-studio-linux-x64-<version>.AppImage` on any modern distro.
             - **Web:** extract the Web bundle and serve it statically, or use a matching `web-host` package (extract → run `./asan-studio` → open `http://127.0.0.1:46219`) for the loopback OAuth/CORS relay (GitHub sign-in from Web).
 
             Verify downloads against `SHA256SUMS.txt`.

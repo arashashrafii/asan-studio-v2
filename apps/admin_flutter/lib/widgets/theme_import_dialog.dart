@@ -6,9 +6,12 @@ import 'package:flutter/material.dart';
 import '../core/i18n/studio_localizations.dart';
 import '../core/theme/design_tokens.dart';
 import '../models/theme_config.dart';
+import '../services/api_client.dart';
 import '../services/github_pages_publisher.dart';
+import '../services/theme_sample_service.dart';
 import '../state/studio_controller.dart';
 import 'github_device_authorization_dialog.dart';
+import 'github_source_selector.dart';
 import 'github_sync_panel.dart';
 import 'studio_ui.dart';
 
@@ -71,10 +74,71 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
 
   StudioController get controller => widget.controller;
 
+  /// True only once OAuth status has loaded and reported this build has no
+  /// working GitHub sign-in (no Device Flow client / server OAuth). While
+  /// status is still null the configured card is shown briefly.
+  bool get _gitHubOAuthNotConfigured =>
+      controller.gitHubOAuthStatus != null &&
+      !controller.gitHubOAuthStatus!.configured;
+
+  /// Strips `Exception:`-style prefixes (e.g. from generic `Exception(...)`)
+  /// so raw plumbing never reaches the banner verbatim.
+  static String _stripErrorPrefix(String text) {
+    var result = text.trim();
+    while (result.startsWith('Exception:')) {
+      result = result.substring('Exception:'.length).trim();
+    }
+    return result;
+  }
+
+  static bool _isNotConfiguredError(Object error) {
+    // Developer-facing build instructions from the OAuth layer
+    // (e.g. "build with --dart-define=GITHUB_OAUTH_CLIENT_ID=...") must
+    // never reach the UI; they are mapped to a localized message instead.
+    final text = error.toString();
+    return text.contains('requires a configured local build') ||
+        text.contains('GITHUB_OAUTH_CLIENT_ID') ||
+        text.contains('GitHub OAuth is not configured') ||
+        text.contains('not configured on the server') ||
+        text.contains('Sign-in configuration changed');
+  }
+
+  String _friendlySignInError(Object error) {
+    if (_isNotConfiguredError(error) ||
+        (error is ApiException && error.statusCode == 501)) {
+      return context.l10n.t('themeImport.signInUnavailableHint');
+    }
+    return _stripErrorPrefix(error.toString());
+  }
+
+  String _friendlyImportError(Object error) {
+    final l10n = context.l10n;
+    if (_isNotConfiguredError(error)) {
+      return l10n.t('themeImport.signInUnavailableHint');
+    }
+    final text = _stripErrorPrefix(error.toString());
+    final lower = text.toLowerCase();
+    final status = error is ApiException ? error.statusCode : null;
+    // GitHub answers 404 for private repos without access, 401 for bad/missing
+    // credentials, and 403 for blocked access (but also for rate limits,
+    // which stay readable as-is below).
+    final repoNotAccessible =
+        status == 404 ||
+        status == 401 ||
+        (status == 403 && !lower.contains('rate limit'));
+    if (repoNotAccessible || lower.contains('not found')) {
+      return l10n.t('themeImport.privateRepoAccessError');
+    }
+    return text;
+  }
+
   @override
   void initState() {
     super.initState();
     _applyImmediately = widget.applyImmediately;
+    // Rebuild when OAuth status / connection state loads asynchronously so
+    // the sign-in card reflects `configured` as soon as it is known.
+    controller.addListener(_onControllerChanged);
     _callbackSub = controller.gitHubIncomingCallbacks.listen((url) {
       if (!mounted) return;
       if (!_connectingGitHub && !controller.isGitHubConnected) {
@@ -89,8 +153,13 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
     }
   }
 
+  void _onControllerChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    controller.removeListener(_onControllerChanged);
     _callbackSub?.cancel();
     _repoCtrl.dispose();
     _branchCtrl.dispose();
@@ -115,7 +184,7 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _repoLoadError = e.toString();
+        _repoLoadError = _stripErrorPrefix(e.toString());
         _loadingRepos = false;
       });
     }
@@ -123,6 +192,14 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
 
   Future<void> _connectGitHubOAuth() async {
     if (_connectingGitHub) return;
+    if (_gitHubOAuthNotConfigured) {
+      if (mounted) {
+        setState(
+          () => _error = context.l10n.t('themeImport.signInUnavailableHint'),
+        );
+      }
+      return;
+    }
     setState(() {
       _connectingGitHub = true;
       _error = null;
@@ -131,14 +208,11 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
       await runGitHubDeviceSignIn(
         context,
         cancel: controller.publishing.cancelPendingGitHubAuth,
-        connect: (prompt) => controller.connectGitHubWithOAuth(
-          onDeviceAuthorization: prompt,
-        ),
+        connect: (prompt) =>
+            controller.connectGitHubWithOAuth(onDeviceAuthorization: prompt),
       );
       if (!controller.isGitHubConnected) {
-        throw Exception(
-          controller.publishError ?? 'GitHub sign-in failed.',
-        );
+        throw Exception(controller.publishError ?? 'GitHub sign-in failed.');
       }
       if (mounted) {
         setState(() => _connectingGitHub = false);
@@ -148,7 +222,7 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
       if (!mounted) return;
       setState(() {
         _connectingGitHub = false;
-        _error = e.toString();
+        _error = _friendlySignInError(e);
       });
     }
   }
@@ -176,14 +250,49 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
       if (!mounted) return;
       setState(() {
         _connectingGitHub = false;
-        _error = e.toString();
+        _error = _friendlySignInError(e);
       });
     }
+  }
+
+  /// Returns true to also load demo content, false for theme-only, and
+  /// null when the user cancels. Only the official AsanStarter repository
+  /// gets this prompt; demo content replaces current site content, so it
+  /// must never be loaded implicitly.
+  Future<bool?> _confirmStarterDemoImport(String repo) async {
+    if (!ThemeSampleService.isAsanStarterRepository(repo) ||
+        !_applyImmediately) {
+      return false;
+    }
+    final l10n = context.l10n;
+    return showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.t('themeImport.starterDemoTitle')),
+        content: Text(l10n.t('themeImport.starterDemoDesc')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(l10n.t('app.cancel')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(l10n.t('themeImport.themeOnlyBtn')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(l10n.t('themeImport.withDemoBtn')),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _importFromGitHub() async {
     final repo = _repoCtrl.text.trim();
     if (repo.isEmpty || _busy) return;
+    final loadDemo = await _confirmStarterDemoImport(repo);
+    if (loadDemo == null || !mounted) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -198,6 +307,7 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
             ? null
             : _subdirCtrl.text.trim(),
         applyImmediately: _applyImmediately,
+        loadExampleData: loadDemo,
       );
       if (mounted) {
         Navigator.of(context).pop(imported);
@@ -206,7 +316,7 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = e.toString();
+        _error = _friendlyImportError(e);
       });
     }
   }
@@ -241,7 +351,7 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = e.toString();
+        _error = _stripErrorPrefix(e.toString());
       });
     }
   }
@@ -270,9 +380,9 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
             children: [
               Text(
                 l10n.t('themeImport.dialogSubtitle'),
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
               ),
               const SizedBox(height: StudioSpacing.md),
               SegmentedButton<int>(
@@ -299,7 +409,21 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
               const SizedBox(height: StudioSpacing.md),
               if (_tab == 0) ...[
                 // Clean 1-click GitHub sign-in or @username account pill + repo picker
-                if (!ghConnected)
+                if (!ghConnected && _gitHubOAuthNotConfigured)
+                  Container(
+                    key: const ValueKey('github_import_signin_unavailable'),
+                    padding: const EdgeInsets.all(StudioSpacing.md),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: scheme.outlineVariant),
+                    ),
+                    child: Text(
+                      l10n.t('themeImport.signInUnavailableHint'),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  )
+                else if (!ghConnected)
                   Container(
                     padding: const EdgeInsets.all(StudioSpacing.md),
                     decoration: BoxDecoration(
@@ -381,9 +505,7 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
                       const Spacer(),
                       IconButton(
                         tooltip: l10n.t('themeImport.refreshRepos'),
-                        onPressed: (_busy || _loadingRepos)
-                            ? null
-                            : _loadRepos,
+                        onPressed: (_busy || _loadingRepos) ? null : _loadRepos,
                         icon: _loadingRepos
                             ? const SizedBox(
                                 width: 16,
@@ -400,17 +522,16 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
                     const SizedBox(height: StudioSpacing.xs),
                     Text(
                       _repoLoadError!,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: scheme.error,
-                      ),
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(color: scheme.error),
                     ),
                   ] else if (_repos.isNotEmpty) ...[
                     const SizedBox(height: StudioSpacing.sm),
                     DropdownButtonFormField<String>(
                       key: const ValueKey('github_import_repo_dropdown'),
-                      initialValue: _repos.any(
-                        (r) => r.fullName == _repoCtrl.text.trim(),
-                      )
+                      initialValue:
+                          _repos.any((r) => r.fullName == _repoCtrl.text.trim())
                           ? _repoCtrl.text.trim()
                           : null,
                       decoration: InputDecoration(
@@ -565,10 +686,62 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
   }
 }
 
-class _GitHubBackupDialog extends StatelessWidget {
+class _GitHubBackupDialog extends StatefulWidget {
   final StudioController controller;
 
   const _GitHubBackupDialog({required this.controller});
+
+  @override
+  State<_GitHubBackupDialog> createState() => _GitHubBackupDialogState();
+}
+
+/// Backup destination picker (Settings → GitHub backup).
+///
+/// Filter decision (issue #32): the dropdown lists ALL repositories of the
+/// connected account with their private/public badge, and no longer applies
+/// the old `privateOnly`/`requirePushAccess` filters. Those filters could
+/// leave a connected account with an empty dropdown and no explanation,
+/// which was the reported bug. Backup still needs a private, writable
+/// destination, so the constraint moved from "hide the repo" to "validate
+/// the pick": every choice goes through
+/// [PublishingController.selectGitHubBackupRepository] →
+/// `verifyPrivateWritableRepository`, and a rejected repository surfaces the
+/// localized, actionable [githubSource.backupRepoUnusable] error instead of
+/// being persisted silently. Creating a new repository remains available and
+/// stays private by default.
+class _GitHubBackupDialogState extends State<_GitHubBackupDialog> {
+  late String _selectedRepo =
+      widget.controller.gitHubBackupRepositoryName?.trim() ?? '';
+  String? _error;
+  int _selectionRevision = 0;
+
+  StudioController get controller => widget.controller;
+
+  /// Persists the chosen destination through the controller (which verifies
+  /// it is a private repository with write access before storing it).
+  Future<void> _onRepoChanged(String repoFullName) async {
+    final l10n = context.l10n;
+    setState(() => _error = null);
+    try {
+      await controller.selectGitHubBackupRepository(repoFullName);
+      if (!mounted) return;
+      setState(() {
+        _selectedRepo =
+            controller.gitHubBackupRepositoryName?.trim() ?? repoFullName;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        // Keep the persisted destination (possibly none) instead of showing
+        // the rejected pick as if it had been accepted.
+        _selectedRepo = controller.gitHubBackupRepositoryName?.trim() ?? '';
+        _selectionRevision++;
+        _error = l10n.tf('githubSource.backupRepoUnusable', {
+          'repo': repoFullName,
+        });
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -587,10 +760,45 @@ class _GitHubBackupDialog extends StatelessWidget {
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
         child: SingleChildScrollView(
-          child: GitHubSyncPanel(
-            controller: controller,
-            showPagesPublishButton: false,
-            backupDestinationMode: true,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (controller.isGitHubConnected) ...[
+                GitHubSourceSelector(
+                  key: const ValueKey('gh_backup_source_selector'),
+                  controller: controller,
+                  selectedRepo: _selectedRepo,
+                  // Same "pick or create" configuration as Setup (issue #33):
+                  // one shared preset keeps the two forms identical.
+                  config: GitHubSourceSelectorConfig.backupDestination,
+                  selectionRevision: _selectionRevision,
+                  defaultNewRepoName: controller.derivedCloudflareProjectName,
+                  dropdownKey: const ValueKey('gh_backup_repo_dropdown'),
+                  refreshKey: const ValueKey('gh_refresh_repos_btn'),
+                  nameFieldKey: const ValueKey('gh_backup_new_repo_name_input'),
+                  createButtonKey: const ValueKey('gh_backup_create_repo_btn'),
+                  privateToggleKey: const ValueKey('gh_backup_private_toggle'),
+                  onRepoChanged: _onRepoChanged,
+                ),
+                if (_error != null && _error!.isNotEmpty) ...[
+                  const SizedBox(height: StudioSpacing.sm),
+                  StudioAlertBanner(
+                    tone: StudioTone.danger,
+                    message: _error!,
+                    onDismiss: () => setState(() => _error = null),
+                  ),
+                ],
+                const SizedBox(height: StudioSpacing.lg),
+              ],
+              GitHubSyncPanel(
+                controller: controller,
+                showPagesPublishButton: false,
+                backupDestinationMode: true,
+                showSourceSelector: false,
+                repoTargetOverride: _selectedRepo,
+              ),
+            ],
           ),
         ),
       ),

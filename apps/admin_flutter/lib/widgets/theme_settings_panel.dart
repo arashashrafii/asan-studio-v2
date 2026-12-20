@@ -17,7 +17,6 @@ class ThemeSettingsPanel extends StatefulWidget {
   final String? activeThemeId;
   final Future<ThemeStateInfo> Function(String themeId)? onApplyTheme;
   final Future<List<InstalledTheme>> Function()? onRefreshThemes;
-  final bool usingPureDartFallback;
   final StudioController? controller;
   final VoidCallback? onCreateWithAi;
 
@@ -29,7 +28,6 @@ class ThemeSettingsPanel extends StatefulWidget {
     this.activeThemeId,
     this.onApplyTheme,
     this.onRefreshThemes,
-    this.usingPureDartFallback = false,
     this.controller,
     this.onCreateWithAi,
   });
@@ -388,14 +386,6 @@ class _ThemeSettingsPanelState extends State<ThemeSettingsPanel> {
               child: LinearProgressIndicator(minHeight: 2),
             ),
           if (info != null) ...[
-            if (widget.usingPureDartFallback)
-              Padding(
-                padding: const EdgeInsets.only(bottom: StudioSpacing.sm),
-                child: StudioAlertBanner(
-                  tone: StudioTone.warning,
-                  message: l10n.t('preview.usingFallback'),
-                ),
-              ),
             TextField(
               decoration: InputDecoration(
                 prefixIcon: const Icon(Icons.search),

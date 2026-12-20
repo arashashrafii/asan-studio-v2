@@ -29,6 +29,10 @@ class RichDocumentEditor extends StatefulWidget {
   final ValueChanged<RichTextDocumentV2> onChanged;
   final bool allowGalleries;
   final String? fieldLabel;
+  /// Language tag of the edited variant (issue #26 P3). When set, the
+  /// editor's text direction follows the variant language via
+  /// [directionForLanguage] instead of the site-wide direction.
+  final String? languageTag;
 
   const RichDocumentEditor({
     super.key,
@@ -37,6 +41,7 @@ class RichDocumentEditor extends StatefulWidget {
     required this.onChanged,
     this.allowGalleries = true,
     this.fieldLabel,
+    this.languageTag,
   });
 
   @override
@@ -53,7 +58,13 @@ class _RichDocumentEditorState extends State<RichDocumentEditor> {
   String _lastEmittedJson = '';
   bool _syncing = false;
 
-  bool get _isRtl => (widget.controller.content?.site.direction ?? 'ltr') == 'rtl';
+  bool get _isRtl {
+    final tag = widget.languageTag;
+    if (tag != null && tag.isNotEmpty) {
+      return directionForLanguage(tag) == 'rtl';
+    }
+    return (widget.controller.content?.site.direction ?? 'ltr') == 'rtl';
+  }
 
   @override
   void initState() {
@@ -213,13 +224,13 @@ class _RichDocumentEditorState extends State<RichDocumentEditor> {
                 DropdownButtonFormField<String>(
                   value: placement,
                   decoration: InputDecoration(labelText: l10n.t('pageEditor.align')),
-                  items: const [
-                    DropdownMenuItem(value: 'inline', child: Text('Inline')),
-                    DropdownMenuItem(value: 'wrap-start', child: Text('Wrap Start')),
-                    DropdownMenuItem(value: 'wrap-end', child: Text('Wrap End')),
-                    DropdownMenuItem(value: 'block-start', child: Text('Block Start')),
-                    DropdownMenuItem(value: 'block-center', child: Text('Block Center')),
-                    DropdownMenuItem(value: 'block-end', child: Text('Block End')),
+                  items: [
+                    DropdownMenuItem(value: 'inline', child: Text(l10n.t('mediaGallery.placementInline'))),
+                    DropdownMenuItem(value: 'wrap-start', child: Text(l10n.t('mediaGallery.placementWrapStart'))),
+                    DropdownMenuItem(value: 'wrap-end', child: Text(l10n.t('mediaGallery.placementWrapEnd'))),
+                    DropdownMenuItem(value: 'block-start', child: Text(l10n.t('mediaGallery.placementBlockStart'))),
+                    DropdownMenuItem(value: 'block-center', child: Text(l10n.t('mediaGallery.placementBlockCenter'))),
+                    DropdownMenuItem(value: 'block-end', child: Text(l10n.t('mediaGallery.placementBlockEnd'))),
                   ],
                   onChanged: (v) {
                     if (v != null) setDialogState(() => placement = v);
@@ -616,14 +627,14 @@ class _StudioImageEmbedBuilder extends EmbedBuilder {
     return '[Image]';
   }
 
-  String _placementLabel(String? placement) {
+  String _placementLabel(StudioLocalizations l10n, String? placement) {
     return switch (placement) {
-      'wrap-start' => 'Wrap Start',
-      'wrap-end' => 'Wrap End',
-      'block-start' => 'Block Start',
-      'block-center' => 'Block Center',
-      'block-end' => 'Block End',
-      _ => 'Inline',
+      'wrap-start' => l10n.t('mediaGallery.placementWrapStart'),
+      'wrap-end' => l10n.t('mediaGallery.placementWrapEnd'),
+      'block-start' => l10n.t('mediaGallery.placementBlockStart'),
+      'block-center' => l10n.t('mediaGallery.placementBlockCenter'),
+      'block-end' => l10n.t('mediaGallery.placementBlockEnd'),
+      _ => l10n.t('mediaGallery.placementInline'),
     };
   }
 
@@ -665,7 +676,7 @@ class _StudioImageEmbedBuilder extends EmbedBuilder {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 StudioStatusBadge(
-                  label: _placementLabel(media.placement),
+                  label: _placementLabel(l10n, media.placement),
                   tone: StudioTone.primary,
                   icon: Icons.image_outlined,
                   dense: true,

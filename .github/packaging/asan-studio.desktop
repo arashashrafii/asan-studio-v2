@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Asan Studio
+Comment=Offline-first CMS dashboard powered by the embedded Hugo engine
+Exec=asan_studio %U
+Icon=asan-studio
+Terminal=false
+Categories=Office;
+StartupNotify=true
+StartupWMClass=com.asanstudio.asan_studio
+Keywords=cms;website;hugo;publishing;

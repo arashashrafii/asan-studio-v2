@@ -30,6 +30,10 @@ class OfflineMediaService extends ChangeNotifier {
   final OfflineMediaStorage _store;
   final Map<String, String> _dataUrlMap = {};
   final Map<String, Uint8List> _bytesCache = {};
+  /// Theme-static assets (`/images/...`, `/favicon.svg`, ...) resolved from
+  /// the selected theme's `static/` files, keyed by site src. These are not
+  /// CMS user media (`/media/...`); they ship with the theme bundle.
+  final Map<String, Uint8List> _themeStaticBytes = {};
   bool _hydrated = false;
   Set<String> _bundledAssets = const {};
 
@@ -76,9 +80,27 @@ class OfflineMediaService extends ChangeNotifier {
     return Uint8List.sublistView(data);
   }
 
+  /// Registers theme-static assets (site src -> bytes) so editor/preview
+  /// widgets and site builds can resolve `/images/...` style references
+  /// from the selected theme bundle instead of the `/media/` asset bundle.
+  void registerThemeStaticAssets(Map<String, Uint8List> assets) {
+    var changed = false;
+    assets.forEach((src, bytes) {
+      if (bytes.isEmpty) return;
+      if (!_themeStaticBytes.containsKey(src)) changed = true;
+      _themeStaticBytes[src] = bytes;
+      _bytesCache.remove(src);
+    });
+    if (changed) notifyListeners();
+  }
+
+  Uint8List? themeStaticBytesForSrc(String src) => _themeStaticBytes[src];
+
   Uint8List? bytesForSrc(String src) {
     final cached = _bytesCache[src];
     if (cached != null) return cached;
+    final themeStatic = _themeStaticBytes[src];
+    if (themeStatic != null) return themeStatic;
     final dataUrl = _dataUrlMap[src];
     if (dataUrl == null) return null;
     final comma = dataUrl.indexOf(',');

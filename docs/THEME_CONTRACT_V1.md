@@ -4,9 +4,8 @@
 
 The theme contract defines the stable boundary between Asan Studio's content model (`ContentV2`) and standard Hugo themes (**Atelier v1.0.0** and compatible community themes). It applies consistently across:
 
-- The embedded Hugo engine (`apps/server_go/engine/localhugo`)
+- The embedded Hugo engine (`apps/server_go/engine/localhugo`) — the only renderer
 - The Flutter admin & discovery client (`apps/admin_flutter`)
-- The pure-Dart offline fallback renderer (`apps/admin_flutter/lib/services/static_site_generator.dart`)
 
 Client theme metadata models live in `apps/admin_flutter/lib/models/theme_config.dart` and Go equivalents in `apps/server_go/engine/localhugo/themes.go`.
 
@@ -53,19 +52,22 @@ Public repositories on GitHub tagged with topic `asan-studio-theme` are discover
    - `foreground` (default `#272b27`)
    - `accent` (default `#9b4937`)
    Invalid hex strings fall back safely to the Atelier defaults.
-5. **Directionality (`rtl` / `ltr`):** Both renderers emit `<html lang="..." dir="...">` from `content.site.language` and `content.site.direction`, using logical CSS rules for navigation, text alignment, inline floated images, and gallery arrows.
+5. **Directionality (`rtl` / `ltr`):** The embedded Hugo renderer emits `<html lang="..." dir="...">` from `content.site.language` and `content.site.direction`, using logical CSS rules for navigation, text alignment, inline floated images, and gallery arrows. With multiple enabled content languages (issue #26 P4), each language's routes carry that language's `lang`/`dir` (direction inferred from the tag unless the site direction overrides the default language).
+8. **Multilingual content (issue #26 P1/P2/P4):** `ContentV2` records (`pages`, `collections`, `items`) may carry `language` (BCP 47; absent = site `defaultLanguage`, legacy `language`) and `translationGroupId` (absent = own `id`); `site.enabledLanguages` lists the site's content languages. The Hugo projection serves the default language at the root (`/about/`) and every other language under `/<tag>/` (`/fa/about/`), including collection listings, pagination, and item detail routes. The projected studio data is per-language (`site.language`/`site.direction`, `nav`, and `routes` are that language's); non-default nav slugs carry the prefix (e.g. `fa/about`, matching the demo) so template `/%s/` hrefs stay in-language. Routes with a published paired variant expose `translations: [{language, url}]` alternates; unpaired routes do not. Single-language sites render exactly as before. Themes must not assume a `-fa`-style slug suffix: stored variant slugs are suffix-free and prefixing is the projection's job.
+6. **Demo/Sample Fidelity:** A contract sample's home route is preserved as the `home` page even when it declares `hasHomePage: false` — `heroTitle` becomes the home page title (optional `heroImage` is carried on the page) and `fallbackCollection` becomes a `collectionView` block whose `collectionName` is kept as the block heading. Site `logo`/`favicon`, contract nav titles (`nav.homeTitle`, `nav.pages[].title`), collection listing `heading`, item `eyebrow`, and item `link` fields likewise survive parsing into `ContentV2` and the Hugo projection. Optional `ContentV2` fields: `site.logo`, `site.favicon`, `page.navTitle`, `page.heroImage`, `collection.navTitle`, `collection.heading`, `item.eyebrow`, `collectionView.heading`. Themes may read `site.logo`/`site.favicon` and route `heroImage` from the projected studio data; when absent, templates fall back to their defaults.
+7. **Theme-Static Assets:** Content may reference theme-static files (`/images/...`, `/assets/...`, `/favicon.svg`, ...) shipped in the theme's `static/` directory. Builds resolve those bytes from the selected theme bundle (bundled or GitHub-installed) into the shared file map on every platform — embedded Hugo (native FFI and Web worker) is the only renderer — alongside CMS user media under `/media/...`.
 
 ## Supported Route Roles
 
 Atelier and Studio-compatible Hugo themes implement four static route roles:
 
-- **`home` (`/index.html`):** Renders the published page with slug `home` (or first published page / site overview).
-- **`page` (`/<slug>/index.html`):** Renders each published page's ordered `richText`, `image`, `gallery`, and `collectionView` blocks.
-- **`collectionList` (`/<collection.slug>/index.html` and `/page/<n>/index.html`):** Renders collection items with configured `listLayout` (`grid`, `list`, `masonry`), category filters, and either `show-more`, `pagination`, or `all` loading.
-- **`collectionItem` (`/<collection.routeBase>/<item.slug>/index.html`):** Renders item details, cover/galleries, fields, and previous/next item navigation.
+- **`home` (`/index.html`):** Renders the published page with slug `home` (or first published page / site overview). Multilingual: also `/<tag>/index.html` per enabled language.
+- **`page` (`/<slug>/index.html`):** Renders each published page's ordered `richText`, `image`, `gallery`, and `collectionView` blocks. Multilingual: `/<tag>/<slug>/index.html` for non-default languages.
+- **`collectionList` (`/<collection.slug>/index.html` and `/page/<n>/index.html`):** Renders collection items with configured `listLayout` (`grid`, `list`, `masonry`), category filters, and either `show-more`, `pagination`, or `all` loading. Multilingual: listing and pagination routes exist per language under `/<tag>/...`.
+- **`collectionItem` (`/<collection.routeBase>/<item.slug>/index.html`):** Renders item details, cover/galleries, fields, and previous/next item navigation. Multilingual: `/<tag>/<collection.routeBase>/<item.slug>/index.html` for non-default languages.
 
 ## Security & Trust Boundaries
 
-- **Escaped Output Only:** All text fields, titles, descriptions, alt text, and attributes are HTML-escaped in Dart (`_escapeHtml`) and Go `html/template`.
-- **Safe Links & Media:** Only validated `/media/<id>.webp` asset paths and safe URI schemes (`http`, `https`, `mailto`, `tel`, `/...`) are rendered.
+- **Escaped Output Only:** All text fields, titles, descriptions, alt text, and attributes are HTML-escaped by Go `html/template` in the embedded Hugo renderer (the only renderer).
+- **Safe Links & Media:** Only validated media asset paths (`/media/<id>.<ext>`, theme-static `/images/...` or `/assets/...`, including `.svg`) and safe URI schemes (`http`, `https`, `mailto`, `tel`, `/...`) are rendered; `..` segments are rejected.
 - **Verified Packages Only:** Remote theme bundles must pass SHA-256 verification, ZIP path-traversal checks, Hugo directory structure checks, and an isolated embedded Hugo build before activation.

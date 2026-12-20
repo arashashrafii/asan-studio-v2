@@ -63,6 +63,22 @@ class ThemeSampleService {
   static Future<String?> readGitHubAccessToken() =>
       PlatformHostSecretStore().readSecret('github.pages.token');
 
+  /// Official AsanStarter demo repository whose bilingual samples setup
+  /// already loads; GitHub theme import uses the same bilingual path.
+  static const String asanStarterRepository =
+      'arashashrafii/asan-starter-theme';
+
+  static bool isAsanStarterRepository(String? repository) {
+    if (repository == null || repository.trim().isEmpty) return false;
+    try {
+      return GitHubPagesPublisher.normalizeRepoReference(repository)
+              .toLowerCase() ==
+          asanStarterRepository;
+    } catch (_) {
+      return repository.trim().toLowerCase().endsWith(asanStarterRepository);
+    }
+  }
+
   static ContentV2? loadAllLanguageSamplesFromThemeFiles(
     Map<String, Uint8List> files, {
     required String targetLang,
@@ -135,45 +151,163 @@ class ThemeSampleService {
     }
   }
 
+  /// Merges per-language samples into one multilingual `ContentV2`
+  /// (issue #26 P2).
+  ///
+  /// Pairing is by source identity, mirroring the demo routes:
+  /// - pages pair by slug (including the `home` page);
+  /// - collections pair by listing route (`routeBase`, falling back to
+  ///   slug);
+  /// - items pair by slug within the paired collection.
+  ///
+  /// Paired variants share a `translationGroupId` (the primary variant's
+  /// id); record ids stay unique (the `-<lang>` suffix scheme is kept for
+  /// non-primary ids only when the id would otherwise collide). Variant
+  /// slugs carry NO language suffix — generation prefixes non-default
+  /// languages (P4). `language` comes from each sample's site language.
+  /// Unpaired records keep their own group. Shared `/images/...` media is
+  /// referenced per variant with its own localized alt/title; bytes are
+  /// not duplicated (media lives outside the content records).
   static ContentV2 _mergeLanguageSamples(
     Iterable<ContentV2> samples,
     String targetLang,
   ) {
-    final primary = samples.firstWhere(
+    final list = samples.toList();
+    final primary = list.firstWhere(
       (sample) => sample.site.language == targetLang,
-      orElse: () => samples.first,
+      orElse: () => list.first,
     );
-    final pages = [...primary.pages];
-    final collections = [...primary.collections];
-    final items = [...primary.items];
-    for (final sample in samples.where((sample) => !identical(sample, primary))) {
-      final collectionIds = <String, String>{};
+    final defaultTag = primary.site.defaultLanguage;
+    final enabled = <String>[defaultTag];
+    for (final sample in list) {
+      final tag = sample.site.defaultLanguage;
+      if (!enabled.contains(tag)) enabled.add(tag);
+      for (final tag2 in sample.site.effectiveEnabledLanguages) {
+        if (!enabled.contains(tag2)) enabled.add(tag2);
+      }
+    }
+
+    String tagOf(ContentV2 sample) => sample.site.defaultLanguage;
+    String collectionKey(CollectionV2 c) =>
+        c.routeBase.trim().isNotEmpty ? c.routeBase : c.slug;
+
+    // Primary records, explicitly tagged.
+    final pages = [
+      for (final p in primary.pages)
+        p.copyWith(
+          language: resolveLanguageTag(p.language, defaultTag),
+          translationGroupId: p.resolvedTranslationGroupId,
+        ),
+    ];
+    final collections = [
+      for (final c in primary.collections)
+        c.copyWith(
+          language: resolveLanguageTag(c.language, defaultTag),
+          translationGroupId: c.resolvedTranslationGroupId,
+        ),
+    ];
+    final items = [
+      for (final i in primary.items)
+        i.copyWith(
+          language: resolveLanguageTag(i.language, defaultTag),
+          translationGroupId: i.resolvedTranslationGroupId,
+        ),
+    ];
+
+    final primaryPageBySlug = {for (final p in pages) p.slug: p};
+    final primaryColByKey = {
+      for (final c in collections) collectionKey(c): c,
+    };
+    final primaryColById = {for (final c in collections) c.id: c};
+    final primaryItemByColKeySlug = <String, CollectionItemV2>{};
+    for (final item in items) {
+      final col = primaryColById[item.collectionId];
+      if (col != null) {
+        primaryItemByColKeySlug['${collectionKey(col)}|${item.slug}'] = item;
+      }
+    }
+    final usedIds = <String>{
+      for (final p in pages) p.id,
+      for (final c in collections) c.id,
+      for (final i in items) i.id,
+    };
+    String uniqueId(String candidate, String lang) {
+      if (usedIds.add(candidate)) return candidate;
+      final suffixed = '$candidate-$lang';
+      usedIds.add(suffixed);
+      return suffixed;
+    }
+
+    for (final sample in list.where((s) => !identical(s, primary))) {
+      final lang = tagOf(sample);
+      // Collections first: pages/items reference them.
+      final collectionIdMap = <String, String>{};
+      final sampleColById = {for (final c in sample.collections) c.id: c};
       for (final collection in sample.collections) {
-        final id = '${collection.id}-${sample.site.language}';
-        final slug = '${collection.slug}-${sample.site.language}';
-        collectionIds[collection.id] = id;
+        final paired = primaryColByKey[collectionKey(collection)];
+        final newId = uniqueId(collection.id, lang);
+        collectionIdMap[collection.id] = newId;
+        // A pre-set group (native bilingual sample) wins; otherwise the
+        // paired primary variant's id becomes the shared group key.
+        final presetGroup = collection.resolvedTranslationGroupId;
+        final groupId = presetGroup != collection.id
+            ? presetGroup
+            : (paired?.id ?? newId);
         collections.add(collection.copyWith(
-          id: id,
-          slug: slug,
-          routeBase: slug,
+          id: newId,
+          language: lang,
+          translationGroupId: groupId,
         ));
       }
-      for (final page in sample.pages) {
-        pages.add(page.copyWith(
-          id: '${page.id}-${sample.site.language}',
-          slug: '${page.slug}-${sample.site.language}',
-        ));
-      }
+      // Items next: page blocks may reference a selected item.
+      final itemIdMap = <String, String>{};
       for (final item in sample.items) {
+        final sampleCol = sampleColById[item.collectionId];
+        final pairedColId = collectionIdMap[item.collectionId];
+        final paired = sampleCol == null
+            ? null
+            : primaryItemByColKeySlug[
+                '${collectionKey(sampleCol)}|${item.slug}'];
+        final newId = uniqueId(item.id, lang);
+        itemIdMap[item.id] = newId;
+        final presetGroup = item.resolvedTranslationGroupId;
         items.add(item.copyWith(
-          id: '${item.id}-${sample.site.language}',
-          collectionId: collectionIds[item.collectionId] ?? item.collectionId,
-          slug: '${item.slug}-${sample.site.language}',
+          id: newId,
+          collectionId: pairedColId ?? item.collectionId,
+          language: lang,
+          translationGroupId:
+              presetGroup != item.id ? presetGroup : (paired?.id ?? newId),
+        ));
+      }
+      // Pages last, rewriting block references into this variant's ids.
+      for (final page in sample.pages) {
+        final paired = primaryPageBySlug[page.slug];
+        final newId = uniqueId(page.id, lang);
+        final blocks = page.blocks.map((block) {
+          if (block is CollectionViewPageBlock) {
+            return block.copyWith(
+              collectionId:
+                  collectionIdMap[block.collectionId] ?? block.collectionId,
+              itemId: block.itemId == null
+                  ? null
+                  : (itemIdMap[block.itemId] ?? block.itemId),
+            );
+          }
+          return block;
+        }).toList();
+        final presetGroup = page.resolvedTranslationGroupId;
+        pages.add(page.copyWith(
+          id: newId,
+          blocks: blocks,
+          language: lang,
+          translationGroupId:
+              presetGroup != page.id ? presetGroup : (paired?.id ?? newId),
         ));
       }
     }
+
     return ContentV2(
-      site: primary.site,
+      site: primary.site.copyWith(enabledLanguages: enabled),
       pages: pages,
       collections: collections,
       items: items,
@@ -222,7 +356,25 @@ class ThemeSampleService {
       phone: (siteMap['phone'] as String? ?? '').trim(),
       language: targetLang ?? (siteMap['language'] as String? ?? (isFa ? 'fa' : 'en')),
       direction: isFa ? 'rtl' : (siteMap['direction'] as String? ?? 'ltr'),
+      logo: (siteMap['logo'] as String? ?? '').trim(),
+      favicon: ((siteMap['favicon'] as String?) ?? (siteMap['icon'] as String?) ?? '').trim(),
     );
+
+    // Contract nav titles (short labels) may differ from page/collection
+    // titles and headings; preserve them so generated navigation matches
+    // the demo (e.g. nav "Projects" vs listing heading "Sample Projects").
+    final navMap = (json['nav'] as Map<String, dynamic>?) ?? const {};
+    final navHomeTitle = (navMap['homeTitle'] as String? ?? '').trim();
+    final navTitlesBySlug = <String, String>{};
+    for (final entry in (navMap['pages'] as List<dynamic>? ?? const [])) {
+      if (entry is Map<String, dynamic>) {
+        final navSlug = _cleanSlug(entry['slug'] as String? ?? '');
+        final navTitle = (entry['title'] as String? ?? '').trim();
+        if (navSlug.isNotEmpty && navTitle.isNotEmpty) {
+          navTitlesBySlug[navSlug] = navTitle;
+        }
+      }
+    }
 
     final pages = <PageV2>[];
     final collections = <CollectionV2>[];
@@ -275,17 +427,59 @@ class ThemeSampleService {
           label: isFa ? 'توضیحات' : 'Description',
           format: 'plain',
         ));
+        // Preserve item `link` fields (e.g. demo "Back to Sample Projects")
+        // when any item route under this collection declares one.
+        final hasLinkField = routes.entries.any((itemEntry) {
+          final itemVal = itemEntry.value as Map<String, dynamic>? ?? {};
+          final itemTrimmed = itemEntry.key.replaceAll(RegExp(r'^/+|/+$'), '');
+          final itemParts = itemTrimmed
+              .split('/')
+              .where((s) => s != 'fa' && s.isNotEmpty)
+              .toList();
+          if (itemParts.length < 2 ||
+              itemParts[itemParts.length - 2] != colSlug) {
+            return false;
+          }
+          return (itemVal['fields'] as List<dynamic>? ?? const [])
+              .whereType<Map<String, dynamic>>()
+              .any((f) => f['kind'] == 'link');
+        });
+        if (hasLinkField) {
+          fields.add(CollectionFieldV2(
+            id: 'fld-link',
+            type: 'link',
+            label: isFa ? 'لینک' : 'Link',
+          ));
+        }
 
+        final routeTitle = (val['title'] as String? ?? '').trim();
+        final routeHeading = (val['heading'] as String? ?? '').trim();
+        final collectionName = routeTitle.isNotEmpty
+            ? routeTitle
+            : (routeHeading.isNotEmpty
+                  ? routeHeading
+                  : (isFa ? 'نمونه‌ها' : 'Projects'));
+        final navTitle = navTitlesBySlug[colSlug];
         collections.add(CollectionV2(
           id: colId,
           slug: colSlug,
-          name: (val['heading'] as String? ?? val['title'] as String? ?? (isFa ? 'نمونه‌ها' : 'Projects')).trim(),
+          name: collectionName,
           kind: listing['kind'] as String? ?? 'content',
           listLayout: listing['listLayout'] as String? ?? 'grid',
           loading: listing['loading'] as String? ?? 'show-more',
           pageSize: (listing['pageSize'] as num?)?.toInt() ?? 6,
           routeBase: colSlug,
           fields: fields,
+          navTitle: (navTitle != null &&
+                  navTitle.isNotEmpty &&
+                  navTitle != collectionName)
+              ? navTitle
+              : null,
+          heading: (routeHeading.isNotEmpty && routeHeading != collectionName)
+              ? routeHeading
+              : null,
+          language: site.language,
+          translationGroupId: colId,
         ));
       }
     }
@@ -307,6 +501,7 @@ class ThemeSampleService {
           final itemTitle = (val['heading'] as String? ?? val['title'] as String? ?? itemSlug).trim();
           final coverSrc = (val['coverImage']?['src'] as String?)?.trim();
           final coverAlt = (val['coverImage']?['alt'] as String?)?.trim();
+          final coverTitle = (val['coverImage']?['title'] as String?)?.trim();
           final manualDesc = (val['manualDescription'] as String? ?? val['description'] as String? ?? '').trim();
 
           final values = <String, dynamic>{};
@@ -329,6 +524,12 @@ class ThemeSampleService {
               values['fld-date'] = f['value'] as String? ?? '2026';
             } else if (kind == 'plain') {
               values['fld-body'] = f['value'] as String? ?? '';
+            } else if (kind == 'link') {
+              final href = (f['href'] as String? ?? '').trim();
+              final label = (f['label'] as String? ?? href).trim();
+              if (href.isNotEmpty) {
+                values['fld-link'] = {'href': href, 'label': label};
+              }
             }
           }
 
@@ -339,10 +540,21 @@ class ThemeSampleService {
             published: true,
             title: itemTitle,
             coverImage: coverSrc != null && coverSrc.isNotEmpty
-                ? MediaRef(src: coverSrc, alt: coverAlt ?? itemTitle)
+                ? MediaRef(
+                    src: coverSrc,
+                    alt: coverAlt ?? itemTitle,
+                    title: (coverTitle != null && coverTitle.isNotEmpty)
+                        ? coverTitle
+                        : null,
+                  )
                 : null,
             description: DescriptionV2(source: 'manual', value: manualDesc),
             values: values,
+            eyebrow: (val['eyebrow'] as String?)?.trim().isNotEmpty == true
+                ? (val['eyebrow'] as String).trim()
+                : null,
+            language: site.language,
+            translationGroupId: 'item-$itemSlug',
           ));
         }
       }
@@ -361,13 +573,38 @@ class ThemeSampleService {
 
       final slug = parts.isEmpty ? 'home' : parts.first;
       final isHome = slug == 'home';
-      if (isHome && val['hasHomePage'] == false) {
-        continue;
-      }
+      // Preserve the demo home route even when the contract marks it
+      // `hasHomePage: false` (hero + fallback collection): the hero title
+      // becomes the home page title and the fallback collection becomes a
+      // collection-view block below, so renaming the site during setup can
+      // never silently lose the home/hero again.
       final pageId = 'page-$slug';
       final pageTitle = isHome
           ? (val['heroTitle'] as String? ?? val['title'] as String? ?? (isFa ? 'خانه' : 'Home')).trim()
           : (val['pageTitle'] as String? ?? val['title'] as String? ?? slug).trim();
+      final routeTitle = (val['title'] as String? ?? '').trim();
+      final pageNavTitle = isHome
+          ? (navHomeTitle.isNotEmpty
+                ? navHomeTitle
+                : (isFa ? 'خانه' : 'Home'))
+          : (navTitlesBySlug[slug] ??
+                ((routeTitle.isNotEmpty && routeTitle != pageTitle)
+                    ? routeTitle
+                    : null));
+      final heroImageRaw = (val['heroImage'] ?? val['image'])
+          as Map<String, dynamic>?;
+      final heroImageSrc = (heroImageRaw?['src'] as String?)?.trim();
+      final heroImage =
+          (heroImageSrc != null && heroImageSrc.isNotEmpty)
+          ? MediaRef(
+              src: heroImageSrc,
+              alt: (heroImageRaw?['alt'] as String?)?.trim() ?? '',
+              title: (heroImageRaw?['title'] as String?)?.trim().isNotEmpty ==
+                      true
+                  ? (heroImageRaw?['title'] as String).trim()
+                  : null,
+            )
+          : null;
       final pageDesc = (val['manualDescription'] as String? ?? val['description'] as String? ?? '').trim();
 
       final blocks = <PageBlockV2>[];
@@ -387,11 +624,13 @@ class ThemeSampleService {
         final targetColSlug = (fc['collectionSlug'] as String? ?? 'projects').trim();
         final matchedCol = collections.where((c) => c.slug == targetColSlug).firstOrNull;
         if (matchedCol != null) {
+          final fcHeading = (fc['collectionName'] as String? ?? '').trim();
           blocks.add(CollectionViewPageBlock(
             placementId: 'blk-home-collection',
             collectionId: matchedCol.id,
             view: fc['listLayout'] as String? ?? 'grid',
             limit: 6,
+            heading: fcHeading.isNotEmpty ? fcHeading : null,
           ));
         }
       }
@@ -427,6 +666,14 @@ class ThemeSampleService {
         published: true,
         description: DescriptionV2(source: 'manual', value: pageDesc),
         blocks: blocks,
+        navTitle: (pageNavTitle != null &&
+                pageNavTitle.isNotEmpty &&
+                pageNavTitle != pageTitle)
+            ? pageNavTitle
+            : null,
+        heroImage: heroImage,
+        language: site.language,
+        translationGroupId: pageId,
       ));
     }
 

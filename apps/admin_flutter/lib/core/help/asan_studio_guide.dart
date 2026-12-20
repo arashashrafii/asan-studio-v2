@@ -44,7 +44,7 @@ class AsanStudioGuide {
       title: '4. AI Content, Page, Theme & Help Assistant',
       body:
           'Click any sparkle (AI) button next to text fields, rich-text editors, image captions, pages, collections, or themes to draft copy, import raw lists into collections, generate SVG illustrations stored locally in /media/, or ask questions about Asan Studio. '
-          'Signing in with your Google email is requested only when you tap an AI feature or quick publish.',
+          'To use AI features, save your own Gemini API key: create one in Google AI Studio, copy it, paste it here and save. Signing in with Google is requested only for quick publishing.',
     ),
     AsanGuideSection(
       id: 'preview-export-publish',
@@ -86,7 +86,7 @@ class AsanStudioGuide {
       title: '۴. هوش مصنوعی برای نگارش، تصویرسازی و راهنمایی',
       body:
           'در کنار فیلدهای متنی، ویرایشگر صفحه، مدیریت تصاویر، ساخت صفحه، ساخت کالکشن و بخش راهنما دکمه ستاره‌دار هوش مصنوعی قرار دارد. '
-          'می‌توانید متن بنویسید، داده‌های خام را به کالکشن و آیتم تبدیل کنید، تصویر برداری بسازید یا درباره هر بخش آسان استودیو بپرسید. ورود با حساب گوگل فقط هنگام کلیک روی امکانات هوش مصنوعی یا انتشار سریع درخواست می‌شود.',
+          'می‌توانید متن بنویسید، داده‌های خام را به کالکشن و آیتم تبدیل کنید، تصویر برداری بسازید یا درباره هر بخش آسان استودیو بپرسید. برای استفاده از امکانات هوش مصنوعی، کلید API جمینای خودتان را ذخیره کنید: در Google AI Studio یک کلید بسازید، آن را کپی کنید و اینجا بچسبانید و ذخیره کنید. ورود با حساب گوگل فقط برای انتشار سریع درخواست می‌شود.',
     ),
     AsanGuideSection(
       id: 'preview-export-publish',

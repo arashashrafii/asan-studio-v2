@@ -27,7 +27,7 @@ class PublishingController {
       status: 'active',
       supportsAlternativePath: true,
       notes: [
-        'Connect via OAuth, API Token, or Google username managed fallback.',
+        'Connect with a scoped API Token, or Google username managed fallback.',
       ],
     ),
     PublishProviderInfo(
@@ -130,7 +130,6 @@ class PublishingController {
   String? progressMessage;
   String? lastError;
   String? lastFailedAction;
-  bool hasPendingCloudflareAuth = false;
   bool hasPendingGitHubAuth = false;
   bool _hasBuildFiles = false;
 
@@ -166,8 +165,6 @@ class PublishingController {
     return 'site-$suffix';
   }
 
-  Stream<String> get cloudflareIncomingCallbacks =>
-      api.cloudflareIncomingCallbacks;
   Stream<String> get gitHubIncomingCallbacks =>
       gitHubOAuth.incomingCallbacks;
 
@@ -250,18 +247,6 @@ class PublishingController {
     } catch (_) {}
   }
 
-  Future<void> _refreshPendingAuthFlag() async {
-    if (isCloudflareConnected) {
-      hasPendingCloudflareAuth = false;
-      return;
-    }
-    try {
-      hasPendingCloudflareAuth = await api.hasPendingCloudflareAuth();
-    } catch (_) {
-      hasPendingCloudflareAuth = false;
-    }
-  }
-
   Future<void> _refreshPendingGitHubAuthFlag() async {
     if (isGitHubConnected) {
       hasPendingGitHubAuth = false;
@@ -326,11 +311,9 @@ class PublishingController {
     try {
       cloudflareStatus = await api.getCloudflareStatus();
       if (cloudflareStatus?.authenticated == true) {
-        hasPendingCloudflareAuth = false;
         cloudflareProjects = await api.getCloudflareProjects();
       } else {
         cloudflareProjects = const [];
-        await _refreshPendingAuthFlag();
       }
     } catch (e) {
       if (e is ApiException && e.statusCode == 401) {
@@ -339,33 +322,10 @@ class PublishingController {
           connectionState: 'disconnected',
         );
         cloudflareProjects = const [];
-        await _refreshPendingAuthFlag();
       }
       lastError = e.toString();
       lastFailedAction = 'refresh';
       rethrow;
-    }
-  }
-
-  Future<void> connectCloudflare() async {
-    clearError();
-    progressMessage = 'Opening secure Cloudflare login in browser...';
-    try {
-      await api.connectCloudflare();
-      await loadCloudflareState();
-      if (cloudflareStatus?.authenticated != true) {
-        throw const ApiException(
-          'Login returned, but no active Cloudflare account was verified.',
-        );
-      }
-      hasPendingCloudflareAuth = false;
-    } catch (e) {
-      lastError = e.toString();
-      lastFailedAction ??= 'connect';
-      await _refreshPendingAuthFlag();
-      rethrow;
-    } finally {
-      progressMessage = null;
     }
   }
 
@@ -380,7 +340,6 @@ class PublishingController {
           'Token verified, but no active Cloudflare account was found.',
         );
       }
-      hasPendingCloudflareAuth = false;
     } catch (e) {
       lastError = e.toString();
       lastFailedAction = 'connect_token';
@@ -388,34 +347,6 @@ class PublishingController {
     } finally {
       progressMessage = null;
     }
-  }
-
-  Future<void> completeCloudflareCallback(String callbackUrl) async {
-    clearError();
-    progressMessage = 'Completing Cloudflare verification...';
-    try {
-      await api.completeCloudflareCallback(callbackUrl);
-      await loadCloudflareState();
-      if (cloudflareStatus?.authenticated != true) {
-        throw const ApiException(
-          'Callback verified, but no active Cloudflare account was confirmed.',
-        );
-      }
-      hasPendingCloudflareAuth = false;
-    } catch (e) {
-      lastError = e.toString();
-      lastFailedAction = 'connect';
-      await _refreshPendingAuthFlag();
-      rethrow;
-    } finally {
-      progressMessage = null;
-    }
-  }
-
-  Future<void> cancelPendingCloudflareAuth() async {
-    await api.cancelPendingCloudflareAuth();
-    hasPendingCloudflareAuth = false;
-    clearError();
   }
 
   Future<void> disconnectCloudflare() async {
@@ -429,7 +360,6 @@ class PublishingController {
         connectionState: 'disconnected',
       );
       cloudflareProjects = const [];
-      hasPendingCloudflareAuth = false;
       if (lastPublishResult?.providerId == 'cloudflare-pages' ||
           lastPublishResult?.providerId == null) {
         lastPublishResult = null;

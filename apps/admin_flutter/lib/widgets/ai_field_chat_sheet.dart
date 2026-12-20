@@ -502,22 +502,22 @@ class _AiFieldChatDialogState extends State<_AiFieldChatDialog> {
           DropdownButtonFormField<String>(
             initialValue: _imageStyle,
             decoration: InputDecoration(labelText: l10n.t('ai.imageStyleLabel')),
-            items: const [
+            items: [
               DropdownMenuItem(
                 value: 'editorial illustration',
-                child: Text('Editorial Illustration'),
+                child: Text(l10n.t('ai.imageStyleEditorial')),
               ),
               DropdownMenuItem(
                 value: 'minimalist architectural',
-                child: Text('Minimalist Architectural'),
+                child: Text(l10n.t('ai.imageStyleMinimalist')),
               ),
               DropdownMenuItem(
                 value: 'warm fine-art botanical',
-                child: Text('Fine-Art Botanical'),
+                child: Text(l10n.t('ai.imageStyleBotanical')),
               ),
               DropdownMenuItem(
                 value: 'modern geometric poster',
-                child: Text('Modern Geometric'),
+                child: Text(l10n.t('ai.imageStyleGeometric')),
               ),
             ],
             onChanged: _loading

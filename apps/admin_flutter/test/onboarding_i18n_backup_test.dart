@@ -235,6 +235,14 @@ void main() {
         publishing: publishing,
         aiService: AiAssistantService(
           secretStore: _MemorySecretStore(),
+          // Fake Hugo builder seam: AI theme validation requires the
+          // embedded engine, which returns null under FLUTTER_TEST (there
+          // is no Pure-Dart renderer anymore).
+          hugoBuilder:
+              (contentJson, media, {String themeId = 'asan-starter'}) async => {
+                'index.html':
+                    Uint8List.fromList(utf8.encode(contentJson)),
+              },
           httpClient: aiHttpClient ??
               MockClient((req) async {
                 if (req.url.path == '/api/ai/status') {

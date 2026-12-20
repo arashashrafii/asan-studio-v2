@@ -1,5 +1,5 @@
 import 'package:asan_studio/services/personal_site_sample.dart';
-import 'package:asan_studio/services/static_site_generator.dart';
+import 'package:asan_studio/services/media_reference_collector.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -16,7 +16,7 @@ void main() {
 
       final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
       final assets = manifest.listAssets().toSet();
-      final media = StaticSiteGenerator.collectReferencedMedia(sample);
+      final media = MediaReferenceCollector.collectReferencedMedia(sample);
       expect(media, isNotEmpty);
       for (final src in media.where((src) => src.startsWith('/media/'))) {
         expect(assets, contains('assets/sample_media/${src.substring(7)}'));

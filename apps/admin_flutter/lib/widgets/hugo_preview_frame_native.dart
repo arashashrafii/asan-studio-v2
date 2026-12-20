@@ -146,7 +146,7 @@ class _HugoPreviewFrameState extends State<HugoPreviewFrame> {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(StudioSpacing.xl),
-          child: Text('Hugo preview error: $_error'),
+          child: Text(l10n.tf('preview.hugoError', {'error': '$_error'})),
         ),
       );
     }

@@ -837,8 +837,11 @@ void main() {
           httpClient: MockClient((_) async => http.Response('[]', 200)),
           store: store,
           localThemeLister: () async => const [bundledAsanStarterTheme],
+          // Echo the content JSON so the preview built through the Hugo
+          // seam below contains the edited item title (there is no
+          // Pure-Dart renderer anymore).
           hugoBuilder: (contentJson, media, {String themeId = 'asan-starter'}) async => {
-            'index.html': Uint8List.fromList(utf8.encode('<html>$themeId</html>')),
+            'index.html': Uint8List.fromList(utf8.encode(contentJson)),
           },
         );
         final controller = StudioController(

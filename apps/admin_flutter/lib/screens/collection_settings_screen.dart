@@ -61,7 +61,11 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final data = widget.controller.content;
-    final collection = widget.controller.findCollection(widget.collectionId);
+    // Issue #26 P3: a group opened from any variant shows the
+    // editing-language variant when one exists.
+    final collection = widget.controller.resolveCollectionForEditing(
+      widget.collectionId,
+    );
     if (data == null || collection == null) {
       return StudioEmptyState(
         icon: Icons.collections_bookmark_outlined,
@@ -96,6 +100,16 @@ class _CollectionSettingsScreenState extends State<CollectionSettingsScreen> {
               TextFormField(
                 key: ValueKey('col_name_${collection.id}'),
                 initialValue: collection.name,
+                textDirection:
+                    directionForLanguage(
+                          resolveLanguageTag(
+                            collection.language,
+                            data.defaultLanguage,
+                          ),
+                        ) ==
+                        'rtl'
+                    ? TextDirection.rtl
+                    : TextDirection.ltr,
                 decoration: InputDecoration(
                   labelText: l10n.t('collections.nameLabel'),
                 ),

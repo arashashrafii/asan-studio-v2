@@ -25,7 +25,6 @@ func newWebRelayServer(rootDir string, githubTransport http.RoundTripper) http.H
 
 	mux := http.NewServeMux()
 	mux.Handle("/api/cloudflare-pages/", cloudflarePagesProxy(http.DefaultTransport))
-	mux.Handle("/api/cloudflare-oauth/", cloudflareOAuthProxy(http.DefaultTransport))
 	mux.Handle("/api/github-device/", githubDeviceRelay(githubTransport))
 	mux.Handle("/api/arvan-s3/", arvanS3Proxy(http.DefaultTransport))
 	mux.Handle("/api/publish/ftp", handleFtpPublish())
