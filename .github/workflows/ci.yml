@@ -59,6 +59,9 @@ jobs:
         working-directory: apps/admin_flutter
         run: dart run tool/configure_runners.dart web
 
+      - name: Install Chrome for offline browser test
+        uses: browser-actions/setup-chrome@v1
+
       - name: Analyze, test, and build Flutter Web
         working-directory: apps/admin_flutter
         run: |
@@ -66,3 +69,5 @@ jobs:
           flutter analyze --no-fatal-infos
           flutter test --dart-define=ASAN_PUBLIC_CI=true
           flutter build web --release --no-web-resources-cdn
+          cd ../..
+          npm run test:web-offline

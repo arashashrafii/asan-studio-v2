@@ -8,6 +8,15 @@ const flags = { O_WRONLY: 1, O_RDWR: 2, O_CREAT: 64, O_EXCL: 128,
 function memoryFileSystem() {
   BrowserFS.initialize(new BrowserFS.FileSystem.InMemory());
   const fs = BrowserFS.BFSRequire('fs');
+  const originalMkdirSync = fs.mkdirSync.bind(fs);
+  fs.mkdirSync = (path, options) => {
+    try {
+      return originalMkdirSync(path, options);
+    } catch (error) {
+      if (error.code === 'EEXIST' && fs.statSync(path).isDirectory()) return;
+      throw error;
+    }
+  };
   const directories = new Map();
   let directoryDescriptor = 1000000;
 
@@ -203,6 +212,16 @@ function collectFiles(fs, root, relative = '') {
   });
 }
 
+function removeTree(fs, path) {
+  if (!fs.existsSync(path)) return;
+  if (fs.statSync(path).isDirectory()) {
+    for (const name of fs.readdirSync(path)) removeTree(fs, `${path}/${name}`);
+    fs.rmdirSync(path);
+  } else {
+    fs.unlinkSync(path);
+  }
+}
+
 let queue = Promise.resolve();
 self.onmessage = ({ data }) => {
   queue = queue.then(async () => {
@@ -217,15 +236,18 @@ self.onmessage = ({ data }) => {
         return;
       }
       const fs = memoryFileSystem();
-      fs.mkdirSync('/tmp');
-      fs.mkdirSync('/site');
-      fs.mkdirSync('/site/public');
-      fs.mkdirSync('/site/public/media');
-      fs.writeFileSync('/site/content.json', content);
+      const siteRoot = `/site-${id}`;
+      if (!fs.existsSync('/tmp')) fs.mkdirSync('/tmp');
+      fs.mkdirSync(siteRoot);
+      fs.mkdirSync(`${siteRoot}/public`);
+      fs.mkdirSync(`${siteRoot}/public/media`);
+      fs.writeFileSync(`${siteRoot}/content.json`, content);
       if (typeof themeId === 'string' && themeId.trim()) {
-        fs.writeFileSync('/site/theme.txt', themeId.trim());
+        fs.writeFileSync(`${siteRoot}/theme.txt`, themeId.trim());
       }
-      if (themeBundle && themeBundle.length) fs.writeFileSync('/site/theme.zip', Buffer.from(themeBundle));
+      if (themeBundle && themeBundle.length) {
+        fs.writeFileSync(`${siteRoot}/theme.zip`, Buffer.from(themeBundle));
+      }
       for (const [path, bytes] of media) {
         const isStagedAsset =
           (/^(\/media\/|\/images\/|\/assets\/)[a-zA-Z0-9_.\-/]+$/.test(path) ||
@@ -234,16 +256,17 @@ self.onmessage = ({ data }) => {
             path === '/favicon.ico') &&
           !path.includes('..');
         if (isStagedAsset) {
-          fs.mkdirSync('/site/public' + path.substring(0, path.lastIndexOf('/')), { recursive: true });
-          fs.writeFileSync('/site/public' + path, Buffer.from(bytes));
+          fs.mkdirSync(siteRoot + '/public' + path.substring(0, path.lastIndexOf('/')), { recursive: true });
+          fs.writeFileSync(siteRoot + '/public' + path, Buffer.from(bytes));
         }
       }
-      const exitCode = await runHugoWasm(module, ['hugo', '/site']);
-      if (fs.existsSync('/site/error.txt')) {
-        throw new Error(fs.readFileSync('/site/error.txt', 'utf8'));
+      const exitCode = await runHugoWasm(module, ['hugo', siteRoot]);
+      if (fs.existsSync(`${siteRoot}/error.txt`)) {
+        throw new Error(fs.readFileSync(`${siteRoot}/error.txt`, 'utf8'));
       }
       if (exitCode !== 0) throw new Error(`Hugo exited with code ${exitCode}`);
-      const files = collectFiles(fs, '/site/output');
+      const files = collectFiles(fs, `${siteRoot}/output`);
+      removeTree(fs, siteRoot);
       postMessage({ id, files }, files.map(([, bytes]) => bytes.buffer));
     } catch (error) {
       postMessage({ id, error: String(error) });
