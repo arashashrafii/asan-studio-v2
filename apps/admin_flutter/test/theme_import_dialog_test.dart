@@ -59,8 +59,7 @@ class _FakeGitHubOAuthBridge implements GitHubOAuthBridge {
   Future<String> launchAuthorization({
     required String authUrl,
     required String expectedState,
-  }) async =>
-      throw StateError('not used in tests');
+  }) async => throw StateError('not used in tests');
 
   @override
   Future<String?> takePendingCallback() async => null;
@@ -149,9 +148,12 @@ void main() {
       httpClient: MockClient((_) async => http.Response('[]', 200)),
       store: store,
       localThemeLister: () async => const [bundledAsanStarterTheme],
-      hugoBuilder: (contentJson, media, {String themeId = 'asan-starter'}) async => {
-        'index.html': Uint8List.fromList(utf8.encode('<html>$themeId</html>')),
-      },
+      hugoBuilder:
+          (contentJson, media, {String themeId = 'asan-starter'}) async => {
+            'index.html': Uint8List.fromList(
+              utf8.encode('<html>$themeId</html>'),
+            ),
+          },
     );
     final controller = StudioController(
       store: store,
@@ -210,7 +212,10 @@ void main() {
       await Future<void>.delayed(Duration.zero);
     });
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('custom_theme_import_dialog')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('custom_theme_import_dialog')),
+      findsOneWidget,
+    );
   }
 
   testWidgets(
@@ -226,10 +231,13 @@ void main() {
       await openImportDialog(tester, controller);
 
       expect(controller.gitHubOAuthStatus?.configured, isFalse);
-      expect(find.byKey(const ValueKey('github_import_signin_unavailable')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('github_source_signin_unavailable')),
+        findsOneWidget,
+      );
       expect(find.text(_signInUnavailableEn), findsOneWidget);
       // The dead-end sign-in button must not be offered in this build.
-      expect(find.byKey(const ValueKey('github_import_oauth_btn')), findsNothing);
+      expect(find.byKey(const ValueKey('gh_oauth_signin_btn')), findsNothing);
       // No raw developer build instruction anywhere in the dialog.
       expect(find.textContaining('GITHUB_OAUTH_CLIENT_ID'), findsNothing);
       expect(find.textContaining('configured local build'), findsNothing);
@@ -258,9 +266,12 @@ void main() {
     await openImportDialog(tester, controller);
 
     expect(controller.gitHubOAuthStatus?.configured, isTrue);
-    expect(find.byKey(const ValueKey('github_import_signin_unavailable')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('github_source_signin_unavailable')),
+      findsNothing,
+    );
     final button = tester.widget<OutlinedButton>(
-      find.byKey(const ValueKey('github_import_oauth_btn')),
+      find.byKey(const ValueKey('gh_oauth_signin_btn')),
     );
     expect(button.onPressed, isNotNull);
     // Hint must not claim sign-in is required for public repositories.
@@ -290,7 +301,10 @@ void main() {
       await tester.pumpAndSettle();
 
       // Dialog closed with a successful import.
-      expect(find.byKey(const ValueKey('custom_theme_import_dialog')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('custom_theme_import_dialog')),
+        findsNothing,
+      );
       expect(controller.selectedTheme.id, 'public-theme');
       expect(controller.selectedTheme.name, 'Public Theme');
 
@@ -301,10 +315,7 @@ void main() {
         paths,
         contains('/repos/public-owner/public-theme/git/trees/main'),
       );
-      expect(
-        paths.where((p) => p.contains('/git/blobs/')),
-        hasLength(3),
-      );
+      expect(paths.where((p) => p.contains('/git/blobs/')), hasLength(3));
       expect(
         requests.every((r) => r.headers['authorization'] == null),
         isTrue,
@@ -337,7 +348,10 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('github_import_submit_btn')));
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('custom_theme_import_dialog')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('custom_theme_import_dialog')),
+        findsOneWidget,
+      );
       expect(find.text(_privateRepoAccessEn), findsOneWidget);
       expect(find.textContaining('Exception:'), findsNothing);
       expect(find.textContaining('404'), findsNothing);

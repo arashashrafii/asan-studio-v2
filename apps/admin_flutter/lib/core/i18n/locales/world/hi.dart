@@ -909,4 +909,14 @@ const Map<String, String> hiStrings = {
       'इस खाते के लिए कोई रिपॉज़िटरी नहीं मिली। अपनी साइट का बैकअप लेने के लिए नीचे एक निजी रिपॉज़िटरी बनाएँ।',
   'githubSource.backupRepoUnusable':
       '"{repo}" का उपयोग बैकअप के लिए नहीं किया जा सकता। ऐसी निजी रिपॉज़िटरी चुनें जिसमें आपके पास लिखने की अनुमति हो, या नीचे एक बनाएँ।',
+  'githubSource.repoScopeWarning':
+      'GitHub OAuth ऐप को repo स्कोप नहीं मिला। हो सकता है कि निजी रिपॉज़िटरी न दिखें। फिर से कनेक्ट करें और रिपॉज़िटरी की पहुँच मंज़ूर करें।',
+  'githubSource.ssoWarning':
+      'GitHub ने संगठन के SSO प्रतिबंधों की सूचना दी है। संगठन की रिपॉज़िटरी देखने के लिए SSO पहुँच मंज़ूर करें।',
+  'githubSource.appNotInstalledWarning':
+      'इस खाते में Asan Studio का GitHub ऐप इंस्टॉल नहीं है। ऐप इंस्टॉल करें, रिपॉज़िटरी की पहुँच दें और सूची रीफ़्रेश करें। GitHub App टोकन OAuth के repo स्कोप का इस्तेमाल नहीं करते।',
+  'githubSource.appInstallationUnverifiedWarning':
+      'GitHub ऐप का इंस्टॉलेशन सत्यापित नहीं कर सका। जाँचें कि ऐप इस खाते में इंस्टॉल है और उसे Metadata पढ़ने तथा Contents लिखने की अनुमति है।',
+  'githubSource.appRepositoryAccessWarning':
+      'GitHub ऐप को लिखने की अनुमति वाली कोई निजी रिपॉज़िटरी नहीं दिख रही। इंस्टॉलेशन में चुनी गई रिपॉज़िटरी जाँचें और Metadata पढ़ने तथा Contents लिखने की अनुमति दें।',
 };

@@ -916,4 +916,14 @@ const Map<String, String> bnStrings = {
       'এই অ্যাকাউন্টের জন্য কোনো রিপোজিটরি পাওয়া যায়নি। সাইট ব্যাকআপ করতে নিচে একটি প্রাইভেট রিপোজিটরি তৈরি করুন।',
   'githubSource.backupRepoUnusable':
       '"{repo}" ব্যাকআপের জন্য ব্যবহার করা যাবে না। এমন একটি প্রাইভেট রিপোজিটরি বেছে নিন যেখানে আপনার লেখার অনুমতি আছে, অথবা নিচে একটি তৈরি করুন।',
+  'githubSource.repoScopeWarning':
+      'GitHub OAuth অ্যাপ repo স্কোপ পায়নি। ব্যক্তিগত রিপোজিটরি দেখা নাও যেতে পারে। আবার সংযোগ করে রিপোজিটরি অ্যাক্সেস অনুমোদন করুন।',
+  'githubSource.ssoWarning':
+      'GitHub সংস্থার SSO সীমাবদ্ধতা জানিয়েছে। সংস্থার রিপোজিটরি দেখতে SSO অ্যাক্সেস অনুমোদন করুন।',
+  'githubSource.appNotInstalledWarning':
+      'এই অ্যাকাউন্টে Asan Studio GitHub অ্যাপ ইনস্টল করা নেই। অ্যাপটি ইনস্টল করে রিপোজিটরি অ্যাক্সেস দিন এবং তালিকা রিফ্রেশ করুন। GitHub App টোকেন OAuth repo স্কোপ ব্যবহার করে না।',
+  'githubSource.appInstallationUnverifiedWarning':
+      'GitHub অ্যাপটির ইনস্টলেশন যাচাই করতে পারেনি। এই অ্যাকাউন্টে অ্যাপটি ইনস্টল আছে এবং Metadata পড়ার ও Contents লেখার অনুমতি আছে কিনা দেখুন।',
+  'githubSource.appRepositoryAccessWarning':
+      'GitHub App লেখার অনুমতিসহ কোনো ব্যক্তিগত রিপোজিটরি দেখতে পাচ্ছে না। ইনস্টলেশনে নির্বাচিত রিপোজিটরিগুলি যাচাই করে Metadata পড়ার ও Contents লেখার অনুমতি দিন।',
 };

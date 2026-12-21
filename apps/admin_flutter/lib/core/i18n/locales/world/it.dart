@@ -968,4 +968,14 @@ const Map<String, String> itStrings = {
       'Nessun repository trovato per questo account. Crea un repository privato qui sotto per eseguire il backup del sito.',
   'githubSource.backupRepoUnusable':
       '"{repo}" non può essere usato per il backup. Scegli un repository privato con accesso in scrittura o creane uno qui sotto.',
+  'githubSource.repoScopeWarning':
+      'L’app OAuth di GitHub non ha ricevuto l’ambito repo. Alcuni repository privati potrebbero non comparire. Ricollega l’account e autorizza l’accesso ai repository.',
+  'githubSource.ssoWarning':
+      'GitHub segnala restrizioni SSO dell’organizzazione. Autorizza l’accesso tramite SSO per visualizzare i repository dell’organizzazione.',
+  'githubSource.appNotInstalledWarning':
+      'L’app GitHub di Asan Studio non è installata per questo account. Installala, concedi l’accesso ai repository e aggiorna l’elenco. I token GitHub App non usano l’ambito OAuth repo.',
+  'githubSource.appInstallationUnverifiedWarning':
+      'GitHub non ha potuto verificare l’installazione. Controlla che l’app sia installata per questo account e abbia i permessi di lettura di Metadata e scrittura di Contents.',
+  'githubSource.appRepositoryAccessWarning':
+      'L’app GitHub non vede repository privati con accesso in scrittura. Controlla i repository selezionati per l’installazione e autorizza la lettura di Metadata e la scrittura di Contents.',
 };

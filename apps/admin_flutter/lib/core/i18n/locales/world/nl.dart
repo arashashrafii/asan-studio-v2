@@ -933,4 +933,14 @@ const Map<String, String> nlStrings = {
       'Geen repositories gevonden voor dit account. Maak hieronder een privérepository om je site te back-uppen.',
   'githubSource.backupRepoUnusable':
       '"{repo}" kan niet voor back-ups worden gebruikt. Kies een privérepository met schrijfrechten of maak er hieronder een.',
+  'githubSource.repoScopeWarning':
+      'De GitHub OAuth-app heeft de scope repo niet gekregen. Privérepository’s kunnen ontbreken. Maak opnieuw verbinding en geef toegang tot de repository’s.',
+  'githubSource.ssoWarning':
+      'GitHub meldt SSO-beperkingen van de organisatie. Autoriseer SSO-toegang om de repository’s van de organisatie te zien.',
+  'githubSource.appNotInstalledWarning':
+      'De GitHub-app van Asan Studio is niet geïnstalleerd voor dit account. Installeer de app, geef toegang tot de repository’s en vernieuw de lijst. GitHub App-tokens gebruiken de OAuth-scope repo niet.',
+  'githubSource.appInstallationUnverifiedWarning':
+      'GitHub kon de installatie niet verifiëren. Controleer of de app voor dit account is geïnstalleerd en leesrechten voor Metadata en schrijfrechten voor Contents heeft.',
+  'githubSource.appRepositoryAccessWarning':
+      'De GitHub-app ziet geen privérepository met schrijfrechten. Controleer de geselecteerde repository’s voor de installatie en sta lezen van Metadata en schrijven naar Contents toe.',
 };

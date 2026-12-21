@@ -219,9 +219,6 @@ class _SetupScreenState extends State<SetupScreen> {
                             GitHubSourceSelector(
                               controller: controller,
                               selectedRepo: _githubSourceRepo,
-                              // Same "pick or create" configuration as
-                              // Settings → GitHub backup (issue #33), so the
-                              // two forms cannot drift again.
                               config: GitHubSourceSelectorConfig.themeSource,
                               defaultNewRepoName:
                                   controller.derivedCloudflareProjectName,

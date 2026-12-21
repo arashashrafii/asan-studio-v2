@@ -929,4 +929,14 @@ const Map<String, String> svStrings = {
       'Inga repositories hittades för det här kontot. Skapa ett privat repository nedan för att säkerhetskopiera din webbplats.',
   'githubSource.backupRepoUnusable':
       '"{repo}" kan inte användas för säkerhetskopiering. Välj ett privat repository med skrivbehörighet eller skapa ett nedan.',
+  'githubSource.repoScopeWarning':
+      'GitHubs OAuth-app fick inte behörighetsomfånget repo. Privata kodförråd kan saknas. Anslut kontot igen och godkänn åtkomst till kodförråden.',
+  'githubSource.ssoWarning':
+      'GitHub rapporterar SSO-begränsningar för organisationen. Auktorisera SSO-åtkomst för att se organisationens kodförråd.',
+  'githubSource.appNotInstalledWarning':
+      'Asan Studios GitHub-app är inte installerad för det här kontot. Installera appen, ge åtkomst till kodförråden och uppdatera listan. GitHub App-token använder inte OAuth-omfånget repo.',
+  'githubSource.appInstallationUnverifiedWarning':
+      'GitHub kunde inte verifiera installationen. Kontrollera att appen är installerad för kontot och har läsbehörighet för Metadata och skrivbehörighet för Contents.',
+  'githubSource.appRepositoryAccessWarning':
+      'GitHub-appen ser inget privat kodförråd med skrivbehörighet. Kontrollera vilka kodförråd som har valts för installationen och godkänn läsning av Metadata och skrivning av Contents.',
 };

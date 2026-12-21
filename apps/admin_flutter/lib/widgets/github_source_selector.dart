@@ -6,17 +6,16 @@ import '../core/i18n/studio_localizations.dart';
 import '../core/theme/design_tokens.dart';
 import '../services/github_pages_publisher.dart';
 import '../state/studio_controller.dart';
+import 'github_connection_controls.dart';
+import 'github_device_authorization_dialog.dart';
 import 'studio_ui.dart';
 
 /// Shared configuration of a "pick or create" [GitHubSourceSelector].
 ///
-/// Setup (theme import) and Settings → GitHub backup used to configure the
-/// same widget differently: #32 removed the create form from setup, #33
-/// restored it because the maintainer wants both forms to offer selecting OR
-/// creating a repository, private or public. Both entry points now pass one
-/// of the presets below, so a capability added to this class (create form,
-/// private/public toggle, refresh, hint, empty state) reaches every entry
-/// point at once and the two forms cannot drift again.
+/// Setup (theme import) and Settings → GitHub backup use the same widget with
+/// different presets. Setup can select public or private repositories and
+/// starts with repository creation visible. Backup lists private writable
+/// repositories first and reveals private repository creation on demand.
 ///
 /// Screen-specific widget keys, callbacks and the persisted-selection policy
 /// stay with the caller: this class only describes the form.
@@ -24,17 +23,24 @@ import 'studio_ui.dart';
 class GitHubSourceSelectorConfig {
   const GitHubSourceSelectorConfig({
     this.showCreateForm = true,
+    this.allowCreateFormToggle = false,
     this.createPrivateByDefault = true,
     this.autoSelectFirst = false,
     this.privateOnly = false,
     this.requirePushAccess = false,
     this.hintKey,
     this.emptyStateKey,
+    this.signInHintKey,
+    this.signInUnavailableKey,
   });
 
   /// Show the inline "create new source" form (name field, create button and
   /// the private/public toggle).
   final bool showCreateForm;
+
+  /// Let the user reveal a hidden create form after first choosing from the
+  /// existing repository list.
+  final bool allowCreateFormToggle;
 
   /// Initial state of the create form's private toggle. The user can always
   /// switch it unless [privateOnly] is set.
@@ -58,6 +64,8 @@ class GitHubSourceSelectorConfig {
   /// Localization key of the empty state shown when the account has no
   /// eligible repository, resolved by the widget with the active locale.
   final String? emptyStateKey;
+  final String? signInHintKey;
+  final String? signInUnavailableKey;
 
   /// Setup → "Import theme from GitHub": pick one of the account's
   /// repositories (private or public) or create a new one.
@@ -67,18 +75,27 @@ class GitHubSourceSelectorConfig {
         emptyStateKey: 'githubSource.empty',
       );
 
+  static const themeImport = GitHubSourceSelectorConfig(
+    signInHintKey: 'themeImport.privateGitHubHint',
+    signInUnavailableKey: 'themeImport.signInUnavailableHint',
+  );
+
   /// Settings → GitHub backup destination: the same form, but a pick is only
   /// persisted when it is a private repository with write access (validated by
   /// the caller, not hidden from the dropdown).
   static const GitHubSourceSelectorConfig backupDestination =
       GitHubSourceSelectorConfig(
+        showCreateForm: false,
+        allowCreateFormToggle: true,
+        privateOnly: true,
+        requirePushAccess: true,
         hintKey: 'github.backupDestinationHint',
         emptyStateKey: 'githubSource.backupEmpty',
       );
 }
 
-/// Unified GitHub source selector shared by Setup, Publish and the Settings
-/// backup dialog (issue #31).
+/// Shared GitHub connection and repository form for Setup, Publish, theme
+/// import, Settings backup, and sync.
 ///
 /// Lists every repository of the connected account in one dropdown (with a
 /// private/public badge, `owner/name` and the default branch), offers a
@@ -87,6 +104,7 @@ class GitHubSourceSelectorConfig {
 /// the choice (publish target, backup destination, theme import).
 class GitHubSourceSelector extends StatefulWidget {
   final StudioController controller;
+  final bool busy;
 
   /// Currently selected repository (`owner/name`). May be a repository that
   /// is not in the loaded list yet (e.g. a freshly typed target); it is then
@@ -169,6 +187,7 @@ class GitHubSourceSelector extends StatefulWidget {
   const GitHubSourceSelector({
     super.key,
     required this.controller,
+    this.busy = false,
     this.selectedRepo,
     this.onRepoChanged,
     this.onReposLoaded,
@@ -208,10 +227,21 @@ class _GitHubSourceSelectorState extends State<GitHubSourceSelector> {
   bool _loading = false;
   bool _creating = false;
   bool _createPrivate = false;
-  bool _wasConnected = false;
+  String? _loadedAccount;
+  int _accountRevision = 0;
   bool _autoSelectionDone = false;
+  bool _createFormExpanded = false;
+
+  final _callbackController = TextEditingController();
+  StreamSubscription<String>? _callbackSub;
+
+  bool get _busy => widget.busy || controller.busy;
 
   StudioController get controller => widget.controller;
+
+  String? get _connectedAccount => controller.isGitHubConnected
+      ? controller.gitHubStatus?.username ?? ''
+      : null;
 
   GitHubSourceSelectorConfig? get _config => widget.config;
 
@@ -224,7 +254,10 @@ class _GitHubSourceSelectorState extends State<GitHubSourceSelector> {
       widget.createPrivateByDefault ?? _config?.createPrivateByDefault ?? false;
 
   bool get _showCreateForm =>
-      widget.showCreateForm ?? _config?.showCreateForm ?? true;
+      (widget.showCreateForm ?? _config?.showCreateForm ?? true) ||
+      _createFormExpanded;
+
+  bool get _allowCreateFormToggle => _config?.allowCreateFormToggle ?? false;
 
   bool get _autoSelectFirst =>
       widget.autoSelectFirst ?? _config?.autoSelectFirst ?? true;
@@ -247,9 +280,17 @@ class _GitHubSourceSelectorState extends State<GitHubSourceSelector> {
     _createPrivate = _privateOnly || _createPrivateByDefault;
     final seed = widget.defaultNewRepoName?.trim() ?? '';
     if (seed.isNotEmpty) _newRepoController.text = seed;
-    _wasConnected = controller.isGitHubConnected;
+    _loadedAccount = _connectedAccount;
     controller.addListener(_onControllerChanged);
-    if (_wasConnected) {
+    _callbackSub = controller.gitHubIncomingCallbacks.listen((url) {
+      if (mounted && !_busy && !controller.isGitHubConnected) {
+        unawaited(_completeCallback(url));
+      }
+    });
+    if (_loadedAccount == null && controller.gitHubOAuthStatus == null) {
+      unawaited(controller.loadGitHubState());
+    }
+    if (_loadedAccount != null) {
       unawaited(_loadRepos());
     }
   }
@@ -265,8 +306,9 @@ class _GitHubSourceSelectorState extends State<GitHubSourceSelector> {
       // persisted selection is empty.
       _selected = desired;
       _lastReported = desired;
-    } else if (desired.isNotEmpty && desired != _selected) {
+    } else if (desired != (oldWidget.selectedRepo?.trim() ?? '')) {
       _selected = desired;
+      _lastReported = desired;
     }
     if (_privateOnly && !_createPrivate) {
       _createPrivate = true;
@@ -278,18 +320,50 @@ class _GitHubSourceSelectorState extends State<GitHubSourceSelector> {
   }
 
   void _onControllerChanged() {
-    final connected = controller.isGitHubConnected;
-    if (connected && !_wasConnected) {
-      _wasConnected = connected;
-      unawaited(_loadRepos());
-      return;
+    final account = _connectedAccount;
+    final changed = account != _loadedAccount;
+    setState(() {
+      if (changed) {
+        _loadedAccount = account;
+        _accountRevision++;
+        _repos = const [];
+        _loading = false;
+        _error = null;
+        _success = null;
+        _lastReported = '';
+      }
+    });
+    if (changed && account != null) unawaited(_loadRepos());
+  }
+
+  Future<void> _signIn() async {
+    final account = _connectedAccount;
+    await runGitHubDeviceSignIn(
+      context,
+      cancel: controller.publishing.cancelPendingGitHubAuth,
+      connect: (prompt) =>
+          controller.connectGitHubWithOAuth(onDeviceAuthorization: prompt),
+    );
+    if (!mounted || account == null) return;
+    if (controller.publishRetryAction == 'connect_github_oauth') {
+      setState(() => _error = _friendlyError(controller.publishError ?? ''));
+    } else if (account == _connectedAccount) {
+      await _loadRepos();
     }
-    _wasConnected = connected;
+  }
+
+  Future<void> _completeCallback(String value) async {
+    final raw = value.trim();
+    if (raw.isEmpty) return;
+    await controller.completeGitHubCallback(raw);
+    if (mounted && controller.isGitHubConnected) _callbackController.clear();
   }
 
   @override
   void dispose() {
     controller.removeListener(_onControllerChanged);
+    _callbackSub?.cancel();
+    _callbackController.dispose();
     _newRepoController.dispose();
     super.dispose();
   }
@@ -305,24 +379,26 @@ class _GitHubSourceSelectorState extends State<GitHubSourceSelector> {
 
   Future<void> _loadRepos() async {
     if (!controller.isGitHubConnected || _loading) return;
+    final accountRevision = _accountRevision;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final list = await controller.listGitHubRepositories();
-      if (!mounted) return;
+      if (!mounted || accountRevision != _accountRevision) return;
       setState(() {
         _repos = list;
         _loading = false;
+        _error = null;
       });
       widget.onReposLoaded?.call(list);
       _resolveSelection();
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || accountRevision != _accountRevision) return;
       setState(() {
         _loading = false;
-        _error = e.toString();
+        _error = _friendlyError(e.toString());
       });
     }
   }
@@ -563,182 +639,260 @@ class _GitHubSourceSelectorState extends State<GitHubSourceSelector> {
           Text(widget.title!, style: theme.textTheme.titleSmall),
           const SizedBox(height: StudioSpacing.xs),
         ],
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Expanded(
-              child: KeyedSubtree(
-                key: _dropdownKey,
-                child: DropdownButtonFormField<String>(
-                  key: ValueKey(
-                    'github_source_dropdown_inner_${widget.selectionRevision}',
-                  ),
-                  isExpanded: true,
-                  initialValue: selectedItem,
-                  decoration: InputDecoration(
-                    labelText: l10n.t('github.repositoriesLabel'),
-                    prefixIcon: const Icon(Icons.bookmarks_outlined, size: 18),
-                    isDense: true,
-                  ),
-                  items: [
-                    for (final name in itemNames)
-                      DropdownMenuItem<String>(
-                        value: name,
-                        child: _repoRow(
-                          context,
-                          summaryByName[name.toLowerCase()] ??
-                              syntheticSummary(name),
-                          known: summaryByName.containsKey(name.toLowerCase()),
-                        ),
-                      ),
-                  ],
-                  onChanged: controller.busy ? null : _select,
-                ),
-              ),
+        if (!controller.isGitHubConnected) ...[
+          if (controller.publishError case final error?)
+            StudioAlertBanner(
+              tone: StudioTone.danger,
+              message: error,
+              onDismiss: controller.clearPublishError,
             ),
-            const SizedBox(width: StudioSpacing.xs),
-            IconButton(
-              key: _refreshKey,
-              tooltip: l10n.t('themeImport.refreshRepos'),
-              onPressed: (controller.busy || _loading) ? null : _loadRepos,
-              icon: _loading
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.refresh_rounded, size: 18),
-            ),
-          ],
-        ),
-        if (hintText != null) ...[
-          const SizedBox(height: StudioSpacing.xs),
-          Text(
-            hintText,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
+          GitHubSignInEmptyState(
+            controller: controller,
+            busy: _busy,
+            body: _config?.signInHintKey == null
+                ? null
+                : l10n.t(_config!.signInHintKey!),
+            unavailableMessage: _config?.signInUnavailableKey == null
+                ? null
+                : l10n.t(_config!.signInUnavailableKey!),
+            callbackController: _callbackController,
+            onSignIn: _signIn,
+            onCompleteCallback: () =>
+                _completeCallback(_callbackController.text),
+            onCancelPending: () {
+              _callbackController.clear();
+              controller.cancelPendingGitHubAuth();
+            },
           ),
-        ],
-        if (selectedSummary != null) ...[
-          const SizedBox(height: StudioSpacing.xs),
-          Text(
-            l10n.tf('githubSource.selectedSummary', {
-              'repo': selectedSummary.fullName,
-              'branch': selectedSummary.defaultBranch,
-            }),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
+        ] else ...[
+          GitHubAccountPill(
+            username: controller.gitHubStatus?.username ?? '',
+            busy: _busy || _loading,
+            onSwitchAccount: _signIn,
+            onDisconnect: controller.disconnectGitHub,
           ),
-        ],
-        if (_loading) ...[
-          const SizedBox(height: StudioSpacing.xs),
-          const LinearProgressIndicator(minHeight: 2),
-        ],
-        if (_error != null && _error!.isNotEmpty) ...[
-          const SizedBox(height: StudioSpacing.sm),
-          StudioAlertBanner(
-            tone: StudioTone.danger,
-            message: _error!,
-            onDismiss: () => setState(() => _error = null),
-            actions: [
-              TextButton(
-                key: const ValueKey('github_source_retry_btn'),
-                onPressed: _loading ? null : _loadRepos,
-                child: Text(l10n.t('app.retry')),
-              ),
-            ],
-          ),
-        ],
-        if (_success != null && _success!.isNotEmpty) ...[
-          const SizedBox(height: StudioSpacing.sm),
-          StudioAlertBanner(
-            tone: StudioTone.success,
-            message: _success!,
-            onDismiss: () => setState(() => _success = null),
-          ),
-        ],
-        if (!_loading &&
-            _error == null &&
-            eligible.isEmpty &&
-            controller.isGitHubConnected) ...[
-          const SizedBox(height: StudioSpacing.xs),
-          Text(
-            emptyStateText ??
-                (_privateOnly
-                    ? l10n.t('githubSource.noPrivateRepos')
-                    : l10n.t('githubSource.empty')),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-        if (_showCreateForm) ...[
           const SizedBox(height: StudioSpacing.md),
-          Text(
-            l10n.t('githubSource.createTitle'),
-            style: theme.textTheme.labelLarge,
-          ),
-          const SizedBox(height: StudioSpacing.xs),
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Expanded(
-                child: TextField(
-                  key: _nameFieldKey,
-                  controller: _newRepoController,
-                  enabled: !controller.busy && !_creating,
-                  textDirection: TextDirection.ltr,
-                  decoration: InputDecoration(
-                    labelText: l10n.t('github.newRepoNameLabel'),
-                    isDense: true,
+                child: KeyedSubtree(
+                  key: _dropdownKey,
+                  child: DropdownButtonFormField<String>(
+                    key: ValueKey(
+                      'github_source_dropdown_inner_${widget.selectionRevision}',
+                    ),
+                    isExpanded: true,
+                    initialValue: selectedItem,
+                    decoration: InputDecoration(
+                      labelText: l10n.t('github.repositoriesLabel'),
+                      prefixIcon: const Icon(
+                        Icons.bookmarks_outlined,
+                        size: 18,
+                      ),
+                      isDense: true,
+                    ),
+                    items: [
+                      for (final name in itemNames)
+                        DropdownMenuItem<String>(
+                          value: name,
+                          child: _repoRow(
+                            context,
+                            summaryByName[name.toLowerCase()] ??
+                                syntheticSummary(name),
+                            known: summaryByName.containsKey(
+                              name.toLowerCase(),
+                            ),
+                          ),
+                        ),
+                    ],
+                    onChanged: _busy ? null : _select,
                   ),
-                  onSubmitted: (_) => _createRepository(),
                 ),
-              ),
-              const SizedBox(width: StudioSpacing.sm),
-              FilledButton.tonalIcon(
-                key: _createButtonKey,
-                onPressed: (controller.busy || _creating)
-                    ? null
-                    : _createRepository,
-                icon: _creating
-                    ? const SizedBox(
-                        width: 15,
-                        height: 15,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.add_rounded, size: 18),
-                label: Text(l10n.t('github.createRepoBtn')),
-              ),
-            ],
-          ),
-          const SizedBox(height: StudioSpacing.xs),
-          Row(
-            children: [
-              Switch.adaptive(
-                key: _privateToggleKey,
-                value: _createPrivate,
-                onChanged: (_privateOnly || controller.busy || _creating)
-                    ? null
-                    : (value) => setState(() => _createPrivate = value),
               ),
               const SizedBox(width: StudioSpacing.xs),
-              Expanded(
-                child: Text(
-                  _createPrivate
-                      ? l10n.t('publish.ghCreateRepoPrivateLabel')
-                      : l10n.t('publish.ghPublicBadge'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
+              IconButton(
+                key: _refreshKey,
+                tooltip: l10n.t('themeImport.refreshRepos'),
+                onPressed: (_busy || _loading) ? null : _loadRepos,
+                icon: _loading
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.refresh_rounded, size: 18),
               ),
             ],
           ),
+          if (hintText != null) ...[
+            const SizedBox(height: StudioSpacing.xs),
+            Text(
+              hintText,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+          if (controller.gitHubRepositoryWarning != null) ...[
+            const SizedBox(height: StudioSpacing.xs),
+            StudioAlertBanner(
+              tone: StudioTone.warning,
+              message: _repositoryWarningText(
+                context.l10n,
+                controller.gitHubRepositoryWarning!,
+              ),
+            ),
+          ],
+          if (selectedSummary != null) ...[
+            const SizedBox(height: StudioSpacing.xs),
+            Text(
+              l10n.tf('githubSource.selectedSummary', {
+                'repo': selectedSummary.fullName,
+                'branch': selectedSummary.defaultBranch,
+              }),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+          if (_loading) ...[
+            const SizedBox(height: StudioSpacing.xs),
+            const LinearProgressIndicator(minHeight: 2),
+          ],
+          if (_error != null && _error!.isNotEmpty) ...[
+            const SizedBox(height: StudioSpacing.sm),
+            StudioAlertBanner(
+              tone: StudioTone.danger,
+              message: _error!,
+              onDismiss: () => setState(() => _error = null),
+              actions: [
+                TextButton(
+                  key: const ValueKey('github_source_retry_btn'),
+                  onPressed: _loading ? null : _loadRepos,
+                  child: Text(l10n.t('app.retry')),
+                ),
+              ],
+            ),
+          ],
+          if (_success != null && _success!.isNotEmpty) ...[
+            const SizedBox(height: StudioSpacing.sm),
+            StudioAlertBanner(
+              tone: StudioTone.success,
+              message: _success!,
+              onDismiss: () => setState(() => _success = null),
+            ),
+          ],
+          if (!_loading &&
+              _error == null &&
+              eligible.isEmpty &&
+              controller.isGitHubConnected) ...[
+            const SizedBox(height: StudioSpacing.xs),
+            Text(
+              emptyStateText ??
+                  (_privateOnly
+                      ? l10n.t('githubSource.noPrivateRepos')
+                      : l10n.t('githubSource.empty')),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+          if (_allowCreateFormToggle && !_showCreateForm) ...[
+            const SizedBox(height: StudioSpacing.sm),
+            OutlinedButton.icon(
+              key: const ValueKey('github_source_show_create_form_btn'),
+              onPressed: _busy
+                  ? null
+                  : () => setState(() => _createFormExpanded = true),
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: Text(l10n.t('githubSource.createTitle')),
+            ),
+          ],
+          if (_showCreateForm) ...[
+            const SizedBox(height: StudioSpacing.md),
+            Text(
+              l10n.t('githubSource.createTitle'),
+              style: theme.textTheme.labelLarge,
+            ),
+            const SizedBox(height: StudioSpacing.xs),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: _nameFieldKey,
+                    controller: _newRepoController,
+                    enabled: !_busy && !_creating,
+                    textDirection: TextDirection.ltr,
+                    decoration: InputDecoration(
+                      labelText: l10n.t('github.newRepoNameLabel'),
+                      isDense: true,
+                    ),
+                    onSubmitted: (_) => _createRepository(),
+                  ),
+                ),
+                const SizedBox(width: StudioSpacing.sm),
+                FilledButton.tonalIcon(
+                  key: _createButtonKey,
+                  onPressed: (_busy || _creating) ? null : _createRepository,
+                  icon: _creating
+                      ? const SizedBox(
+                          width: 15,
+                          height: 15,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.add_rounded, size: 18),
+                  label: Text(l10n.t('github.createRepoBtn')),
+                ),
+              ],
+            ),
+            const SizedBox(height: StudioSpacing.xs),
+            Row(
+              children: [
+                Switch.adaptive(
+                  key: _privateToggleKey,
+                  value: _createPrivate,
+                  onChanged: (_privateOnly || _busy || _creating)
+                      ? null
+                      : (value) => setState(() => _createPrivate = value),
+                ),
+                const SizedBox(width: StudioSpacing.xs),
+                Expanded(
+                  child: Text(
+                    _createPrivate
+                        ? l10n.t('publish.ghCreateRepoPrivateLabel')
+                        : l10n.t('publish.ghPublicBadge'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ],
     );
   }
+}
+
+String _repositoryWarningText(StudioLocalizations l10n, String warning) {
+  final messages = <String>[];
+  if (warning.split(',').contains('repo_scope')) {
+    messages.add(l10n.t('githubSource.repoScopeWarning'));
+  }
+  if (warning.split(',').contains('sso')) {
+    messages.add(l10n.t('githubSource.ssoWarning'));
+  }
+  if (warning.split(',').contains('app_not_installed')) {
+    messages.add(l10n.t('githubSource.appNotInstalledWarning'));
+  }
+  if (warning.split(',').contains('app_installation_unverified')) {
+    messages.add(l10n.t('githubSource.appInstallationUnverifiedWarning'));
+  }
+  if (warning.split(',').contains('app_repository_access')) {
+    messages.add(l10n.t('githubSource.appRepositoryAccessWarning'));
+  }
+  return messages.join(' ');
 }

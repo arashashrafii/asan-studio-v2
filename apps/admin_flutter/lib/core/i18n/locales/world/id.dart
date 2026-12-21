@@ -917,4 +917,14 @@ const Map<String, String> idStrings = {
       'Tidak ada repositori ditemukan untuk akun ini. Buat repositori privat di bawah untuk mencadangkan situs Anda.',
   'githubSource.backupRepoUnusable':
       '"{repo}" tidak dapat digunakan untuk cadangan. Pilih repositori privat dengan akses tulis, atau buat satu di bawah.',
+  'githubSource.repoScopeWarning':
+      'Aplikasi OAuth GitHub tidak menerima cakupan repo. Repositori privat mungkin tidak muncul. Hubungkan kembali dan setujui akses repositori.',
+  'githubSource.ssoWarning':
+      'GitHub melaporkan pembatasan SSO organisasi. Otorisasi akses SSO untuk melihat repositori organisasi.',
+  'githubSource.appNotInstalledWarning':
+      'Aplikasi GitHub Asan Studio belum dipasang untuk akun ini. Pasang aplikasi, berikan akses repositori, lalu muat ulang daftar. Token GitHub App tidak memakai cakupan OAuth repo.',
+  'githubSource.appInstallationUnverifiedWarning':
+      'GitHub tidak dapat memverifikasi pemasangan. Pastikan aplikasi dipasang untuk akun ini dengan izin baca Metadata dan izin tulis Contents.',
+  'githubSource.appRepositoryAccessWarning':
+      'Aplikasi GitHub tidak melihat repositori privat dengan akses tulis. Periksa repositori yang dipilih saat pemasangan dan setujui izin baca Metadata serta izin tulis Contents.',
 };

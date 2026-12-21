@@ -16,6 +16,33 @@ import '../widgets/github_source_selector.dart';
 import '../widgets/github_sync_panel.dart';
 import '../widgets/studio_ui.dart';
 
+/// Resolves the initial GitHub Pages target.
+///
+/// If the selected theme comes from a repository owned by the connected
+/// account, that source is the natural publishing destination. Otherwise an
+/// explicit saved target wins, followed by the theme source and site slug.
+String resolveGitHubPagesInitialTarget({
+  required String account,
+  required String savedTarget,
+  required String themeSource,
+  required String siteTarget,
+}) {
+  final normalizedAccount = account.trim().toLowerCase();
+  final normalizedSource = themeSource.trim();
+  final separator = normalizedSource.indexOf('/');
+  final sourceOwner = separator > 0
+      ? normalizedSource.substring(0, separator).toLowerCase()
+      : '';
+  if (normalizedAccount.isNotEmpty &&
+      sourceOwner == normalizedAccount &&
+      normalizedSource.isNotEmpty) {
+    return normalizedSource;
+  }
+  if (savedTarget.trim().isNotEmpty) return savedTarget.trim();
+  if (normalizedSource.isNotEmpty) return normalizedSource;
+  return siteTarget.trim();
+}
+
 class PublishScreen extends StatefulWidget {
   final StudioController controller;
 
@@ -615,9 +642,12 @@ class _PublishScreenState extends State<PublishScreen>
     final siteTarget = owner.isNotEmpty && slug.isNotEmpty
         ? '$owner/$slug'
         : slug;
-    final initialTarget = savedRepo.isNotEmpty
-        ? savedRepo
-        : (themeSourceRepo.isNotEmpty ? themeSourceRepo : siteTarget);
+    final initialTarget = resolveGitHubPagesInitialTarget(
+      account: owner,
+      savedTarget: savedRepo,
+      themeSource: themeSourceRepo,
+      siteTarget: siteTarget,
+    );
 
     return StudioSectionCard(
       title: l10n.t('github.panelTitle'),
@@ -637,25 +667,23 @@ class _PublishScreenState extends State<PublishScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (connected) ...[
-            GitHubSourceSelector(
-              key: const ValueKey('gh_repo_selector'),
-              controller: controller,
-              selectedRepo: initialTarget,
-              autoSelectFirst: false,
-              themeSourceRepo: themeSourceRepo,
-              defaultNewRepoName: slug,
-              dropdownKey: const ValueKey('gh_repo_dropdown'),
-              refreshKey: const ValueKey('gh_refresh_repos_btn'),
-              nameFieldKey: const ValueKey('gh_new_repo_name_input'),
-              createButtonKey: const ValueKey('gh_create_repo_btn'),
-              privateToggleKey: const ValueKey('gh_create_private_toggle'),
-              onRepoChanged: (repo) {
-                unawaited(controller.selectGitHubRepository(repo));
-              },
-            ),
-            const SizedBox(height: StudioSpacing.lg),
-          ],
+          GitHubSourceSelector(
+            key: const ValueKey('gh_repo_selector'),
+            controller: controller,
+            selectedRepo: initialTarget,
+            autoSelectFirst: false,
+            themeSourceRepo: themeSourceRepo,
+            defaultNewRepoName: slug,
+            dropdownKey: const ValueKey('gh_repo_dropdown'),
+            refreshKey: const ValueKey('gh_refresh_repos_btn'),
+            nameFieldKey: const ValueKey('gh_new_repo_name_input'),
+            createButtonKey: const ValueKey('gh_create_repo_btn'),
+            privateToggleKey: const ValueKey('gh_create_private_toggle'),
+            onRepoChanged: (repo) {
+              unawaited(controller.selectGitHubRepository(repo));
+            },
+          ),
+          const SizedBox(height: StudioSpacing.lg),
           GitHubSyncPanel(
             controller: controller,
             showPagesPublishButton: true,

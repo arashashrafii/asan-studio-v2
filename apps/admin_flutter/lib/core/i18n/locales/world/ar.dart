@@ -933,4 +933,14 @@ const Map<String, String> arStrings = {
       'لم يُعثر على أي مستودع لهذا الحساب. أنشئ مستودعاً خاصاً أدناه لنسخ موقعك احتياطياً.',
   'githubSource.backupRepoUnusable':
       'لا يمكن استخدام "{repo}" للنسخ الاحتياطي. اختر مستودعاً خاصاً لديك صلاحية الكتابة فيه، أو أنشئ واحداً أدناه.',
+  'githubSource.repoScopeWarning':
+      'لم يحصل تطبيق GitHub OAuth على نطاق repo. قد تغيب المستودعات الخاصة؛ أعد الاتصال ووافق على الوصول إلى المستودعات.',
+  'githubSource.ssoWarning':
+      'يفرض GitHub قيود تسجيل الدخول الموحد (SSO) للمؤسسة. وافق على الوصول عبر SSO لإظهار مستودعاتها.',
+  'githubSource.appNotInstalledWarning':
+      'تطبيق Asan Studio على GitHub غير مثبّت لهذا الحساب. ثبّته، وامنحه الوصول إلى المستودعات، ثم حدّث القائمة. رموز GitHub App لا تستخدم نطاق OAuth المسمى repo.',
+  'githubSource.appInstallationUnverifiedWarning':
+      'تعذّر على GitHub التحقق من تثبيت التطبيق. تحقق من تثبيته لهذا الحساب ومن أذونات قراءة Metadata وكتابة Contents.',
+  'githubSource.appRepositoryAccessWarning':
+      'لا يرى GitHub App أي مستودع خاص قابل للكتابة. راجع المستودعات المحددة عند التثبيت ووافق على قراءة Metadata وكتابة Contents.',
 };
