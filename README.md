@@ -49,9 +49,14 @@ See [Contributing](CONTRIBUTING.md) and [Publishing](docs/PUBLISHING.md) for arc
 
 ## Automated GitHub Releases
 
-`.github/workflows/release.yml` produces standalone client releases:
+`.github/workflows/release.yml` publishes these assets when the release build succeeds:
 
-- `asan-studio.apk` (Android standalone APK with embedded `libasan_hugo.so`)
-- `asan-studio-unsigned.ipa` (iOS Flutter build)
-- `asan-studio-web-<version>.tar.gz` (Flutter Web bundle with `engine.wasm`)
+- `asan-studio-android-<version>.apk` (Android APK with embedded Hugo)
+- `asan-studio-linux-x64-<version>.deb` and `.AppImage`
+- `Asan-Studio-Setup-<version>-x64.exe` (Windows installer)
+- `asan-studio-macos-arm64-<version>.dmg` (ad-hoc signed, not notarized)
+- `asan-studio-web-<version>.tar.gz` (standalone Flutter Web bundle with `engine.wasm`)
+- `asan-studio-web-host-*.tar.gz` (Web bundle and Go host for Linux, macOS, and Windows)
 - `SHA256SUMS.txt`
+
+The workflow does not currently produce an iOS IPA. See [Release and Distribution](docs/RELEASE_AND_DISTRIBUTION.md) for packaging notes.
