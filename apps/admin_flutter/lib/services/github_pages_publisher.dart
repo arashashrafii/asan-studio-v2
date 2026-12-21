@@ -55,9 +55,12 @@ class GitHubRepoSummary {
     final ownerMap = json['owner'];
     final permissions = json['permissions'];
     final owner = ownerMap is Map<String, dynamic>
-        ? (ownerMap['login'] as String? ?? (parts.isNotEmpty ? parts.first : ''))
+        ? (ownerMap['login'] as String? ??
+              (parts.isNotEmpty ? parts.first : ''))
         : (parts.isNotEmpty ? parts.first : '');
-    final name = (json['name'] as String? ?? (parts.length > 1 ? parts[1] : fullName)).trim();
+    final name =
+        (json['name'] as String? ?? (parts.length > 1 ? parts[1] : fullName))
+            .trim();
     final defaultBranch = (json['default_branch'] as String? ?? 'main').trim();
     return GitHubRepoSummary(
       fullName: fullName,
@@ -71,6 +74,15 @@ class GitHubRepoSummary {
     );
   }
 }
+
+bool _hasGitHubRepoScope(String? scopesHeader) {
+  if (scopesHeader == null) return false;
+  return scopesHeader
+      .split(RegExp(r'[,\s]+'))
+      .any((scope) => scope.trim() == 'repo');
+}
+
+bool _isGitHubAppUserToken(String token) => token.startsWith('ghu_');
 
 class GitHubRepoSyncStatus {
   final String repoFullName;
@@ -157,6 +169,7 @@ class GitHubPagesPublisher {
   String? _backupRepoName;
   String _branch = 'gh-pages';
   List<String> _repositories = const [];
+  String? repositoryWarning;
 
   GitHubPagesPublisher({
     http.Client? httpClient,
@@ -182,9 +195,12 @@ class GitHubPagesPublisher {
     final raw = await _secrets.readSecret(_tokenKey);
     if (revision != _credentialRevision || raw == null) return null;
     if (!raw.startsWith('{')) return raw;
-    final pair = GitHubTokenPair.fromStorage(jsonDecode(raw) as Map<String, dynamic>);
+    final pair = GitHubTokenPair.fromStorage(
+      jsonDecode(raw) as Map<String, dynamic>,
+    );
     final now = DateTime.now();
-    if (pair.expiresAt?.isAfter(now.add(const Duration(seconds: 30))) != false) {
+    if (pair.expiresAt?.isAfter(now.add(const Duration(seconds: 30))) !=
+        false) {
       return pair.accessToken;
     }
     final refresh = pair.refreshToken;
@@ -340,8 +356,9 @@ class GitHubPagesPublisher {
     String? branch,
   }) async {
     final clean = normalizeUsername(username);
-    if (!RegExp(r'^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$')
-        .hasMatch(clean)) {
+    if (!RegExp(
+      r'^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$',
+    ).hasMatch(clean)) {
       throw const ApiException('Please enter a valid GitHub username.');
     }
 
@@ -366,7 +383,10 @@ class GitHubPagesPublisher {
       );
       _repositories = reposList
           .whereType<Map<String, dynamic>>()
-          .map((item) => (item['full_name'] as String?) ?? (item['name'] as String?))
+          .map(
+            (item) =>
+                (item['full_name'] as String?) ?? (item['name'] as String?),
+          )
           .whereType<String>()
           .toList();
     } catch (_) {
@@ -468,8 +488,11 @@ class GitHubPagesPublisher {
       await prefs.setString(_prefRepoKey, _repoName!);
     }
     return GitHubPagesStatus(
-      connected: (_cachedToken != null && _cachedToken!.isNotEmpty) ||
-          (authMode == 'username' && _username != null && _username!.isNotEmpty),
+      connected:
+          (_cachedToken != null && _cachedToken!.isNotEmpty) ||
+          (authMode == 'username' &&
+              _username != null &&
+              _username!.isNotEmpty),
       username: _username,
       repoName: _repoName,
       branch: _branch,
@@ -529,7 +552,10 @@ class GitHubPagesPublisher {
         'Sign in with GitHub before selecting a backup destination.',
       );
     }
-    final normalized = normalizeRepoReference(repoFullName, defaultOwner: _username);
+    final normalized = normalizeRepoReference(
+      repoFullName,
+      defaultOwner: _username,
+    );
     if (normalized.isEmpty || !normalized.contains('/')) {
       throw const ApiException(
         'Select an existing GitHub repository as the backup destination.',
@@ -646,10 +672,15 @@ class GitHubPagesPublisher {
       );
       _repositories = reposList
           .whereType<Map<String, dynamic>>()
-          .map((item) => (item['full_name'] as String?) ?? (item['name'] as String?))
+          .map(
+            (item) =>
+                (item['full_name'] as String?) ?? (item['name'] as String?),
+          )
           .whereType<String>()
           .toList();
     } catch (_) {
+      // The selector refreshes directly and surfaces actionable API errors.
+      // Keep valid sign-in state through temporary listing outages.
       _repositories = const [];
     }
   }
@@ -658,7 +689,9 @@ class GitHubPagesPublisher {
   static String normalizeRepoReference(String raw, {String? defaultOwner}) {
     var input = raw.trim();
     if (input.isEmpty) {
-      throw const ApiException('Please enter a GitHub repository (owner/repo).');
+      throw const ApiException(
+        'Please enter a GitHub repository (owner/repo).',
+      );
     }
     if (input.startsWith('http://') || input.startsWith('https://')) {
       final uri = Uri.tryParse(input);
@@ -669,7 +702,9 @@ class GitHubPagesPublisher {
       }
       final segs = uri.pathSegments.where((s) => s.isNotEmpty).toList();
       if (segs.length < 2) {
-        throw const ApiException('GitHub URL must include owner and repository name.');
+        throw const ApiException(
+          'GitHub URL must include owner and repository name.',
+        );
       }
       input = '${segs[0]}/${segs[1]}';
     }
@@ -677,7 +712,9 @@ class GitHubPagesPublisher {
       input = input.substring(0, input.length - 4);
     }
     input = input.replaceAll(RegExp(r'^/+|/+$'), '');
-    if (!input.contains('/') && defaultOwner != null && defaultOwner.isNotEmpty) {
+    if (!input.contains('/') &&
+        defaultOwner != null &&
+        defaultOwner.isNotEmpty) {
       input = '$defaultOwner/$input';
     }
     if (!RegExp(r'^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$').hasMatch(input)) {
@@ -688,18 +725,51 @@ class GitHubPagesPublisher {
 
   /// Lists repositories accessible to the connected GitHub account or public repos for username.
   Future<List<GitHubRepoSummary>> listUserRepositories() async {
+    repositoryWarning = null;
     final token = await _currentToken();
     if (token != null && token.isNotEmpty) {
-      final reposList = await _requestList(
+      final response = await _send(
         'GET',
         '/user/repos?per_page=100&sort=updated&visibility=all&affiliation=owner,collaborator,organization_member',
         token: token,
       );
+      final prefs = await SharedPreferences.getInstance();
+      final isOAuth = prefs.getString(_prefAuthModeKey) == 'oauth';
+      final scopes = response.headers['x-oauth-scopes'];
+      final isGitHubApp = _isGitHubAppUserToken(token);
+      if (isOAuth &&
+          !isGitHubApp &&
+          scopes != null &&
+          !_hasGitHubRepoScope(scopes)) {
+        repositoryWarning = 'repo_scope';
+      }
+      if (response.headers['x-github-sso']?.isNotEmpty == true) {
+        repositoryWarning = [
+          repositoryWarning,
+          'sso',
+        ].whereType<String>().join(',');
+      }
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      if (decoded is! List<dynamic>) {
+        throw const ApiException('Invalid GitHub list response format.');
+      }
+      final reposList = decoded;
       final summaries = reposList
           .whereType<Map<String, dynamic>>()
           .map(GitHubRepoSummary.fromJson)
           .where((r) => r.fullName.isNotEmpty)
           .toList();
+      if (isGitHubApp) {
+        final hasInstallation = await _hasGitHubAppInstallation(token);
+        if (hasInstallation == false) {
+          repositoryWarning = 'app_not_installed';
+        } else if (hasInstallation == null) {
+          repositoryWarning = 'app_installation_unverified';
+        } else if (hasInstallation == true &&
+            !summaries.any((repo) => repo.isPrivate && repo.canPush)) {
+          repositoryWarning = 'app_repository_access';
+        }
+      }
       _repositories = summaries.map((r) => r.fullName).toList();
       return summaries;
     }
@@ -712,7 +782,29 @@ class GitHubPagesPublisher {
     return summaries;
   }
 
-  Future<List<GitHubRepoSummary>> listRepositoriesForUser(String username) async {
+  /// GitHub App user tokens always have an empty OAuth scope string. Their
+  /// repository access comes from App permissions plus the account's
+  /// installation selection, so scope diagnostics are invalid for `ghu_`
+  /// tokens. Read only the installation state, never token content, to tell
+  /// the user what is missing when the repository list is empty.
+  Future<bool?> _hasGitHubAppInstallation(String token) async {
+    try {
+      final response = await _requestJson(
+        'GET',
+        '/user/installations?per_page=100',
+        token: token,
+      );
+      final installations = response['installations'];
+      if (installations is! List<dynamic>) return null;
+      return installations.isNotEmpty;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<List<GitHubRepoSummary>> listRepositoriesForUser(
+    String username,
+  ) async {
     final clean = normalizeUsername(username);
     if (clean.isEmpty) return const [];
     final reposList = await _requestList(
@@ -798,19 +890,25 @@ class GitHubPagesPublisher {
       if (size > maxSingleBytes) continue;
       totalSize += size;
       if (totalSize > maxTotalBytes) {
-        throw const ApiException('Theme repository exceeds the 64 MiB import limit.');
+        throw const ApiException(
+          'Theme repository exceeds the 64 MiB import limit.',
+        );
       }
       targets.add((relPath: relPath, sha: sha));
     }
 
     if (targets.isEmpty) {
-      throw const ApiException('No theme files found in the selected GitHub repository.');
+      throw const ApiException(
+        'No theme files found in the selected GitHub repository.',
+      );
     }
 
     final files = <String, Uint8List>{};
     const batchSize = 6;
     for (var i = 0; i < targets.length; i += batchSize) {
-      final end = (i + batchSize) > targets.length ? targets.length : (i + batchSize);
+      final end = (i + batchSize) > targets.length
+          ? targets.length
+          : (i + batchSize);
       final batch = targets.sublist(i, end);
       await Future.wait(
         batch.map((item) async {
@@ -865,7 +963,8 @@ class GitHubPagesPublisher {
     await prefs.setString(_prefBranchKey, targetBranch);
 
     final sanitized = IncrementalPublishHelper.validateBuildFiles(rawFiles);
-    final isUserRootSite = repo.toLowerCase() == '${owner.toLowerCase()}.github.io';
+    final isUserRootSite =
+        repo.toLowerCase() == '${owner.toLowerCase()}.github.io';
     final preparedFiles = <String, Uint8List>{
       ...(isUserRootSite
           ? sanitized
@@ -899,7 +998,8 @@ class GitHubPagesPublisher {
         '/repos/$owner/$repo/git/ref/heads/$targetBranch',
         token: token,
       );
-      headCommitSha = (refJson['object'] as Map<String, dynamic>?)?['sha'] as String?;
+      headCommitSha =
+          (refJson['object'] as Map<String, dynamic>?)?['sha'] as String?;
     } on ApiException catch (e) {
       if (e.statusCode == 404 || e.statusCode == 409) {
         branchExists = false;
@@ -917,7 +1017,8 @@ class GitHubPagesPublisher {
           '/repos/$owner/$repo/git/ref/heads/$defaultBranch',
           token: token,
         );
-        seedSha = (defRef['object'] as Map<String, dynamic>?)?['sha'] as String?;
+        seedSha =
+            (defRef['object'] as Map<String, dynamic>?)?['sha'] as String?;
       } on ApiException catch (e) {
         if (e.statusCode != 404 && e.statusCode != 409) rethrow;
       }
@@ -951,7 +1052,8 @@ class GitHubPagesPublisher {
         '/repos/$owner/$repo/git/commits/$headCommitSha',
         token: token,
       );
-      final treeSha = (commitJson['tree'] as Map<String, dynamic>?)?['sha'] as String?;
+      final treeSha =
+          (commitJson['tree'] as Map<String, dynamic>?)?['sha'] as String?;
       if (treeSha != null && treeSha.isNotEmpty) {
         final treeJson = await _requestJson(
           'GET',
@@ -989,12 +1091,14 @@ class GitHubPagesPublisher {
       }
     }
 
-    final deletedPaths = remoteBlobs.keys
-        .where((p) => !preparedFiles.containsKey(p))
-        .toList()
-      ..sort();
+    final deletedPaths =
+        remoteBlobs.keys.where((p) => !preparedFiles.containsKey(p)).toList()
+          ..sort();
 
-    if (addedPaths.isEmpty && modifiedPaths.isEmpty && deletedPaths.isEmpty && branchExists) {
+    if (addedPaths.isEmpty &&
+        modifiedPaths.isEmpty &&
+        deletedPaths.isEmpty &&
+        branchExists) {
       final pagesUrl = await _ensurePagesEnabled(
         owner: owner,
         repo: repo,
@@ -1003,8 +1107,12 @@ class GitHubPagesPublisher {
         isUserRootSite: isUserRootSite,
       );
       final ready = await _waitForPages(
-        owner: owner, repo: repo, token: token,
-        commit: headCommitSha!, url: pagesUrl, onProgress: onProgress,
+        owner: owner,
+        repo: repo,
+        token: token,
+        commit: headCommitSha!,
+        url: pagesUrl,
+        onProgress: onProgress,
       );
       return CloudflarePublishResult(
         url: pagesUrl,
@@ -1020,12 +1128,12 @@ class GitHubPagesPublisher {
         message: !ready
             ? 'GitHub Pages deployment committed, awaiting public build verification.'
             : IncrementalPublishHelper.formatIncrementalSummary(
-          hostLabel: 'GitHub Pages',
-          added: 0,
-          modified: 0,
-          unchanged: unchangedPaths.length,
-          deleted: 0,
-        ),
+                hostLabel: 'GitHub Pages',
+                added: 0,
+                modified: 0,
+                unchanged: unchangedPaths.length,
+                deleted: 0,
+              ),
       );
     }
 
@@ -1109,8 +1217,12 @@ class GitHubPagesPublisher {
     );
 
     final ready = await _waitForPages(
-      owner: owner, repo: repo, token: token,
-      commit: newCommitSha, url: pagesUrl, onProgress: onProgress,
+      owner: owner,
+      repo: repo,
+      token: token,
+      commit: newCommitSha,
+      url: pagesUrl,
+      onProgress: onProgress,
     );
     return CloudflarePublishResult(
       url: pagesUrl,
@@ -1124,14 +1236,14 @@ class GitHubPagesPublisher {
       unchangedFiles: unchangedPaths.length,
       deletedFiles: deletedPaths.length,
       message: !ready
-            ? 'GitHub Pages deployment committed, awaiting public build verification.'
-            : IncrementalPublishHelper.formatIncrementalSummary(
-        hostLabel: 'GitHub Pages',
-        added: addedPaths.length,
-        modified: modifiedPaths.length,
-        unchanged: unchangedPaths.length,
-        deleted: deletedPaths.length,
-      ),
+          ? 'GitHub Pages deployment committed, awaiting public build verification.'
+          : IncrementalPublishHelper.formatIncrementalSummary(
+              hostLabel: 'GitHub Pages',
+              added: addedPaths.length,
+              modified: modifiedPaths.length,
+              unchanged: unchangedPaths.length,
+              deleted: deletedPaths.length,
+            ),
     );
   }
 
@@ -1195,10 +1307,9 @@ class GitHubPagesPublisher {
     }
 
     final isPrivate = repoMeta['private'] == true;
-    final htmlUrl =
-        (repoMeta['html_url'] as String?)?.trim().isNotEmpty == true
-            ? (repoMeta['html_url'] as String).trim()
-            : 'https://github.com/$fullName';
+    final htmlUrl = (repoMeta['html_url'] as String?)?.trim().isNotEmpty == true
+        ? (repoMeta['html_url'] as String).trim()
+        : 'https://github.com/$fullName';
 
     String? headCommitSha;
     try {
@@ -1233,9 +1344,8 @@ class GitHubPagesPublisher {
     final commitMessage = (commitJson['message'] as String?)?.trim();
     final authorMap = commitJson['author'];
     final committerMap = commitJson['committer'];
-    final commitDate = (authorMap is Map
-            ? authorMap['date'] as String?
-            : null) ??
+    final commitDate =
+        (authorMap is Map ? authorMap['date'] as String? : null) ??
         (committerMap is Map ? committerMap['date'] as String? : null);
     final treeSha =
         (commitJson['tree'] as Map<String, dynamic>?)?['sha'] as String?;
@@ -1259,7 +1369,7 @@ class GitHubPagesPublisher {
 
     final hasBackupContent =
         remoteBlobs.containsKey('backup/studio-content.json') ||
-            remoteBlobs.containsKey('studio-content.json');
+        remoteBlobs.containsKey('studio-content.json');
     String? remoteThemeId;
     var themeFileCount = 0;
     for (final path in remoteBlobs.keys) {
@@ -1274,7 +1384,9 @@ class GitHubPagesPublisher {
     }
     if (themeFileCount == 0 && remoteBlobs.containsKey('theme.json')) {
       themeFileCount = remoteBlobs.keys
-          .where((p) => !p.startsWith('backup/') && p != 'asan-studio-backup.json')
+          .where(
+            (p) => !p.startsWith('backup/') && p != 'asan-studio-backup.json',
+          )
           .length;
     }
 
@@ -1282,8 +1394,9 @@ class GitHubPagesPublisher {
     var localUnchanged = 0;
     if (localPrepared.isNotEmpty) {
       for (final entry in localPrepared.entries) {
-        final localSha =
-            IncrementalPublishHelper.computeGitBlobSha1(entry.value);
+        final localSha = IncrementalPublishHelper.computeGitBlobSha1(
+          entry.value,
+        );
         if (remoteBlobs[entry.key] == localSha) {
           localUnchanged++;
         } else {
@@ -1331,10 +1444,11 @@ class GitHubPagesPublisher {
     );
     final defaultBranch =
         (repoMeta['default_branch'] as String?)?.trim().isNotEmpty == true
-            ? (repoMeta['default_branch'] as String).trim()
-            : 'main';
-    final targetBranch =
-        (branch != null && branch.trim().isNotEmpty) ? branch.trim() : defaultBranch;
+        ? (repoMeta['default_branch'] as String).trim()
+        : 'main';
+    final targetBranch = (branch != null && branch.trim().isNotEmpty)
+        ? branch.trim()
+        : defaultBranch;
 
     final refJson = await _requestJson(
       'GET',
@@ -1393,10 +1507,12 @@ class GitHubPagesPublisher {
           path.startsWith('.dart_tool/')) {
         continue;
       }
-      final isBackupFile = path == 'backup/studio-content.json' ||
+      final isBackupFile =
+          path == 'backup/studio-content.json' ||
           path == 'studio-content.json' ||
           path == 'asan-studio-backup.json';
-      final isThemeFile = path.startsWith('themes/') ||
+      final isThemeFile =
+          path.startsWith('themes/') ||
           (!hasThemesFolder &&
               hasRootThemeManifest &&
               !path.startsWith('backup/') &&
@@ -1422,8 +1538,9 @@ class GitHubPagesPublisher {
     final downloaded = <String, Uint8List>{};
     const batchSize = 6;
     for (var i = 0; i < targets.length; i += batchSize) {
-      final end =
-          (i + batchSize) > targets.length ? targets.length : (i + batchSize);
+      final end = (i + batchSize) > targets.length
+          ? targets.length
+          : (i + batchSize);
       final batch = targets.sublist(i, end);
       onProgress?.call(
         'Pulling files from GitHub ($end / ${targets.length})...',
@@ -1448,7 +1565,8 @@ class GitHubPagesPublisher {
     }
 
     Map<String, dynamic>? contentBundle;
-    final contentBytes = downloaded['backup/studio-content.json'] ??
+    final contentBytes =
+        downloaded['backup/studio-content.json'] ??
         downloaded['studio-content.json'];
     if (contentBytes != null && contentBytes.isNotEmpty) {
       final parsed = jsonDecode(utf8.decode(contentBytes));
@@ -1476,8 +1594,10 @@ class GitHubPagesPublisher {
         final themeId = remainder.substring(0, slash).trim();
         final relPath = remainder.substring(slash + 1);
         if (themeId.isEmpty || relPath.isEmpty) return;
-        themeBundles.putIfAbsent(themeId, () => <String, Uint8List>{})[relPath] =
-            bytes;
+        themeBundles.putIfAbsent(
+          themeId,
+          () => <String, Uint8List>{},
+        )[relPath] = bytes;
       });
     } else if (hasRootThemeManifest && downloaded['theme.json'] != null) {
       try {
@@ -1560,7 +1680,9 @@ class GitHubPagesPublisher {
       throw const ApiException('No theme or backup files to upload.');
     }
 
-    onProgress?.call('Checking private GitHub backup repository ($fullName)...');
+    onProgress?.call(
+      'Checking private GitHub backup repository ($fullName)...',
+    );
     final repoSummary = await verifyPrivateWritableRepository(fullName);
     _backupRepoName = fullName;
     final prefs = await SharedPreferences.getInstance();
@@ -1575,7 +1697,8 @@ class GitHubPagesPublisher {
         '/repos/$owner/$repo/git/ref/heads/$targetBranch',
         token: token,
       );
-      headCommitSha = (refJson['object'] as Map<String, dynamic>?)?['sha'] as String?;
+      headCommitSha =
+          (refJson['object'] as Map<String, dynamic>?)?['sha'] as String?;
     } on ApiException catch (e) {
       if (e.statusCode == 404 || e.statusCode == 409) {
         branchExists = false;
@@ -1592,7 +1715,8 @@ class GitHubPagesPublisher {
           '/repos/$owner/$repo/git/ref/heads/$defaultBranch',
           token: token,
         );
-        seedSha = (defRef['object'] as Map<String, dynamic>?)?['sha'] as String?;
+        seedSha =
+            (defRef['object'] as Map<String, dynamic>?)?['sha'] as String?;
       } on ApiException catch (e) {
         if (e.statusCode != 404 && e.statusCode != 409) rethrow;
       }
@@ -1626,7 +1750,8 @@ class GitHubPagesPublisher {
         '/repos/$owner/$repo/git/commits/$headCommitSha',
         token: token,
       );
-      final treeSha = (commitJson['tree'] as Map<String, dynamic>?)?['sha'] as String?;
+      final treeSha =
+          (commitJson['tree'] as Map<String, dynamic>?)?['sha'] as String?;
       if (treeSha != null && treeSha.isNotEmpty) {
         final treeJson = await _requestJson(
           'GET',
@@ -1650,7 +1775,9 @@ class GitHubPagesPublisher {
     final sortedNewPaths = preparedFiles.keys.toList()..sort();
 
     for (final path in sortedNewPaths) {
-      final localSha = IncrementalPublishHelper.computeGitBlobSha1(preparedFiles[path]!);
+      final localSha = IncrementalPublishHelper.computeGitBlobSha1(
+        preparedFiles[path]!,
+      );
       final remoteSha = remoteBlobs[path];
       if (remoteSha == null) {
         addedPaths.add(path);
@@ -1663,16 +1790,18 @@ class GitHubPagesPublisher {
 
     final normalizedPrunePrefix =
         (pruneThemePrefix != null && pruneThemePrefix.trim().isNotEmpty)
-            ? '${pruneThemePrefix.trim().replaceAll(RegExp(r'^/+|/+$'), '')}/'
-            : null;
+        ? '${pruneThemePrefix.trim().replaceAll(RegExp(r'^/+|/+$'), '')}/'
+        : null;
     final deletedPaths = normalizedPrunePrefix == null
         ? const <String>[]
         : (remoteBlobs.keys
-            .where((p) =>
-                p.startsWith(normalizedPrunePrefix) &&
-                !preparedFiles.containsKey(p))
-            .toList()
-          ..sort());
+              .where(
+                (p) =>
+                    p.startsWith(normalizedPrunePrefix) &&
+                    !preparedFiles.containsKey(p),
+              )
+              .toList()
+            ..sort());
 
     // Fail closed when backup paths overlap protected theme source files
     // in the same repository: never overwrite or prune a source file.
@@ -1719,7 +1848,9 @@ class GitHubPagesPublisher {
     final uploadedBlobShas = <String, String>{};
     for (var i = 0; i < pathsToUpload.length; i++) {
       final path = pathsToUpload[i];
-      onProgress?.call('Pushing changes to GitHub (${i + 1} / ${pathsToUpload.length})...');
+      onProgress?.call(
+        'Pushing changes to GitHub (${i + 1} / ${pathsToUpload.length})...',
+      );
       final blobResp = await _requestBackupMutation(
         fullName,
         'POST',
@@ -1745,8 +1876,10 @@ class GitHubPagesPublisher {
       }
       return true;
     });
-    final mergedPaths = <String>{...preservedRemotePaths, ...sortedNewPaths}.toList()
-      ..sort();
+    final mergedPaths = <String>{
+      ...preservedRemotePaths,
+      ...sortedNewPaths,
+    }.toList()..sort();
     final treeEntries = <Map<String, String>>[
       for (final path in mergedPaths)
         {
@@ -1823,8 +1956,8 @@ class GitHubPagesPublisher {
     required String description,
     bool isPrivate = false,
   }) async {
-    final isPersonal = _username != null &&
-        owner.toLowerCase() == _username!.toLowerCase();
+    final isPersonal =
+        _username != null && owner.toLowerCase() == _username!.toLowerCase();
     final path = isPersonal
         ? '/user/repos'
         : '/orgs/${Uri.encodeComponent(owner)}/repos';
@@ -1852,7 +1985,9 @@ class GitHubPagesPublisher {
         ? 'https://$owner.github.io/'
         : 'https://$owner.github.io/$repo/';
     final path = '/repos/$owner/$repo/pages';
-    final source = {'source': {'branch': branch, 'path': '/'}};
+    final source = {
+      'source': {'branch': branch, 'path': '/'},
+    };
 
     Map<String, dynamic> info;
     try {
@@ -1884,7 +2019,9 @@ class GitHubPagesPublisher {
       Map<String, dynamic>? build;
       try {
         build = await _requestJson(
-          'GET', '/repos/$owner/$repo/pages/builds/latest', token: token,
+          'GET',
+          '/repos/$owner/$repo/pages/builds/latest',
+          token: token,
         );
       } on ApiException catch (error) {
         if (error.statusCode != 404) rethrow;
@@ -1893,14 +2030,17 @@ class GitHubPagesPublisher {
         if (build['status'] == 'errored') {
           final error = build['error'];
           final detail = error is Map ? error['message'] : null;
-          throw ApiException(detail is String && detail.isNotEmpty
-              ? 'GitHub Pages build failed: $detail'
-              : 'GitHub Pages build failed.');
+          throw ApiException(
+            detail is String && detail.isNotEmpty
+                ? 'GitHub Pages build failed: $detail'
+                : 'GitHub Pages build failed.',
+          );
         }
         if (build['status'] == 'built') {
           try {
             // Never send the GitHub API token to the website.
-            final response = await _http.head(Uri.parse(url))
+            final response = await _http
+                .head(Uri.parse(url))
                 .timeout(const Duration(seconds: 8));
             return response.statusCode >= 200 && response.statusCode < 300;
           } on Exception {
@@ -1955,7 +2095,9 @@ class GitHubPagesPublisher {
       request.headers['Content-Type'] = 'application/json';
       request.body = jsonEncode(body);
     }
-    final streamed = await _http.send(request).timeout(const Duration(minutes: 2));
+    final streamed = await _http
+        .send(request)
+        .timeout(const Duration(minutes: 2));
     final response = await http.Response.fromStream(streamed);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       String? serverMsg;

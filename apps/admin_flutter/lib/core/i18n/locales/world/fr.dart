@@ -992,4 +992,14 @@ const Map<String, String> frStrings = {
       'Aucun dépôt trouvé pour ce compte. Créez un dépôt privé ci-dessous pour sauvegarder votre site.',
   'githubSource.backupRepoUnusable':
       '« {repo} » ne peut pas être utilisé pour la sauvegarde. Choisissez un dépôt privé avec accès en écriture, ou créez-en un ci-dessous.',
+  'githubSource.repoScopeWarning':
+      'L’application OAuth GitHub n’a pas reçu la portée repo. Des dépôts privés peuvent manquer. Reconnectez le compte et autorisez l’accès aux dépôts.',
+  'githubSource.ssoWarning':
+      'GitHub signale des restrictions SSO de l’organisation. Autorisez l’accès SSO pour afficher ses dépôts.',
+  'githubSource.appNotInstalledWarning':
+      'L’application GitHub Asan Studio n’est pas installée sur ce compte. Installez-la, autorisez l’accès aux dépôts et actualisez la liste. Les jetons GitHub App n’utilisent pas la portée OAuth repo.',
+  'githubSource.appInstallationUnverifiedWarning':
+      'GitHub n’a pas pu vérifier l’installation. Vérifiez que l’application est installée sur ce compte et dispose des droits de lecture sur Metadata et d’écriture sur Contents.',
+  'githubSource.appRepositoryAccessWarning':
+      'L’application GitHub ne voit aucun dépôt privé accessible en écriture. Vérifiez les dépôts sélectionnés lors de l’installation et autorisez la lecture de Metadata et l’écriture de Contents.',
 };

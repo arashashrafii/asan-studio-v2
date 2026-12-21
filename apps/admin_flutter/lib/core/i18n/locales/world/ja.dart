@@ -856,4 +856,14 @@ const Map<String, String> jaStrings = {
       'このアカウントのリポジトリが見つかりません。サイトをバックアップするには、下でプライベートリポジトリを作成してください。',
   'githubSource.backupRepoUnusable':
       '「{repo}」はバックアップに使用できません。書き込み権限のあるプライベートリポジトリを選択するか、下で新規作成してください。',
+  'githubSource.repoScopeWarning':
+      'GitHub OAuth アプリに repo スコープが付与されていません。非公開リポジトリが表示されない場合があります。再接続してリポジトリへのアクセスを承認してください。',
+  'githubSource.ssoWarning':
+      'GitHub は組織の SSO 制限を報告しています。組織のリポジトリを表示するには、SSO アクセスを承認してください。',
+  'githubSource.appNotInstalledWarning':
+      'このアカウントに Asan Studio の GitHub App がインストールされていません。インストールしてリポジトリへのアクセスを許可し、一覧を更新してください。GitHub App のトークンは OAuth の repo スコープを使用しません。',
+  'githubSource.appInstallationUnverifiedWarning':
+      'GitHub はインストールを確認できませんでした。このアカウントにアプリがインストールされ、Metadata の読み取りと Contents の書き込みが許可されているか確認してください。',
+  'githubSource.appRepositoryAccessWarning':
+      'GitHub App から書き込み可能な非公開リポジトリが見つかりません。インストール時のリポジトリ選択を確認し、Metadata の読み取りと Contents の書き込みを許可してください。',
 };

@@ -957,4 +957,14 @@ const Map<String, String> trStrings = {
       'Bu hesap için depo bulunamadı. Sitenizi yedeklemek için aşağıdan özel bir depo oluşturun.',
   'githubSource.backupRepoUnusable':
       '"{repo}" yedekleme için kullanılamaz. Yazma erişiminiz olan özel bir depo seçin veya aşağıdan yeni bir tane oluşturun.',
+  'githubSource.repoScopeWarning':
+      'GitHub OAuth uygulaması repo kapsamını almadı. Özel depolar görünmeyebilir. Hesabı yeniden bağlayıp depo erişimini onaylayın.',
+  'githubSource.ssoWarning':
+      'GitHub, kuruluşun SSO kısıtlamaları olduğunu bildiriyor. Kuruluşun depolarını görmek için SSO erişimini yetkilendirin.',
+  'githubSource.appNotInstalledWarning':
+      'Asan Studio GitHub uygulaması bu hesap için yüklü değil. Uygulamayı yükleyin, depo erişimi verin ve listeyi yenileyin. GitHub App belirteçleri OAuth repo kapsamını kullanmaz.',
+  'githubSource.appInstallationUnverifiedWarning':
+      'GitHub uygulama kurulumunu doğrulayamadı. Uygulamanın bu hesap için yüklendiğini, Metadata okuma ve Contents yazma izinlerine sahip olduğunu kontrol edin.',
+  'githubSource.appRepositoryAccessWarning':
+      'GitHub uygulaması yazma erişimi olan hiçbir özel depo göremiyor. Kurulumda seçilen depoları kontrol edin ve Metadata okuma ile Contents yazma izinlerini onaylayın.',
 };

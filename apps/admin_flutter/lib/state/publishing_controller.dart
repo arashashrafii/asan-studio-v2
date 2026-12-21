@@ -540,6 +540,7 @@ class PublishingController {
   }
 
   bool get hasGitHubToken => gitHub.hasToken;
+  String? get gitHubRepositoryWarning => gitHub.repositoryWarning;
   String? get gitHubBackupRepositoryName => gitHub.backupRepositoryName;
   bool get gitHubOAuthConfigured => gitHubOAuthStatus?.configured == true;
   String? get gitHubOAuthCallbackUrl => gitHubOAuthStatus?.callbackUrl;

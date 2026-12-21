@@ -86,7 +86,14 @@ abstract interface class GitHubOAuthBridge {
 
 const _ghPendingKey = 'github.oauth.pending';
 const _githubDeviceGrantType = 'urn:ietf:params:oauth:grant-type:device_code';
-const _githubDeviceClientId = String.fromEnvironment('GITHUB_OAUTH_CLIENT_ID');
+// GitHub App Device Flow uses a public client identifier. Shipping the
+// project-owned ID with the app lets downloaded builds sign in without a
+// per-user build configuration. A build define remains available for
+// maintainers who intentionally use another GitHub App.
+const _githubDeviceClientId = String.fromEnvironment(
+  'GITHUB_OAUTH_CLIENT_ID',
+  defaultValue: 'Iv23lih9AnmofqZlFbup',
+);
 
 class GitHubDeviceAuthorization {
   final String verificationUri;
@@ -457,7 +464,7 @@ class GitHubOAuthService {
     }
     if (!_deviceFlowConfigured) {
       throw const ApiException(
-        'GitHub sign-in requires a configured local build. Enable Device Flow for the GitHub OAuth App and build with --dart-define=GITHUB_OAUTH_CLIENT_ID=<client-id>.',
+        'GitHub Device Flow is unavailable in this build. Use an official Asan Studio build or configure a public GITHUB_OAUTH_CLIENT_ID for a custom build.',
       );
     }
     if (prompt == null) {
@@ -479,7 +486,11 @@ class GitHubOAuthService {
             body: Uri(
               queryParameters: {
                 'client_id': _deviceClientId,
-                'scope': 'repo read:user',
+                // GitHub Apps do not use classic OAuth scopes to grant repo
+                // access. Their access comes from App permissions and account
+                // installation selection. `offline_access` requests the
+                // refresh-token pair supported by GitHub App user tokens.
+                'scope': 'offline_access',
               },
             ).query,
           )

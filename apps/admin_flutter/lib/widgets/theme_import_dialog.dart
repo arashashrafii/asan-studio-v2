@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
@@ -10,7 +8,7 @@ import '../services/api_client.dart';
 import '../services/github_pages_publisher.dart';
 import '../services/theme_sample_service.dart';
 import '../state/studio_controller.dart';
-import 'github_device_authorization_dialog.dart';
+import 'github_connection_controls.dart';
 import 'github_source_selector.dart';
 import 'github_sync_panel.dart';
 import 'studio_ui.dart';
@@ -60,26 +58,14 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
   int _tab = 0; // 0 = GitHub, 1 = ZIP
   late bool _applyImmediately;
   bool _busy = false;
-  bool _loadingRepos = false;
-  bool _connectingGitHub = false;
   String? _error;
-  String? _repoLoadError;
   List<GitHubRepoSummary> _repos = const [];
-  StreamSubscription<String>? _callbackSub;
 
   final _repoCtrl = TextEditingController();
   final _branchCtrl = TextEditingController();
   final _subdirCtrl = TextEditingController();
-  final _callbackCtrl = TextEditingController();
 
   StudioController get controller => widget.controller;
-
-  /// True only once OAuth status has loaded and reported this build has no
-  /// working GitHub sign-in (no Device Flow client / server OAuth). While
-  /// status is still null the configured card is shown briefly.
-  bool get _gitHubOAuthNotConfigured =>
-      controller.gitHubOAuthStatus != null &&
-      !controller.gitHubOAuthStatus!.configured;
 
   /// Strips `Exception:`-style prefixes (e.g. from generic `Exception(...)`)
   /// so raw plumbing never reaches the banner verbatim.
@@ -101,14 +87,6 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
         text.contains('GitHub OAuth is not configured') ||
         text.contains('not configured on the server') ||
         text.contains('Sign-in configuration changed');
-  }
-
-  String _friendlySignInError(Object error) {
-    if (_isNotConfiguredError(error) ||
-        (error is ApiException && error.statusCode == 501)) {
-      return context.l10n.t('themeImport.signInUnavailableHint');
-    }
-    return _stripErrorPrefix(error.toString());
   }
 
   String _friendlyImportError(Object error) {
@@ -136,123 +114,14 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
   void initState() {
     super.initState();
     _applyImmediately = widget.applyImmediately;
-    // Rebuild when OAuth status / connection state loads asynchronously so
-    // the sign-in card reflects `configured` as soon as it is known.
-    controller.addListener(_onControllerChanged);
-    _callbackSub = controller.gitHubIncomingCallbacks.listen((url) {
-      if (!mounted) return;
-      if (!_connectingGitHub && !controller.isGitHubConnected) {
-        unawaited(_completeCallback(url));
-      }
-    });
-    controller.loadGitHubOAuthStatus().then((_) {
-      if (mounted) setState(() {});
-    });
-    if (controller.isGitHubConnected) {
-      unawaited(_loadRepos());
-    }
-  }
-
-  void _onControllerChanged() {
-    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
-    controller.removeListener(_onControllerChanged);
-    _callbackSub?.cancel();
     _repoCtrl.dispose();
     _branchCtrl.dispose();
     _subdirCtrl.dispose();
-    _callbackCtrl.dispose();
     super.dispose();
-  }
-
-  Future<void> _loadRepos() async {
-    if (!controller.isGitHubConnected || _loadingRepos) return;
-    setState(() {
-      _loadingRepos = true;
-      _repoLoadError = null;
-    });
-    try {
-      final list = await controller.listGitHubRepositories();
-      if (!mounted) return;
-      setState(() {
-        _repos = list;
-        _loadingRepos = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _repoLoadError = _stripErrorPrefix(e.toString());
-        _loadingRepos = false;
-      });
-    }
-  }
-
-  Future<void> _connectGitHubOAuth() async {
-    if (_connectingGitHub) return;
-    if (_gitHubOAuthNotConfigured) {
-      if (mounted) {
-        setState(
-          () => _error = context.l10n.t('themeImport.signInUnavailableHint'),
-        );
-      }
-      return;
-    }
-    setState(() {
-      _connectingGitHub = true;
-      _error = null;
-    });
-    try {
-      await runGitHubDeviceSignIn(
-        context,
-        cancel: controller.publishing.cancelPendingGitHubAuth,
-        connect: (prompt) =>
-            controller.connectGitHubWithOAuth(onDeviceAuthorization: prompt),
-      );
-      if (!controller.isGitHubConnected) {
-        throw Exception(controller.publishError ?? 'GitHub sign-in failed.');
-      }
-      if (mounted) {
-        setState(() => _connectingGitHub = false);
-        await _loadRepos();
-      }
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _connectingGitHub = false;
-        _error = _friendlySignInError(e);
-      });
-    }
-  }
-
-  Future<void> _completeCallback([String? explicitUrl]) async {
-    final raw = (explicitUrl ?? _callbackCtrl.text).trim();
-    if (raw.isEmpty || _connectingGitHub) return;
-    setState(() {
-      _connectingGitHub = true;
-      _error = null;
-    });
-    try {
-      await controller.completeGitHubCallback(raw);
-      if (!controller.isGitHubConnected) {
-        throw Exception(
-          controller.publishError ?? 'GitHub verification failed.',
-        );
-      }
-      _callbackCtrl.clear();
-      if (mounted) {
-        setState(() => _connectingGitHub = false);
-        await _loadRepos();
-      }
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _connectingGitHub = false;
-        _error = _friendlySignInError(e);
-      });
-    }
   }
 
   /// Returns true to also load demo content, false for theme-only, and
@@ -360,7 +229,6 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final scheme = Theme.of(context).colorScheme;
-    final ghConnected = controller.isGitHubConnected;
 
     return AlertDialog(
       key: const ValueKey('custom_theme_import_dialog'),
@@ -408,166 +276,24 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
               ),
               const SizedBox(height: StudioSpacing.md),
               if (_tab == 0) ...[
-                // Clean 1-click GitHub sign-in or @username account pill + repo picker
-                if (!ghConnected && _gitHubOAuthNotConfigured)
-                  Container(
-                    key: const ValueKey('github_import_signin_unavailable'),
-                    padding: const EdgeInsets.all(StudioSpacing.md),
-                    decoration: BoxDecoration(
-                      color: scheme.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: scheme.outlineVariant),
-                    ),
-                    child: Text(
-                      l10n.t('themeImport.signInUnavailableHint'),
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  )
-                else if (!ghConnected)
-                  Container(
-                    padding: const EdgeInsets.all(StudioSpacing.md),
-                    decoration: BoxDecoration(
-                      color: scheme.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: scheme.outlineVariant),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          l10n.t('themeImport.privateGitHubHint'),
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                        const SizedBox(height: StudioSpacing.sm),
-                        Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: OutlinedButton.icon(
-                            key: const ValueKey('github_import_oauth_btn'),
-                            onPressed: (_busy || _connectingGitHub)
-                                ? null
-                                : _connectGitHubOAuth,
-                            style: OutlinedButton.styleFrom(
-                              shape: const StadiumBorder(),
-                              backgroundColor: scheme.surface,
-                            ),
-                            icon: _connectingGitHub
-                                ? const SizedBox(
-                                    width: 15,
-                                    height: 15,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : const GitHubMarkIcon(size: 16),
-                            label: Text(l10n.t('github.signInContinueBtn')),
-                          ),
-                        ),
-                        if (controller.hasPendingGitHubAuth) ...[
-                          const SizedBox(height: StudioSpacing.sm),
-                          TextField(
-                            key: const ValueKey('github_import_callback_input'),
-                            controller: _callbackCtrl,
-                            enabled: !_busy && !_connectingGitHub,
-                            textDirection: TextDirection.ltr,
-                            decoration: InputDecoration(
-                              labelText: l10n.t('github.manualOAuthLabel'),
-                              isDense: true,
-                            ),
-                            onSubmitted: (_) => _completeCallback(),
-                          ),
-                          const SizedBox(height: StudioSpacing.xs),
-                          Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            child: FilledButton.tonal(
-                              onPressed: (_busy || _connectingGitHub)
-                                  ? null
-                                  : () => _completeCallback(),
-                              child: Text(l10n.t('github.manualOAuthBtn')),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  )
-                else ...[
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      GitHubAccountPill(
-                        username: controller.gitHubStatus?.username ?? 'github',
-                        busy: _busy || _connectingGitHub,
-                        onSwitchAccount: _connectGitHubOAuth,
-                        onDisconnect: () async {
-                          await controller.disconnectGitHub();
-                          if (mounted) setState(() => _repos = const []);
-                        },
-                      ),
-                      const Spacer(),
-                      IconButton(
-                        tooltip: l10n.t('themeImport.refreshRepos'),
-                        onPressed: (_busy || _loadingRepos) ? null : _loadRepos,
-                        icon: _loadingRepos
-                            ? const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(Icons.refresh_rounded, size: 18),
-                      ),
-                    ],
-                  ),
-                  if (_repoLoadError != null) ...[
-                    const SizedBox(height: StudioSpacing.xs),
-                    Text(
-                      _repoLoadError!,
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodySmall?.copyWith(color: scheme.error),
-                    ),
-                  ] else if (_repos.isNotEmpty) ...[
-                    const SizedBox(height: StudioSpacing.sm),
-                    DropdownButtonFormField<String>(
-                      key: const ValueKey('github_import_repo_dropdown'),
-                      initialValue:
-                          _repos.any((r) => r.fullName == _repoCtrl.text.trim())
-                          ? _repoCtrl.text.trim()
-                          : null,
-                      decoration: InputDecoration(
-                        labelText: l10n.t('github.repositoriesLabel'),
-                        isDense: true,
-                      ),
-                      items: [
-                        for (final r in _repos)
-                          DropdownMenuItem<String>(
-                            value: r.fullName,
-                            child: Text(
-                              r.isPrivate
-                                  ? '${r.fullName} (${l10n.t('themeImport.privateBadge')})'
-                                  : r.fullName,
-                              overflow: TextOverflow.ellipsis,
-                              textDirection: TextDirection.ltr,
-                            ),
-                          ),
-                      ],
-                      onChanged: _busy
-                          ? null
-                          : (selected) {
-                              if (selected == null) return;
-                              final match = _repos
-                                  .where((r) => r.fullName == selected)
-                                  .firstOrNull;
-                              setState(() {
-                                _repoCtrl.text = selected;
-                                if (match != null) {
-                                  _branchCtrl.text = match.defaultBranch;
-                                }
-                              });
-                            },
-                    ),
-                  ],
-                ],
+                GitHubSourceSelector(
+                  controller: controller,
+                  busy: _busy,
+                  config: GitHubSourceSelectorConfig.themeImport,
+                  selectedRepo: _repoCtrl.text.trim(),
+                  defaultNewRepoName: controller.derivedCloudflareProjectName,
+                  dropdownKey: const ValueKey('github_import_repo_dropdown'),
+                  onReposLoaded: (repos) => _repos = repos,
+                  onRepoChanged: (repo) {
+                    final match = _repos
+                        .where((r) => r.fullName == repo)
+                        .firstOrNull;
+                    setState(() {
+                      _repoCtrl.text = repo;
+                      if (match != null) _branchCtrl.text = match.defaultBranch;
+                    });
+                  },
+                ),
                 const SizedBox(height: StudioSpacing.md),
                 TextField(
                   key: const ValueKey('github_import_repo_input'),
@@ -697,18 +423,14 @@ class _GitHubBackupDialog extends StatefulWidget {
 
 /// Backup destination picker (Settings → GitHub backup).
 ///
-/// Filter decision (issue #32): the dropdown lists ALL repositories of the
-/// connected account with their private/public badge, and no longer applies
-/// the old `privateOnly`/`requirePushAccess` filters. Those filters could
-/// leave a connected account with an empty dropdown and no explanation,
-/// which was the reported bug. Backup still needs a private, writable
-/// destination, so the constraint moved from "hide the repo" to "validate
-/// the pick": every choice goes through
+/// Backup only accepts a private repository where this account can push.
+/// The selector therefore filters out public and read-only repositories, and
+/// each choice still goes through
 /// [PublishingController.selectGitHubBackupRepository] →
 /// `verifyPrivateWritableRepository`, and a rejected repository surfaces the
 /// localized, actionable [githubSource.backupRepoUnusable] error instead of
-/// being persisted silently. Creating a new repository remains available and
-/// stays private by default.
+/// being persisted silently. The create form stays collapsed until requested
+/// and creates a private repository by default.
 class _GitHubBackupDialogState extends State<_GitHubBackupDialog> {
   late String _selectedRepo =
       widget.controller.gitHubBackupRepositoryName?.trim() ?? '';
@@ -764,33 +486,31 @@ class _GitHubBackupDialogState extends State<_GitHubBackupDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (controller.isGitHubConnected) ...[
-                GitHubSourceSelector(
-                  key: const ValueKey('gh_backup_source_selector'),
-                  controller: controller,
-                  selectedRepo: _selectedRepo,
-                  // Same "pick or create" configuration as Setup (issue #33):
-                  // one shared preset keeps the two forms identical.
-                  config: GitHubSourceSelectorConfig.backupDestination,
-                  selectionRevision: _selectionRevision,
-                  defaultNewRepoName: controller.derivedCloudflareProjectName,
-                  dropdownKey: const ValueKey('gh_backup_repo_dropdown'),
-                  refreshKey: const ValueKey('gh_refresh_repos_btn'),
-                  nameFieldKey: const ValueKey('gh_backup_new_repo_name_input'),
-                  createButtonKey: const ValueKey('gh_backup_create_repo_btn'),
-                  privateToggleKey: const ValueKey('gh_backup_private_toggle'),
-                  onRepoChanged: _onRepoChanged,
+              GitHubSourceSelector(
+                key: const ValueKey('gh_backup_source_selector'),
+                controller: controller,
+                selectedRepo: _selectedRepo,
+                // Backup lists eligible private repositories first and only
+                // reveals the private-repository form when requested.
+                config: GitHubSourceSelectorConfig.backupDestination,
+                selectionRevision: _selectionRevision,
+                defaultNewRepoName: controller.derivedCloudflareProjectName,
+                dropdownKey: const ValueKey('gh_backup_repo_dropdown'),
+                refreshKey: const ValueKey('gh_refresh_repos_btn'),
+                nameFieldKey: const ValueKey('gh_backup_new_repo_name_input'),
+                createButtonKey: const ValueKey('gh_backup_create_repo_btn'),
+                privateToggleKey: const ValueKey('gh_backup_private_toggle'),
+                onRepoChanged: _onRepoChanged,
+              ),
+              if (_error != null && _error!.isNotEmpty) ...[
+                const SizedBox(height: StudioSpacing.sm),
+                StudioAlertBanner(
+                  tone: StudioTone.danger,
+                  message: _error!,
+                  onDismiss: () => setState(() => _error = null),
                 ),
-                if (_error != null && _error!.isNotEmpty) ...[
-                  const SizedBox(height: StudioSpacing.sm),
-                  StudioAlertBanner(
-                    tone: StudioTone.danger,
-                    message: _error!,
-                    onDismiss: () => setState(() => _error = null),
-                  ),
-                ],
-                const SizedBox(height: StudioSpacing.lg),
               ],
+              const SizedBox(height: StudioSpacing.lg),
               GitHubSyncPanel(
                 controller: controller,
                 showPagesPublishButton: false,

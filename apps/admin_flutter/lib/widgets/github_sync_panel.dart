@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/i18n/studio_localizations.dart';
@@ -9,414 +8,9 @@ import '../core/theme/design_tokens.dart';
 import '../models/theme_config.dart';
 import '../services/github_pages_publisher.dart';
 import '../state/studio_controller.dart';
-import 'github_device_authorization_dialog.dart';
+import 'github_connection_controls.dart';
 import 'github_source_selector.dart';
 import 'studio_ui.dart';
-
-/// Crisp GitHub Octocat vector emblem for clean light/dark rendering without external assets.
-class GitHubMarkIcon extends StatelessWidget {
-  final double size;
-  final Color? color;
-
-  const GitHubMarkIcon({
-    super.key,
-    this.size = 24,
-    this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final resolvedColor = color ?? Theme.of(context).colorScheme.onSurface;
-    return SizedBox(
-      width: size,
-      height: size,
-      child: CustomPaint(
-        painter: _GitHubMarkPainter(resolvedColor),
-      ),
-    );
-  }
-}
-
-class _GitHubMarkPainter extends CustomPainter {
-  final Color color;
-
-  const _GitHubMarkPainter(this.color);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill
-      ..isAntiAlias = true;
-
-    final sx = size.width / 24.0;
-    final sy = size.height / 24.0;
-    canvas.save();
-    canvas.scale(sx, sy);
-
-    final path = Path()
-      ..moveTo(12, 1.5)
-      ..cubicTo(6.2, 1.5, 1.5, 6.2, 1.5, 12.0)
-      ..cubicTo(1.5, 16.64, 4.51, 20.57, 8.68, 21.96)
-      ..cubicTo(9.2, 22.06, 9.39, 21.73, 9.39, 21.45)
-      ..cubicTo(9.39, 21.2, 9.38, 20.54, 9.38, 19.66)
-      ..cubicTo(6.46, 20.3, 5.84, 18.25, 5.84, 18.25)
-      ..cubicTo(5.36, 17.04, 4.68, 16.72, 4.68, 16.72)
-      ..cubicTo(3.73, 16.07, 4.75, 16.08, 4.75, 16.08)
-      ..cubicTo(5.8, 16.15, 6.35, 17.16, 6.35, 17.16)
-      ..cubicTo(7.28, 18.76, 8.8, 18.3, 9.42, 18.03)
-      ..cubicTo(9.51, 17.35, 9.78, 16.89, 10.08, 16.63)
-      ..cubicTo(7.75, 16.36, 5.3, 15.47, 5.3, 11.45)
-      ..cubicTo(5.3, 10.31, 5.71, 9.38, 6.38, 8.65)
-      ..cubicTo(6.27, 8.39, 5.91, 7.31, 6.48, 5.87)
-      ..cubicTo(6.48, 5.87, 7.36, 5.59, 9.37, 6.95)
-      ..cubicTo(10.21, 6.72, 11.11, 6.6, 12.0, 6.6)
-      ..cubicTo(12.89, 6.6, 13.79, 6.72, 14.63, 6.95)
-      ..cubicTo(16.64, 5.59, 17.52, 5.87, 17.52, 5.87)
-      ..cubicTo(18.09, 7.31, 17.73, 8.39, 17.62, 8.65)
-      ..cubicTo(18.29, 9.38, 18.7, 10.31, 18.7, 11.45)
-      ..cubicTo(18.7, 15.48, 16.24, 16.36, 13.9, 16.62)
-      ..cubicTo(14.28, 16.95, 14.62, 17.6, 14.62, 18.6)
-      ..cubicTo(14.62, 20.03, 14.61, 21.18, 14.61, 21.45)
-      ..cubicTo(14.61, 21.73, 14.8, 22.07, 15.33, 21.96)
-      ..cubicTo(19.49, 20.57, 22.5, 16.64, 22.5, 12.0)
-      ..cubicTo(22.5, 6.2, 17.8, 1.5, 12, 1.5)
-      ..close();
-
-    canvas.drawPath(path, paint);
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _GitHubMarkPainter oldDelegate) =>
-      oldDelegate.color != color;
-}
-
-/// Compact pill selector for the connected GitHub account matching Google AI Studio.
-class GitHubAccountPill extends StatelessWidget {
-  final String username;
-  final bool busy;
-  final VoidCallback onSwitchAccount;
-  final VoidCallback onDisconnect;
-
-  const GitHubAccountPill({
-    super.key,
-    required this.username,
-    required this.busy,
-    required this.onSwitchAccount,
-    required this.onDisconnect,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final cleanUser = username.trim().isEmpty ? 'github' : username.trim();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          l10n.t('github.accountLabel'),
-          style: theme.textTheme.labelMedium?.copyWith(
-            color: scheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: StudioSpacing.xs),
-        PopupMenuButton<String>(
-          key: const ValueKey('gh_account_pill'),
-          enabled: !busy,
-          onSelected: (value) {
-            switch (value) {
-              case 'profile':
-                launchUrl(Uri.parse('https://github.com/$cleanUser'));
-                break;
-              case 'switch':
-                onSwitchAccount();
-                break;
-              case 'disconnect':
-                onDisconnect();
-                break;
-            }
-          },
-          itemBuilder: (ctx) => [
-            PopupMenuItem<String>(
-              value: 'profile',
-              child: ListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.open_in_new_rounded, size: 18),
-                title: Text(l10n.t('github.openRepoLink')),
-              ),
-            ),
-            PopupMenuItem<String>(
-              value: 'switch',
-              child: ListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.swap_horiz_rounded, size: 18),
-                title: Text(l10n.t('github.switchAccount')),
-              ),
-            ),
-            const PopupMenuDivider(),
-            PopupMenuItem<String>(
-              value: 'disconnect',
-              child: ListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(
-                  Icons.link_off_rounded,
-                  size: 18,
-                  color: scheme.error,
-                ),
-                title: Text(
-                  l10n.t('publish.disconnect'),
-                  style: TextStyle(color: scheme.error),
-                ),
-              ),
-            ),
-          ],
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-            decoration: BoxDecoration(
-              color: scheme.surface,
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: scheme.outlineVariant),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                CircleAvatar(
-                  radius: 12,
-                  backgroundColor: scheme.primaryContainer,
-                  child: GitHubMarkIcon(
-                    size: 14,
-                    color: scheme.onPrimaryContainer,
-                  ),
-                ),
-                const SizedBox(width: StudioSpacing.sm),
-                Text(
-                  cleanUser,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                const SizedBox(width: StudioSpacing.xs),
-                Icon(
-                  Icons.keyboard_arrow_down_rounded,
-                  size: 18,
-                  color: scheme.onSurfaceVariant,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// Centered AI-Studio-style 1-click sign-in prompt + optional mobile callback fallback.
-class GitHubSignInEmptyState extends StatelessWidget {
-  final StudioController controller;
-  final bool busy;
-  final TextEditingController? callbackController;
-  final VoidCallback onSignIn;
-  final VoidCallback? onCompleteCallback;
-  final VoidCallback? onCancelPending;
-  final String? heading;
-  final String? body;
-
-  const GitHubSignInEmptyState({
-    super.key,
-    required this.controller,
-    required this.busy,
-    required this.onSignIn,
-    this.callbackController,
-    this.onCompleteCallback,
-    this.onCancelPending,
-    this.heading,
-    this.body,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final showPendingCallback = controller.hasPendingGitHubAuth &&
-        callbackController != null &&
-        onCompleteCallback != null;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        vertical: StudioSpacing.lg,
-        horizontal: StudioSpacing.sm,
-      ),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 440),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const GitHubMarkIcon(size: 56),
-              const SizedBox(height: StudioSpacing.md),
-              Text(
-                heading ?? l10n.t('github.signInHeading'),
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: StudioSpacing.xs),
-              Text(
-                body ?? l10n.t('github.signInBody'),
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: StudioSpacing.lg),
-              OutlinedButton.icon(
-                key: const ValueKey('gh_oauth_signin_btn'),
-                onPressed: busy ? null : onSignIn,
-                style: OutlinedButton.styleFrom(
-                  backgroundColor: scheme.surface,
-                  foregroundColor: scheme.onSurface,
-                  side: BorderSide(color: scheme.outlineVariant),
-                  shape: const StadiumBorder(),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 14,
-                  ),
-                ),
-                icon: busy
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.login_rounded, size: 18),
-                label: Text(l10n.t('github.signInContinueBtn')),
-              ),
-              if (showPendingCallback) ...[
-                const SizedBox(height: StudioSpacing.lg),
-                Container(
-                  key: const ValueKey('gh_manual_callback_box'),
-                  padding: const EdgeInsets.all(StudioSpacing.md),
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainerLow,
-                    borderRadius: StudioRadius.medium,
-                    border: Border.all(color: scheme.outlineVariant),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        l10n.t('github.manualOAuthTitle'),
-                        style: theme.textTheme.titleSmall,
-                      ),
-                      const SizedBox(height: StudioSpacing.xs),
-                      Text(
-                        l10n.t('github.manualOAuthDesc'),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: StudioSpacing.sm),
-                      TextField(
-                        key: const ValueKey('gh_manual_callback_input'),
-                        controller: callbackController,
-                        enabled: !busy,
-                        textDirection: TextDirection.ltr,
-                        decoration: InputDecoration(
-                          labelText: l10n.t('github.manualOAuthLabel'),
-                          hintText:
-                              'asanstudio://github-oauth/callback?sessionCode=...&state=...',
-                        ),
-                        onSubmitted: (_) => onCompleteCallback?.call(),
-                      ),
-                      const SizedBox(height: StudioSpacing.sm),
-                      Wrap(
-                        spacing: StudioSpacing.sm,
-                        runSpacing: StudioSpacing.sm,
-                        children: [
-                          FilledButton.tonalIcon(
-                            key: const ValueKey('gh_manual_callback_submit_btn'),
-                            onPressed: busy ? null : onCompleteCallback,
-                            icon: const Icon(Icons.check_rounded, size: 18),
-                            label: Text(l10n.t('github.manualOAuthBtn')),
-                          ),
-                          if (onCancelPending != null)
-                            TextButton(
-                              onPressed: busy ? null : onCancelPending,
-                              child: Text(l10n.t('app.cancel')),
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-              if (controller.gitHubOAuthStatus != null &&
-                  !controller.gitHubOAuthConfigured &&
-                  (controller.gitHubOAuthCallbackUrl ?? '').isNotEmpty) ...[
-                const SizedBox(height: StudioSpacing.md),
-                Container(
-                  key: const ValueKey('gh_oauth_setup_hint_box'),
-                  padding: const EdgeInsets.all(StudioSpacing.md),
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainerLow,
-                    borderRadius: StudioRadius.medium,
-                    border: Border.all(color: scheme.outlineVariant),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        l10n.t('publish.ghOAuthNotConfiguredHint'),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: StudioSpacing.xs),
-                      SelectableText(
-                        controller.gitHubOAuthCallbackUrl!,
-                        textDirection: TextDirection.ltr,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: StudioSpacing.xs),
-                      Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: TextButton.icon(
-                          onPressed: () {
-                            Clipboard.setData(
-                              ClipboardData(
-                                text: controller.gitHubOAuthCallbackUrl!,
-                              ),
-                            );
-                            controller.showMessage(
-                              l10n.t('github.callbackCopied'),
-                            );
-                          },
-                          icon: const Icon(Icons.copy_rounded, size: 16),
-                          label: Text(l10n.t('github.copyCallbackUrl')),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 /// Clean AI-Studio-style GitHub Sync & Repo Management panel shared by PublishScreen and Settings Backup Dialog.
 class GitHubSyncPanel extends StatefulWidget {
@@ -427,6 +21,7 @@ class GitHubSyncPanel extends StatefulWidget {
   final Uri? liveUrl;
   final Widget? footerSection;
   final void Function(String repoFullName)? onRepoChanged;
+
   /// Hide the embedded source selector when the caller renders its own
   /// [GitHubSourceSelector] (Publish card) and passes the selection through
   /// [repoTargetOverride].
@@ -454,13 +49,12 @@ class GitHubSyncPanel extends StatefulWidget {
 }
 
 class _GitHubSyncPanelState extends State<GitHubSyncPanel> {
-  final _callbackController = TextEditingController();
   List<GitHubRepoSummary> _repos = const [];
   String _selectedRepo = '';
+  int _selectionRevision = 0;
   bool _checkingSync = false;
   String? _localError;
   String? _localSuccess;
-  StreamSubscription<String>? _callbackSub;
 
   StudioController get controller => widget.controller;
 
@@ -468,22 +62,6 @@ class _GitHubSyncPanelState extends State<GitHubSyncPanel> {
   void initState() {
     super.initState();
     _hydrateDefaults();
-    _callbackSub = controller.gitHubIncomingCallbacks.listen((url) {
-      if (!mounted) return;
-      if (!controller.busy && !controller.isGitHubConnected) {
-        unawaited(_completeCallback(url));
-      }
-    });
-    if (!controller.isGitHubConnected && controller.gitHubOAuthStatus == null) {
-      unawaited(controller.loadGitHubState());
-    }
-  }
-
-  @override
-  void dispose() {
-    _callbackSub?.cancel();
-    _callbackController.dispose();
-    super.dispose();
   }
 
   @override
@@ -501,10 +79,12 @@ class _GitHubSyncPanelState extends State<GitHubSyncPanel> {
         ? controller.derivedCloudflareProjectName
         : (widget.themeOverride?.id ?? 'my-asan-site');
     if (_selectedRepo.isEmpty) {
-      final saved = (widget.backupDestinationMode
-              ? controller.gitHubBackupRepositoryName
-              : controller.gitHubStatus?.repoName)
-          ?.trim() ?? '';
+      final saved =
+          (widget.backupDestinationMode
+                  ? controller.gitHubBackupRepositoryName
+                  : controller.gitHubStatus?.repoName)
+              ?.trim() ??
+          '';
       _selectedRepo = saved.isNotEmpty
           ? saved
           : (widget.backupDestinationMode ? '' : siteSlug);
@@ -554,16 +134,26 @@ class _GitHubSyncPanelState extends State<GitHubSyncPanel> {
   Future<void> _onSourceChanged(String fullName) async {
     if (!mounted) return;
     setState(() {
-      _selectedRepo = fullName;
+      if (!widget.backupDestinationMode) _selectedRepo = fullName;
       _localError = null;
       _localSuccess = null;
     });
     if (widget.backupDestinationMode) {
       try {
         await controller.selectGitHubBackupRepository(fullName);
-        if (mounted) unawaited(_inspectSync());
+        if (!mounted) return;
+        setState(
+          () => _selectedRepo = controller.gitHubBackupRepositoryName ?? '',
+        );
+        unawaited(_inspectSync());
       } catch (e) {
-        if (mounted) setState(() => _localError = e.toString());
+        if (!mounted) return;
+        setState(() {
+          _selectionRevision++;
+          _localError = context.l10n.tf('githubSource.backupRepoUnusable', {
+            'repo': fullName,
+          });
+        });
       }
       return;
     }
@@ -593,47 +183,6 @@ class _GitHubSyncPanelState extends State<GitHubSyncPanel> {
     }
   }
 
-  Future<void> _signInWithGitHub() async {
-    setState(() {
-      _localError = null;
-      _localSuccess = null;
-    });
-    await runGitHubDeviceSignIn(
-      context,
-      cancel: controller.publishing.cancelPendingGitHubAuth,
-      connect: (prompt) => controller.connectGitHubWithOAuth(
-        repoName: widget.backupDestinationMode || _selectedRepo.trim().isEmpty
-            ? null
-            : _selectedRepo.trim(),
-        onDeviceAuthorization: prompt,
-      ),
-    );
-    if (!mounted) return;
-  }
-
-  Future<void> _completeCallback([String? explicitUrl]) async {
-    final l10n = context.l10n;
-    final raw = (explicitUrl ?? _callbackController.text).trim();
-    if (raw.isEmpty) {
-      setState(() => _localError = l10n.t('github.manualOAuthDesc'));
-      return;
-    }
-    setState(() {
-      _localError = null;
-      _localSuccess = null;
-    });
-    await controller.completeGitHubCallback(
-      raw,
-      repoName: widget.backupDestinationMode || _selectedRepo.trim().isEmpty
-          ? null
-          : _selectedRepo.trim(),
-    );
-    if (!mounted) return;
-    if (controller.isGitHubConnected) {
-      _callbackController.clear();
-    }
-  }
-
   Future<void> _pushSync() async {
     final l10n = context.l10n;
     setState(() {
@@ -653,7 +202,8 @@ class _GitHubSyncPanelState extends State<GitHubSyncPanel> {
         if (repoName.isNotEmpty) {
           _selectedRepo = repoName;
         }
-        _localSuccess = res.message ??
+        _localSuccess =
+            res.message ??
             l10n.tf('ai.themeBackupSuccess', {
               'repo': repoName.isNotEmpty ? repoName : 'GitHub',
             });
@@ -673,7 +223,8 @@ class _GitHubSyncPanelState extends State<GitHubSyncPanel> {
     final l10n = context.l10n;
     final targetRepo = _resolvedRepoTarget();
     if (!targetRepo.contains('/')) return;
-    final branch = _repos
+    final branch =
+        _repos
             .where((r) => r.fullName == targetRepo)
             .firstOrNull
             ?.defaultBranch ??
@@ -735,7 +286,6 @@ class _GitHubSyncPanelState extends State<GitHubSyncPanel> {
         _hydrateDefaults();
 
         final connected = controller.isGitHubConnected;
-        final username = controller.gitHubStatus?.username ?? '';
         final targetRepo = _resolvedRepoTarget();
         final syncStatus = controller.gitHubSyncStatus;
         final error = _localError ?? controller.publishError;
@@ -753,28 +303,8 @@ class _GitHubSyncPanelState extends State<GitHubSyncPanel> {
                 ),
                 const SizedBox(height: StudioSpacing.md),
               ],
-              if (error != null && error.isNotEmpty) ...[
-                StudioAlertBanner(
-                  tone: StudioTone.danger,
-                  message: error,
-                  onDismiss: () {
-                    setState(() => _localError = null);
-                    controller.clearPublishError();
-                  },
-                ),
-                const SizedBox(height: StudioSpacing.md),
-              ],
-              GitHubSignInEmptyState(
-                controller: controller,
-                busy: controller.busy,
-                callbackController: _callbackController,
-                onSignIn: _signInWithGitHub,
-                onCompleteCallback: () => _completeCallback(),
-                onCancelPending: () {
-                  _callbackController.clear();
-                  controller.cancelPendingGitHubAuth();
-                },
-              ),
+              if (widget.showSourceSelector)
+                GitHubSourceSelector(controller: controller),
               if (widget.footerSection != null) widget.footerSection!,
             ],
           );
@@ -840,49 +370,16 @@ class _GitHubSyncPanelState extends State<GitHubSyncPanel> {
               const SizedBox(height: StudioSpacing.md),
             ],
 
-            // Connected GitHub Account Pill + Refresh
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                GitHubAccountPill(
-                  username: username,
-                  busy: controller.busy,
-                  onSwitchAccount: _signInWithGitHub,
-                  onDisconnect: () async {
-                    await controller.disconnectGitHub();
-                    if (mounted) {
-                      setState(() {
-                        _repos = const [];
-                        _localError = null;
-                        _localSuccess = null;
-                      });
-                    }
-                  },
-                ),
-                const Spacer(),
-                if (targetRepo.contains('/'))
-                  IconButton(
-                    tooltip: l10n.t('github.openRepoLink'),
-                    onPressed: () =>
-                        launchUrl(Uri.parse('https://github.com/$targetRepo')),
-                    icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                  ),
-              ],
-            ),
-            const SizedBox(height: StudioSpacing.md),
-
             // Unified source selector (repo dropdown, badges, create form).
             if (widget.showSourceSelector)
               GitHubSourceSelector(
                 controller: controller,
                 selectedRepo: targetRepo,
-                privateOnly: widget.backupDestinationMode,
-                requirePushAccess: widget.backupDestinationMode,
-                createPrivateByDefault: widget.backupDestinationMode,
-                defaultNewRepoName: controller.derivedCloudflareProjectName,
-                hintText: widget.backupDestinationMode
-                    ? l10n.t('github.backupDestinationHint')
+                config: widget.backupDestinationMode
+                    ? GitHubSourceSelectorConfig.backupDestination
                     : null,
+                selectionRevision: _selectionRevision,
+                defaultNewRepoName: controller.derivedCloudflareProjectName,
                 dropdownKey: ValueKey(
                   widget.backupDestinationMode
                       ? 'gh_backup_repo_dropdown'
@@ -909,6 +406,17 @@ class _GitHubSyncPanelState extends State<GitHubSyncPanel> {
               ),
 
             const SizedBox(height: StudioSpacing.lg),
+
+            if (targetRepo.contains('/'))
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: IconButton(
+                  tooltip: l10n.t('github.openRepoLink'),
+                  onPressed: () =>
+                      launchUrl(Uri.parse('https://github.com/$targetRepo')),
+                  icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                ),
+              ),
 
             // Centered Google AI Studio Sync visual block
             Container(
@@ -937,10 +445,7 @@ class _GitHubSyncPanelState extends State<GitHubSyncPanel> {
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       gradient: RadialGradient(
-                        colors: [
-                          scheme.surface,
-                          scheme.surface,
-                        ],
+                        colors: [scheme.surface, scheme.surface],
                       ),
                       boxShadow: [
                         BoxShadow(
@@ -958,9 +463,7 @@ class _GitHubSyncPanelState extends State<GitHubSyncPanel> {
                         color: scheme.outlineVariant.withValues(alpha: 0.7),
                       ),
                     ),
-                    child: const Center(
-                      child: GitHubMarkIcon(size: 38),
-                    ),
+                    child: const Center(child: GitHubMarkIcon(size: 38)),
                   ),
                   const SizedBox(height: StudioSpacing.lg),
                   ConstrainedBox(
@@ -1021,7 +524,10 @@ class _GitHubSyncPanelState extends State<GitHubSyncPanel> {
                           onPressed: controller.busy
                               ? null
                               : () => controller.goTo('settings'),
-                          icon: const Icon(Icons.lock_outline_rounded, size: 18),
+                          icon: const Icon(
+                            Icons.lock_outline_rounded,
+                            size: 18,
+                          ),
                           label: Text(l10n.t('github.backupViaSettingsBtn')),
                         )
                       else
@@ -1029,9 +535,12 @@ class _GitHubSyncPanelState extends State<GitHubSyncPanel> {
                           key: const ValueKey('gh_push_sync_btn'),
                           onPressed:
                               controller.busy || !targetRepo.contains('/')
-                                  ? null
-                                  : _pushSync,
-                          icon: const Icon(Icons.cloud_upload_outlined, size: 18),
+                              ? null
+                              : _pushSync,
+                          icon: const Icon(
+                            Icons.cloud_upload_outlined,
+                            size: 18,
+                          ),
                           label: Text(l10n.t('github.pushUpdateBtn')),
                         ),
                       OutlinedButton.icon(
@@ -1039,8 +548,10 @@ class _GitHubSyncPanelState extends State<GitHubSyncPanel> {
                         onPressed: controller.busy || !targetRepo.contains('/')
                             ? null
                             : _pullSync,
-                        icon:
-                            const Icon(Icons.cloud_download_outlined, size: 18),
+                        icon: const Icon(
+                          Icons.cloud_download_outlined,
+                          size: 18,
+                        ),
                         label: Text(l10n.t('github.pullBtn')),
                       ),
                     ],
@@ -1106,9 +617,9 @@ class _GitHubSyncPanelState extends State<GitHubSyncPanel> {
                     key: const ValueKey('gh_pages_publish_btn'),
                     onPressed: controller.canPublishGitHub
                         ? () => controller.publishGitHub(
-                              repoName: targetRepo,
-                              branch: 'gh-pages',
-                            )
+                            repoName: targetRepo,
+                            branch: 'gh-pages',
+                          )
                         : null,
                     icon: const Icon(Icons.rocket_launch_outlined),
                     label: Text(l10n.t('publish.publishGitHub')),
@@ -1155,8 +666,7 @@ class _GitHubPagesRequirements extends StatelessWidget {
         ? '${cleanOwner.toLowerCase()}.github.io'
         : '<owner>.github.io';
     final isRootSite =
-        cleanOwner.isNotEmpty &&
-        repoName.toLowerCase() == rootRepo;
+        cleanOwner.isNotEmpty && repoName.toLowerCase() == rootRepo;
     final projectRepo = cleanOwner.isNotEmpty
         ? '$cleanOwner/${repoName.isNotEmpty ? repoName : '<repo>'}'
         : '<owner>/<repo>';

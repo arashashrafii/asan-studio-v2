@@ -19,7 +19,9 @@ import 'package:asan_studio/services/offline_media_service.dart';
 import 'package:asan_studio/services/offline_store.dart';
 import 'package:asan_studio/state/publishing_controller.dart';
 import 'package:asan_studio/state/studio_controller.dart';
+import 'package:asan_studio/widgets/github_connection_controls.dart';
 import 'package:asan_studio/widgets/github_source_selector.dart';
+import 'package:asan_studio/widgets/github_sync_panel.dart';
 import 'package:asan_studio/widgets/theme_import_dialog.dart';
 
 class _MemorySecretStore implements HostSecretStore {
@@ -88,6 +90,7 @@ class _FakeGitHubApi {
     },
   ];
   bool failList = false;
+  int listFailureStatus = 500;
   int listCalls = 0;
   final List<Map<String, dynamic>> created = [];
 
@@ -101,7 +104,14 @@ class _FakeGitHubApi {
       if (method == 'GET' && path == '/user/repos') {
         listCalls++;
         if (failList) {
-          return http.Response(jsonEncode({'message': 'Server exploded'}), 500);
+          return http.Response(
+            jsonEncode({
+              'message': listFailureStatus == 403
+                  ? 'Resource not accessible'
+                  : 'Server exploded',
+            }),
+            listFailureStatus,
+          );
         }
         return http.Response(jsonEncode(repos), 200);
       }
@@ -139,6 +149,27 @@ class _FakeGitHubApi {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('publish prefers a connected account-owned theme source', () {
+    expect(
+      resolveGitHubPagesInitialTarget(
+        account: ' SaraRahanjam ',
+        savedTarget: 'sararahanjam/older-site',
+        themeSource: 'SaraRahanjam/my-theme',
+        siteTarget: 'sararahanjam/new-site',
+      ),
+      'SaraRahanjam/my-theme',
+    );
+    expect(
+      resolveGitHubPagesInitialTarget(
+        account: 'sararahanjam',
+        savedTarget: 'sararahanjam/older-site',
+        themeSource: 'someone-else/my-theme',
+        siteTarget: 'sararahanjam/new-site',
+      ),
+      'sararahanjam/older-site',
+    );
+  });
 
   Future<StudioController> createController(
     _FakeGitHubApi server, {
@@ -217,38 +248,50 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  test('shared presets keep the setup and backup forms identical', () {
-    // Issue #33: both entry points must offer select OR create, private or
-    // public, with refresh, hint and empty state. One preset per entry point
-    // is the parity contract; this test fails if the two drift apart.
-    const presets = {
-      'themeSource': GitHubSourceSelectorConfig.themeSource,
-      'backupDestination': GitHubSourceSelectorConfig.backupDestination,
-    };
-    for (final entry in presets.entries) {
-      final config = entry.value;
-      expect(config.showCreateForm, isTrue, reason: entry.key);
-      expect(config.autoSelectFirst, isFalse, reason: entry.key);
-      expect(config.privateOnly, isFalse, reason: entry.key);
-      expect(config.requirePushAccess, isFalse, reason: entry.key);
-      expect(config.hintKey, isNotNull, reason: entry.key);
-      expect(config.emptyStateKey, isNotNull, reason: entry.key);
-    }
-    expect(
-      GitHubSourceSelectorConfig.themeSource.hintKey,
-      'setup.githubSourceSubtitle',
-    );
-    expect(
-      GitHubSourceSelectorConfig.backupDestination.hintKey,
-      'github.backupDestinationHint',
-    );
-    // Preset keys must exist, otherwise the hint/empty state would silently
-    // fall back to English (or nothing) in every locale.
-    for (final config in presets.values) {
-      expect(enStrings.containsKey(config.hintKey), isTrue);
-      expect(enStrings.containsKey(config.emptyStateKey), isTrue);
-    }
-  });
+  test(
+    'setup and backup presets follow their distinct repository workflows',
+    () {
+      const presets = {
+        'themeSource': GitHubSourceSelectorConfig.themeSource,
+        'backupDestination': GitHubSourceSelectorConfig.backupDestination,
+      };
+      for (final entry in presets.entries) {
+        final config = entry.value;
+        expect(config.autoSelectFirst, isFalse, reason: entry.key);
+        expect(config.hintKey, isNotNull, reason: entry.key);
+        expect(config.emptyStateKey, isNotNull, reason: entry.key);
+      }
+      expect(GitHubSourceSelectorConfig.themeSource.showCreateForm, isTrue);
+      expect(GitHubSourceSelectorConfig.themeSource.privateOnly, isFalse);
+      expect(
+        GitHubSourceSelectorConfig.backupDestination.showCreateForm,
+        isFalse,
+      );
+      expect(
+        GitHubSourceSelectorConfig.backupDestination.allowCreateFormToggle,
+        isTrue,
+      );
+      expect(GitHubSourceSelectorConfig.backupDestination.privateOnly, isTrue);
+      expect(
+        GitHubSourceSelectorConfig.backupDestination.requirePushAccess,
+        isTrue,
+      );
+      expect(
+        GitHubSourceSelectorConfig.themeSource.hintKey,
+        'setup.githubSourceSubtitle',
+      );
+      expect(
+        GitHubSourceSelectorConfig.backupDestination.hintKey,
+        'github.backupDestinationHint',
+      );
+      // Preset keys must exist, otherwise the hint/empty state would silently
+      // fall back to English (or nothing) in every locale.
+      for (final config in presets.values) {
+        expect(enStrings.containsKey(config.hintKey), isTrue);
+        expect(enStrings.containsKey(config.emptyStateKey), isTrue);
+      }
+    },
+  );
 
   testWidgets('config preset renders hint and create form; explicit args win', (
     tester,
@@ -576,7 +619,7 @@ void main() {
   );
 
   testWidgets(
-    'backup dialog lists all repositories and rejects a non-writable pick',
+    'backup dialog lists private writable repositories and collapses create form',
     (tester) async {
       tester.view.physicalSize = const Size(1100, 2000);
       tester.view.devicePixelRatio = 1.0;
@@ -607,7 +650,31 @@ void main() {
         find.byKey(const ValueKey('github_backup_dialog')),
         findsOneWidget,
       );
-      // Create-new stays available, private by default.
+      // The form starts with existing eligible repositories. Create stays
+      // available behind an explicit button and defaults to private.
+      expect(
+        find.byKey(const ValueKey('gh_backup_create_repo_btn')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('github_source_show_create_form_btn')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('gh_backup_repo_dropdown')));
+      await tester.pumpAndSettle();
+      // Public repositories cannot be backup destinations.
+      expect(find.text('arash/public-site'), findsNothing);
+      expect(find.text('arash/private-theme'), findsWidgets);
+
+      await tester.tap(find.text('arash/private-theme').last);
+      await tester.pumpAndSettle();
+      expect(controller.gitHubBackupRepositoryName, 'arash/private-theme');
+
+      await tester.tap(
+        find.byKey(const ValueKey('github_source_show_create_form_btn')),
+      );
+      await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('gh_backup_create_repo_btn')),
         findsOneWidget,
@@ -619,26 +686,6 @@ void main() {
             )
             .value,
         isTrue,
-      );
-
-      await tester.tap(find.byKey(const ValueKey('gh_backup_repo_dropdown')));
-      await tester.pumpAndSettle();
-      // Public and private repositories are both listed.
-      expect(find.text('arash/public-site'), findsWidgets);
-      expect(find.text('arash/private-theme'), findsWidgets);
-
-      await tester.tap(find.text('arash/public-site').last);
-      await tester.pumpAndSettle();
-      expect(find.textContaining('cannot be used for backup'), findsOneWidget);
-      expect(controller.gitHubBackupRepositoryName, isNull);
-      // The rejected pick is discarded instead of looking persisted.
-      expect(
-        tester
-            .state<FormFieldState<String>>(
-              find.byKey(const ValueKey('github_source_dropdown_inner_1')),
-            )
-            .value,
-        isNull,
       );
     },
   );
@@ -702,6 +749,173 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+  }
+
+  for (final consumer in [
+    'Setup',
+    'Publish',
+    'Theme import',
+    'Backup',
+    'Sync',
+  ]) {
+    testWidgets('$consumer uses the shared GitHub form and interactions', (
+      tester,
+    ) async {
+      final server = _FakeGitHubApi();
+      final controller = await createController(server);
+      if (consumer == 'Publish') {
+        await pumpPublish(tester, controller);
+      } else {
+        tester.view.physicalSize = const Size(1100, 2000);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await tester.pumpWidget(
+          StudioLocalizationScope(
+            localizations: controller.l10n,
+            child: MaterialApp(
+              home: consumer == 'Setup'
+                  ? SetupScreen(controller: controller)
+                  : Scaffold(
+                      body: Builder(
+                        builder: (context) => consumer == 'Sync'
+                            ? SingleChildScrollView(
+                                child: GitHubSyncPanel(controller: controller),
+                              )
+                            : TextButton(
+                                onPressed: () {
+                                  if (consumer == 'Backup') {
+                                    showGitHubBackupDialog(context, controller);
+                                  } else {
+                                    showCustomThemeImportDialog(
+                                      context,
+                                      controller,
+                                    );
+                                  }
+                                },
+                                child: const Text('Open GitHub form'),
+                              ),
+                      ),
+                    ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        if (consumer == 'Backup' || consumer == 'Theme import') {
+          await tester.tap(find.text('Open GitHub form'));
+          await tester.pumpAndSettle();
+        }
+      }
+
+      final selector = find.byType(GitHubSourceSelector);
+      expect(selector, findsOneWidget);
+      final form = tester.widget<GitHubSourceSelector>(selector);
+      Finder within(Finder finder) =>
+          find.descendant(of: selector, matching: finder);
+      final account = within(find.byType(GitHubAccountPill));
+      final dropdown = within(find.byType(DropdownButtonFormField<String>));
+      final refresh = within(
+        find.byKey(
+          form.refreshKey ?? const ValueKey('github_source_refresh_btn'),
+        ),
+      );
+      final create = within(
+        find.byKey(
+          form.createButtonKey ?? const ValueKey('github_source_create_btn'),
+        ),
+      );
+      final name = within(
+        find.byKey(
+          form.nameFieldKey ?? const ValueKey('github_source_name_input'),
+        ),
+      );
+      final toggle = within(
+        find.byKey(
+          form.privateToggleKey ??
+              const ValueKey('github_source_private_toggle'),
+        ),
+      );
+
+      Future<void> tap(Finder finder) async {
+        await tester.ensureVisible(finder);
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+
+      expect(
+        tester.getBottomLeft(account).dy,
+        lessThan(tester.getTopLeft(dropdown).dy),
+      );
+      expect(
+        (tester.getCenter(dropdown).dy - tester.getCenter(refresh).dy).abs(),
+        lessThan(24),
+      );
+      await tap(dropdown);
+      expect(
+        find.byKey(const ValueKey('github_source_badge_arash/private-theme')),
+        findsWidgets,
+      );
+      expect(
+        find.text('arash/public-site'),
+        consumer == 'Backup' ? findsNothing : findsWidgets,
+      );
+      await tap(find.text('arash/private-theme').last);
+      expect(
+        tester.widget<DropdownButtonFormField<String>>(dropdown).initialValue,
+        'arash/private-theme',
+      );
+
+      final original = server.repos.toList();
+      server.repos.clear();
+      final listCalls = server.listCalls;
+      await tap(refresh);
+      expect(server.listCalls, greaterThan(listCalls));
+      expect(
+        within(
+          find.text(
+            consumer == 'Backup'
+                ? enStrings['githubSource.backupEmpty']!
+                : enStrings['githubSource.empty']!,
+          ),
+        ),
+        findsOneWidget,
+      );
+
+      server.listFailureStatus = 403;
+      server.failList = true;
+      await tap(refresh);
+      final retry = within(
+        find.byKey(const ValueKey('github_source_retry_btn')),
+      );
+      expect(retry, findsOneWidget);
+      server.failList = false;
+      server.repos.addAll(original);
+      await tap(retry);
+      expect(retry, findsNothing);
+
+      if (consumer == 'Backup') {
+        await tap(
+          within(
+            find.byKey(const ValueKey('github_source_show_create_form_btn')),
+          ),
+        );
+      }
+      expect(
+        tester.getBottomLeft(dropdown).dy,
+        lessThan(tester.getTopLeft(name).dy),
+      );
+      await tester.ensureVisible(name);
+      await tester.enterText(name, 'shared-form');
+      if (consumer != 'Backup' && tester.widget<Switch>(toggle).value) {
+        await tap(toggle);
+      }
+      await tap(create);
+      expect(server.created.single['private'], consumer == 'Backup');
+      expect(
+        tester.widget<DropdownButtonFormField<String>>(dropdown).initialValue,
+        'arash/shared-form',
+      );
+    });
   }
 
   testWidgets('publish preselects the theme source when no repository is saved', (

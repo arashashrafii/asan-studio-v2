@@ -993,4 +993,14 @@ const Map<String, String> esStrings = {
       'No se encontraron repositorios para esta cuenta. Crea un repositorio privado abajo para hacer copia de seguridad de tu sitio.',
   'githubSource.backupRepoUnusable':
       '"{repo}" no se puede usar para la copia de seguridad. Elige un repositorio privado donde tengas permiso de escritura o crea uno abajo.',
+  'githubSource.repoScopeWarning':
+      'La aplicación OAuth de GitHub no recibió el permiso repo. Es posible que falten repositorios privados. Vuelve a conectar la cuenta y autoriza el acceso.',
+  'githubSource.ssoWarning':
+      'GitHub informa de restricciones de SSO de la organización. Autoriza el acceso mediante SSO para ver sus repositorios.',
+  'githubSource.appNotInstalledWarning':
+      'La aplicación de GitHub de Asan Studio no está instalada en esta cuenta. Instálala, concede acceso a los repositorios y actualiza la lista. Los tokens de GitHub App no usan el permiso OAuth repo.',
+  'githubSource.appInstallationUnverifiedWarning':
+      'GitHub no pudo verificar la instalación. Comprueba que la aplicación esté instalada en esta cuenta y tenga permisos de lectura de Metadata y escritura de Contents.',
+  'githubSource.appRepositoryAccessWarning':
+      'La aplicación de GitHub no puede ver ningún repositorio privado con acceso de escritura. Revisa los repositorios seleccionados para la instalación y autoriza la lectura de Metadata y la escritura de Contents.',
 };

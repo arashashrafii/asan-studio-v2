@@ -849,4 +849,14 @@ const Map<String, String> koStrings = {
       '이 계정의 리포지토리를 찾을 수 없습니다. 사이트를 백업하려면 아래에서 비공개 리포지토리를 만드세요.',
   'githubSource.backupRepoUnusable':
       '"{repo}"은(는) 백업에 사용할 수 없습니다. 쓰기 권한이 있는 비공개 리포지토리를 선택하거나 아래에서 새로 만드세요.',
+  'githubSource.repoScopeWarning':
+      'GitHub OAuth 앱에 repo 범위가 부여되지 않았습니다. 비공개 저장소가 표시되지 않을 수 있습니다. 다시 연결하고 저장소 액세스를 승인하세요.',
+  'githubSource.ssoWarning':
+      'GitHub에서 조직의 SSO 제한을 보고했습니다. 조직의 저장소를 보려면 SSO 액세스를 승인하세요.',
+  'githubSource.appNotInstalledWarning':
+      '이 계정에 Asan Studio GitHub App이 설치되어 있지 않습니다. 앱을 설치하고 저장소 액세스를 허용한 다음 목록을 새로고침하세요. GitHub App 토큰은 OAuth repo 범위를 사용하지 않습니다.',
+  'githubSource.appInstallationUnverifiedWarning':
+      'GitHub에서 설치를 확인하지 못했습니다. 이 계정에 앱이 설치되어 있고 Metadata 읽기 및 Contents 쓰기 권한이 있는지 확인하세요.',
+  'githubSource.appRepositoryAccessWarning':
+      'GitHub App에 쓰기 권한이 있는 비공개 저장소가 보이지 않습니다. 설치에 선택된 저장소를 확인하고 Metadata 읽기 및 Contents 쓰기 권한을 승인하세요.',
 };

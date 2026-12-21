@@ -1595,20 +1595,22 @@ void main() {
           find.byKey(const ValueKey('gh_backup_repo_dropdown')),
           findsOneWidget,
         );
-        // Backup lists every repository (public ones included); choosing a
-        // non-writable destination is rejected with an actionable error and is
-        // never persisted.
+        // Backup shows only private, writable destinations. This account has
+        // only a public repository so far, and the create form is collapsed.
         expect(controller.gitHubBackupRepositoryName, isNull);
         await tester.tap(find.byKey(const ValueKey('gh_backup_repo_dropdown')));
         await tester.pumpAndSettle();
-        expect(find.text('arash/my-studio'), findsWidgets);
-        await tester.tap(find.text('arash/my-studio').last);
-        await tester.pumpAndSettle();
+        expect(find.text('arash/my-studio'), findsNothing);
         expect(
-          find.textContaining('cannot be used for backup'),
+          find.byKey(const ValueKey('gh_backup_create_repo_btn')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey('github_source_show_create_form_btn')),
           findsOneWidget,
         );
-        expect(controller.gitHubBackupRepositoryName, isNull);
+        await tester.tap(find.byKey(const ValueKey('gh_backup_repo_dropdown')));
+        await tester.pumpAndSettle();
 
         server.isPrivate = true;
         await tester.tap(find.byKey(const ValueKey('gh_refresh_repos_btn')));

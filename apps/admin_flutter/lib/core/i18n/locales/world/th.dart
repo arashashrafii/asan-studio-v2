@@ -891,4 +891,14 @@ const Map<String, String> thStrings = {
       'ไม่พบที่เก็บข้อมูลสำหรับบัญชีนี้ สร้างที่เก็บข้อมูลส่วนตัวด้านล่างเพื่อสำรองข้อมูลเว็บไซต์ของคุณ',
   'githubSource.backupRepoUnusable':
       'ไม่สามารถใช้ "{repo}" สำหรับการสำรองข้อมูลได้ เลือกที่เก็บข้อมูลส่วนตัวที่มีสิทธิ์เขียน หรือสร้างใหม่ด้านล่าง',
+  'githubSource.repoScopeWarning':
+      'แอป GitHub OAuth ไม่ได้รับขอบเขต repo จึงอาจไม่แสดงที่เก็บส่วนตัว โปรดเชื่อมต่ออีกครั้งและอนุญาตการเข้าถึงที่เก็บ',
+  'githubSource.ssoWarning':
+      'GitHub รายงานข้อจำกัด SSO ขององค์กร โปรดอนุญาตการเข้าถึงผ่าน SSO เพื่อดูที่เก็บขององค์กร',
+  'githubSource.appNotInstalledWarning':
+      'บัญชีนี้ยังไม่ได้ติดตั้งแอป GitHub ของ Asan Studio โปรดติดตั้งแอป อนุญาตการเข้าถึงที่เก็บ แล้วรีเฟรชรายการ โทเค็น GitHub App ไม่ใช้ขอบเขต OAuth repo',
+  'githubSource.appInstallationUnverifiedWarning':
+      'GitHub ไม่สามารถตรวจสอบการติดตั้งได้ โปรดตรวจสอบว่าแอปติดตั้งในบัญชีนี้และมีสิทธิ์อ่าน Metadata และเขียน Contents',
+  'githubSource.appRepositoryAccessWarning':
+      'แอป GitHub ไม่เห็นที่เก็บส่วนตัวที่มีสิทธิ์เขียน โปรดตรวจสอบที่เก็บที่เลือกในการติดตั้งและอนุญาตให้อ่าน Metadata และเขียน Contents',
 };

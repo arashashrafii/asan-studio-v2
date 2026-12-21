@@ -776,12 +776,10 @@ function buildFlutterWeb() {
     env,
   });
   log('Building Flutter Web release...');
-  const cfClientId = (process.env.CLOUDFLARE_OAUTH_CLIENT_ID || '').trim() || '19daf717fdf794dfcc0020abfc08dcd7';
-  const cfRedirectUri = (process.env.CLOUDFLARE_OAUTH_REDIRECT_URI || '').trim() || 'https://asan-studio.raynab.ir/oauth/callback';
-  const dartDefines = [
-    `--dart-define=CLOUDFLARE_OAUTH_CLIENT_ID=${cfClientId}`,
-    `--dart-define=CLOUDFLARE_OAUTH_REDIRECT_URI=${cfRedirectUri}`,
-  ];
+  const gitHubClientId = (process.env.GITHUB_OAUTH_CLIENT_ID || '').trim();
+  const dartDefines = gitHubClientId
+    ? [`--dart-define=GITHUB_OAUTH_CLIENT_ID=${gitHubClientId}`]
+    : [];
   const webHelp = spawnSync(flutter, ['build', 'web', '--help'], { encoding: 'utf8', env });
   const webFlags = ['build', 'web', '--release', '--no-pub'];
   if (`${webHelp.stdout || ''}${webHelp.stderr || ''}`.includes('web-resources-cdn')) {

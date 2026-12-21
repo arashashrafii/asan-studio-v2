@@ -992,4 +992,14 @@ const Map<String, String> deStrings = {
       'Für dieses Konto wurden keine Repositories gefunden. Erstelle unten ein privates Repository, um deine Website zu sichern.',
   'githubSource.backupRepoUnusable':
       '"{repo}" kann nicht für Backups verwendet werden. Wähle ein privates Repository mit Schreibzugriff oder erstelle unten eines.',
+  'githubSource.repoScopeWarning':
+      'Die GitHub-OAuth-App hat den Scope „repo“ nicht erhalten. Private Repositories können fehlen. Verbinde das Konto erneut und genehmige den Repository-Zugriff.',
+  'githubSource.ssoWarning':
+      'GitHub meldet SSO-Einschränkungen der Organisation. Autorisiere den SSO-Zugriff, um deren Repositories anzuzeigen.',
+  'githubSource.appNotInstalledWarning':
+      'Die GitHub-App Asan Studio ist für dieses Konto nicht installiert. Installiere sie, gewähre Repository-Zugriff und aktualisiere die Liste. GitHub-App-Tokens verwenden den OAuth-Scope „repo“ nicht.',
+  'githubSource.appInstallationUnverifiedWarning':
+      'GitHub konnte die App-Installation nicht prüfen. Überprüfe, ob die App für dieses Konto installiert ist und Leserechte für Metadata sowie Schreibrechte für Contents hat.',
+  'githubSource.appRepositoryAccessWarning':
+      'Die GitHub-App sieht kein privates Repository mit Schreibzugriff. Prüfe die Repository-Auswahl der Installation und genehmige Leserechte für Metadata und Schreibrechte für Contents.',
 };

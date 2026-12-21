@@ -28,21 +28,34 @@ Cloudflare connects with a user-pasted scoped API token only — there is no Clo
 
 See [Publishing](docs/PUBLISHING.md) for host-specific details and incremental sync manifests.
 
-GitHub sign-in in native and locally served Web builds uses GitHub Device Flow.
-Enable Device Flow in a maintainer-owned GitHub OAuth App and build Flutter with
-`--dart-define=GITHUB_OAUTH_CLIENT_ID=<public-client-id>`. Users explicitly
-approve the displayed code on GitHub. Native builds contact GitHub directly.
+GitHub sign-in in native and locally served Web builds uses GitHub Device Flow
+with the project-owned GitHub App client ID bundled into official builds, so
+users do not need a build-time setting. Maintainers can override it with
+`--dart-define=GITHUB_OAUTH_CLIENT_ID=<public-client-id>` when building a
+different GitHub App. Users explicitly approve the displayed code on GitHub.
+Native builds contact GitHub directly.
 Web builds need the local Go host on a loopback origin. The host forwards only
 device authorization and token polling to fixed GitHub HTTPS endpoints, without
 a callback or client secret. A static Web deployment can author, preview, and
 export offline, but this sign-in flow requires the local host.
 
-The current OAuth App requests `repo read:user` for existing private repository
-and account operations. The `repo` scope is broad and is not limited to a single
-repository. Organization policies can restrict access. A GitHub App can limit
-access to selected repositories through installation permissions, but requires
-validating repository creation and existing private import and publishing
-workflows before switching. Use dedicated test repositories for acceptance.
+The current client ID belongs to a GitHub App. GitHub App user tokens have no
+OAuth `repo` scope. Access depends on the App's configured permissions and an
+installation on the user's account with the desired repositories selected.
+Repository listing needs Metadata read, private theme import and Git pushes
+need Contents read/write, repository creation needs Repository creation write,
+and automatic GitHub Pages setup needs Pages write plus Administration write.
+Users must approve App permission changes and install the App for the account
+whose repositories they want to use. Do not diagnose an empty OAuth scope on a
+GitHub App token as a missing `repo` permission.
+
+Setup, Publish, theme import, Settings backup, and sync share
+`GitHubSourceSelector` for account controls, repository selection, refresh,
+and creation. Configure context-specific hints, filters, and callbacks through
+the shared widget. Update the cross-consumer widget tests in
+`github_source_selector_test.dart` when reviewing changes to this form.
+Backup destinations require a private repository and verified write access
+before the app saves the selection.
 
 AI theme and content generation normally needs no server-side key: the user can
 save their own Gemini API key in Settings, where it is kept only in the local

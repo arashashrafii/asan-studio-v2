@@ -920,4 +920,14 @@ const Map<String, String> viStrings = {
       'Không tìm thấy kho lưu trữ nào cho tài khoản này. Tạo một kho lưu trữ riêng tư bên dưới để sao lưu trang web của bạn.',
   'githubSource.backupRepoUnusable':
       'Không thể dùng "{repo}" để sao lưu. Chọn kho lưu trữ riêng tư có quyền ghi hoặc tạo mới bên dưới.',
+  'githubSource.repoScopeWarning':
+      'Ứng dụng GitHub OAuth chưa được cấp phạm vi repo. Một số kho riêng tư có thể không xuất hiện. Hãy kết nối lại và cấp quyền truy cập kho.',
+  'githubSource.ssoWarning':
+      'GitHub thông báo giới hạn SSO của tổ chức. Hãy cấp quyền truy cập qua SSO để xem kho của tổ chức.',
+  'githubSource.appNotInstalledWarning':
+      'Ứng dụng GitHub của Asan Studio chưa được cài đặt cho tài khoản này. Hãy cài đặt ứng dụng, cấp quyền truy cập kho và làm mới danh sách. Token GitHub App không dùng phạm vi OAuth repo.',
+  'githubSource.appInstallationUnverifiedWarning':
+      'GitHub không thể xác minh cài đặt. Hãy kiểm tra ứng dụng đã được cài đặt cho tài khoản này và có quyền đọc Metadata, ghi Contents.',
+  'githubSource.appRepositoryAccessWarning':
+      'Ứng dụng GitHub không thấy kho riêng tư nào có quyền ghi. Hãy kiểm tra các kho đã chọn trong phần cài đặt và cấp quyền đọc Metadata, ghi Contents.',
 };

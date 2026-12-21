@@ -905,4 +905,14 @@ const Map<String, String> urStrings = {
       'اس اکاؤنٹ کے لیے کوئی مخزن نہیں ملا۔ اپنی سائٹ کا بیک اپ لینے کے لیے نیچے نجی مخزن بنائیں۔',
   'githubSource.backupRepoUnusable':
       '"{repo}" بیک اپ کے لیے استعمال نہیں ہو سکتا۔ ایسا نجی مخزن منتخب کریں جس میں آپ کو لکھنے کی اجازت ہو، یا نیچے نیا بنائیں۔',
+  'githubSource.repoScopeWarning':
+      'GitHub OAuth ایپ کو repo اسکوپ نہیں ملا۔ نجی ریپوزٹریاں شاید نظر نہ آئیں۔ دوبارہ منسلک ہوں اور ریپوزٹری تک رسائی کی منظوری دیں۔',
+  'githubSource.ssoWarning':
+      'GitHub نے تنظیم کی SSO پابندیوں کی اطلاع دی ہے۔ تنظیم کی ریپوزٹریاں دیکھنے کے لیے SSO رسائی کی منظوری دیں۔',
+  'githubSource.appNotInstalledWarning':
+      'اس اکاؤنٹ کے لیے Asan Studio کی GitHub ایپ نصب نہیں ہے۔ اسے نصب کریں، ریپوزٹری تک رسائی دیں اور فہرست تازہ کریں۔ GitHub App ٹوکن OAuth کا repo اسکوپ استعمال نہیں کرتے۔',
+  'githubSource.appInstallationUnverifiedWarning':
+      'GitHub ایپ کی تنصیب کی تصدیق نہیں کر سکا۔ چیک کریں کہ ایپ اس اکاؤنٹ کے لیے نصب ہے اور اسے Metadata پڑھنے اور Contents لکھنے کی اجازت ہے۔',
+  'githubSource.appRepositoryAccessWarning':
+      'GitHub ایپ کو لکھنے کی اجازت والی کوئی نجی ریپوزٹری نظر نہیں آ رہی۔ تنصیب میں منتخب ریپوزٹریاں چیک کریں اور Metadata پڑھنے اور Contents لکھنے کی منظوری دیں۔',
 };

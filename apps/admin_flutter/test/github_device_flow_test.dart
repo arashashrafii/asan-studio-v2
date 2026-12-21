@@ -16,13 +16,28 @@ http.Response _json(Map<String, Object?> body, [int status = 200]) =>
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'bundled public client id enables Device Flow without build config',
+    () async {
+      final service = GitHubOAuthService(
+        baseUri: Uri.parse('file:///app/'),
+        httpClient: MockClient((_) async => http.Response('{}', 404)),
+      );
+      final status = await service.getStatus();
+      expect(status.configured, isTrue);
+    },
+  );
+
   test('refresh rotates token pair without a client secret', () async {
     final now = DateTime.utc(2026, 12, 13);
     final service = GitHubOAuthService(
       deviceClientId: 'test-client',
       now: () => now,
       httpClient: MockClient((request) async {
-        expect(request.url, Uri.https('github.com', '/login/oauth/access_token'));
+        expect(
+          request.url,
+          Uri.https('github.com', '/login/oauth/access_token'),
+        );
         expect(request.bodyFields, {
           'client_id': 'test-client',
           'grant_type': 'refresh_token',
@@ -112,7 +127,7 @@ void main() {
         expect(codeRequest.url, Uri.https('github.com', '/login/device/code'));
         expect(Uri.splitQueryString(codeRequest.body), {
           'client_id': 'public-client-placeholder',
-          'scope': 'repo read:user',
+          'scope': 'offline_access',
         });
         expect(codeRequest.body, isNot(contains('client_secret')));
         final pollRequest = requests[1];

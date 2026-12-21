@@ -229,6 +229,7 @@ class StudioController extends ChangeNotifier {
   FtpStatus? get ftpStatus => publishing.ftpStatus;
   bool get isGitHubConnected => publishing.isGitHubConnected;
   bool get hasGitHubToken => publishing.hasGitHubToken;
+  String? get gitHubRepositoryWarning => publishing.gitHubRepositoryWarning;
   GitHubOAuthStatus? get gitHubOAuthStatus => publishing.gitHubOAuthStatus;
   bool get gitHubOAuthConfigured => publishing.gitHubOAuthConfigured;
   String? get gitHubOAuthCallbackUrl => publishing.gitHubOAuthCallbackUrl;

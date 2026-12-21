@@ -880,4 +880,14 @@ const Map<String, String> heStrings = {
       'לא נמצאו מאגרים לחשבון הזה. צרו מאגר פרטי למטה כדי לגבות את האתר.',
   'githubSource.backupRepoUnusable':
       'לא ניתן להשתמש ב-"{repo}" לגיבוי. בחרו מאגר פרטי עם הרשאת כתיבה, או צרו אחד למטה.',
+  'githubSource.repoScopeWarning':
+      'אפליקציית GitHub OAuth לא קיבלה את ההרשאה repo. ייתכן שמאגרים פרטיים לא יוצגו. התחברו מחדש ואשרו גישה למאגרים.',
+  'githubSource.ssoWarning':
+      'GitHub מדווח על הגבלות SSO של הארגון. אשרו גישה באמצעות SSO כדי להציג את מאגרי הארגון.',
+  'githubSource.appNotInstalledWarning':
+      'אפליקציית GitHub של Asan Studio אינה מותקנת בחשבון זה. התקינו אותה, העניקו גישה למאגרים ורעננו את הרשימה. אסימוני GitHub App אינם משתמשים בהרשאת OAuth בשם repo.',
+  'githubSource.appInstallationUnverifiedWarning':
+      'GitHub לא הצליח לאמת את ההתקנה. ודאו שהאפליקציה מותקנת בחשבון זה ושיש לה הרשאות קריאה של Metadata וכתיבה של Contents.',
+  'githubSource.appRepositoryAccessWarning':
+      'אפליקציית GitHub אינה רואה מאגר פרטי עם הרשאת כתיבה. בדקו אילו מאגרים נבחרו להתקנה ואשרו קריאה של Metadata וכתיבה של Contents.',
 };
