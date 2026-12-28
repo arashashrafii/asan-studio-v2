@@ -932,6 +932,8 @@ const Map<String, String> ptStrings = {
   'github.signInBody':
       'Entrar no GitHub oferece armazenamento organizado para seus temas e dados do site, sincronização perfeita e publicação em um clique no GitHub Pages.',
   'github.signInContinueBtn': 'Entrar no GitHub para continuar',
+  'github.grantAccessBtn': 'Conceder acesso aos repositórios',
+  'github.manageAccessBtn': 'Gerenciar acesso aos repositórios',
   'github.accountLabel': 'Conta do GitHub',
   'github.switchAccount': 'Trocar de conta',
   'github.repositoriesLabel': 'Repositório',
@@ -973,6 +975,8 @@ const Map<String, String> ptStrings = {
       'O aplicativo OAuth do GitHub não recebeu o escopo repo. Alguns repositórios privados podem não aparecer. Reconecte a conta e autorize o acesso aos repositórios.',
   'githubSource.ssoWarning':
       'O GitHub informa restrições de SSO da organização. Autorize o acesso via SSO para ver os repositórios da organização.',
+  'githubSource.appPendingOrgApprovalWarning':
+      'Se a organização exigir aprovação, peça a um proprietário que aprove a instalação do Asan Studio no GitHub. Depois, volte e atualize a lista.',
   'githubSource.appNotInstalledWarning':
       'O aplicativo GitHub do Asan Studio não está instalado nesta conta. Instale-o, conceda acesso aos repositórios e atualize a lista. Tokens de GitHub App não usam o escopo OAuth repo.',
   'githubSource.appInstallationUnverifiedWarning':

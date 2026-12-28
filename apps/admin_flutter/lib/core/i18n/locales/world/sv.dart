@@ -892,6 +892,8 @@ const Map<String, String> svStrings = {
   'github.signInBody':
       'Att logga in på GitHub ger dig organiserad lagring för dina teman och webbplatsdata, sömlös synkronisering och publicering med ett klick till GitHub Pages.',
   'github.signInContinueBtn': 'Logga in på GitHub för att fortsätta',
+  'github.grantAccessBtn': 'Ge åtkomst till kodförråd',
+  'github.manageAccessBtn': 'Hantera åtkomst till kodförråd',
   'github.accountLabel': 'GitHub-konto',
   'github.switchAccount': 'Växla konto',
   'github.repositoriesLabel': 'Repositorium',
@@ -933,6 +935,8 @@ const Map<String, String> svStrings = {
       'GitHubs OAuth-app fick inte behörighetsomfånget repo. Privata kodförråd kan saknas. Anslut kontot igen och godkänn åtkomst till kodförråden.',
   'githubSource.ssoWarning':
       'GitHub rapporterar SSO-begränsningar för organisationen. Auktorisera SSO-åtkomst för att se organisationens kodförråd.',
+  'githubSource.appPendingOrgApprovalWarning':
+      'Om din organisation kräver godkännande ber du en ägare att godkänna installationen av Asan Studio på GitHub. Gå sedan tillbaka och uppdatera listan.',
   'githubSource.appNotInstalledWarning':
       'Asan Studios GitHub-app är inte installerad för det här kontot. Installera appen, ge åtkomst till kodförråden och uppdatera listan. GitHub App-token använder inte OAuth-omfånget repo.',
   'githubSource.appInstallationUnverifiedWarning':

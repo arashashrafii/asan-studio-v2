@@ -869,6 +869,8 @@ const Map<String, String> urStrings = {
   'github.signInBody':
       'GitHub میں سائن ان کرنے سے آپ کو اپنے تھیمز اور سائٹ ڈیٹا کے لیے منظم ذخیرہ، ہموار مطابقت، اور GitHub Pages پر ون کلک اشاعت ملتی ہے۔',
   'github.signInContinueBtn': 'جاری رکھنے کے لیے GitHub سے سائن ان کریں',
+  'github.grantAccessBtn': 'ریپوزٹریز تک رسائی دیں',
+  'github.manageAccessBtn': 'ریپوزٹریز تک رسائی کا انتظام کریں',
   'github.accountLabel': 'GitHub اکاؤنٹ',
   'github.switchAccount': 'اکاؤنٹ تبدیل کریں',
   'github.repositoriesLabel': 'ریپوزٹری',
@@ -909,6 +911,8 @@ const Map<String, String> urStrings = {
       'GitHub OAuth ایپ کو repo اسکوپ نہیں ملا۔ نجی ریپوزٹریاں شاید نظر نہ آئیں۔ دوبارہ منسلک ہوں اور ریپوزٹری تک رسائی کی منظوری دیں۔',
   'githubSource.ssoWarning':
       'GitHub نے تنظیم کی SSO پابندیوں کی اطلاع دی ہے۔ تنظیم کی ریپوزٹریاں دیکھنے کے لیے SSO رسائی کی منظوری دیں۔',
+  'githubSource.appPendingOrgApprovalWarning':
+      'اگر آپ کی تنظیم کی منظوری درکار ہے تو تنظیم کے مالک سے GitHub پر Asan Studio کی تنصیب منظور کرنے کو کہیں۔ پھر واپس آ کر فہرست تازہ کریں۔',
   'githubSource.appNotInstalledWarning':
       'اس اکاؤنٹ کے لیے Asan Studio کی GitHub ایپ نصب نہیں ہے۔ اسے نصب کریں، ریپوزٹری تک رسائی دیں اور فہرست تازہ کریں۔ GitHub App ٹوکن OAuth کا repo اسکوپ استعمال نہیں کرتے۔',
   'githubSource.appInstallationUnverifiedWarning':

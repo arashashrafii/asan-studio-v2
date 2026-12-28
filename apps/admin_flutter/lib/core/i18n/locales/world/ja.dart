@@ -823,6 +823,8 @@ const Map<String, String> jaStrings = {
   'github.signInBody':
       'GitHub にログインすると、テーマとサイトデータの整理された保存、シームレスな同期、GitHub Pages へのワンクリック公開が可能になります。',
   'github.signInContinueBtn': '続行するには GitHub にログイン',
+  'github.grantAccessBtn': 'リポジトリへのアクセスを許可',
+  'github.manageAccessBtn': 'リポジトリへのアクセスを管理',
   'github.accountLabel': 'GitHub アカウント',
   'github.switchAccount': 'アカウントを切り替え',
   'github.repositoriesLabel': 'リポジトリ',
@@ -860,6 +862,8 @@ const Map<String, String> jaStrings = {
       'GitHub OAuth アプリに repo スコープが付与されていません。非公開リポジトリが表示されない場合があります。再接続してリポジトリへのアクセスを承認してください。',
   'githubSource.ssoWarning':
       'GitHub は組織の SSO 制限を報告しています。組織のリポジトリを表示するには、SSO アクセスを承認してください。',
+  'githubSource.appPendingOrgApprovalWarning':
+      '組織の承認が必要な場合は、GitHub で Asan Studio のインストールを承認するよう組織のオーナーに依頼してください。その後、ここに戻って一覧を更新してください。',
   'githubSource.appNotInstalledWarning':
       'このアカウントに Asan Studio の GitHub App がインストールされていません。インストールしてリポジトリへのアクセスを許可し、一覧を更新してください。GitHub App のトークンは OAuth の repo スコープを使用しません。',
   'githubSource.appInstallationUnverifiedWarning':

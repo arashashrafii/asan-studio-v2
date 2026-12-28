@@ -879,6 +879,8 @@ const Map<String, String> bnStrings = {
   'github.signInBody':
       'GitHub-এ সাইন ইন করলে আপনি আপনার থিম ও সাইট ডেটার জন্য সুসংগঠিত স্টোরেজ, নির্বিঘ্ন সিঙ্কিং এবং GitHub Pages-এ ওয়ান-ক্লিক প্রকাশ পাবেন।',
   'github.signInContinueBtn': 'চালিয়ে যেতে GitHub-এ সাইন ইন করুন',
+  'github.grantAccessBtn': 'রিপোজিটরিতে প্রবেশের অনুমতি দিন',
+  'github.manageAccessBtn': 'রিপোজিটরির অনুমতি পরিচালনা করুন',
   'github.accountLabel': 'GitHub অ্যাকাউন্ট',
   'github.switchAccount': 'অ্যাকাউন্ট পরিবর্তন করুন',
   'github.repositoriesLabel': 'রিপোজিটরি',
@@ -920,6 +922,8 @@ const Map<String, String> bnStrings = {
       'GitHub OAuth অ্যাপ repo স্কোপ পায়নি। ব্যক্তিগত রিপোজিটরি দেখা নাও যেতে পারে। আবার সংযোগ করে রিপোজিটরি অ্যাক্সেস অনুমোদন করুন।',
   'githubSource.ssoWarning':
       'GitHub সংস্থার SSO সীমাবদ্ধতা জানিয়েছে। সংস্থার রিপোজিটরি দেখতে SSO অ্যাক্সেস অনুমোদন করুন।',
+  'githubSource.appPendingOrgApprovalWarning':
+      'আপনার সংস্থার অনুমোদন প্রয়োজন হলে সংস্থার মালিককে GitHub-এ Asan Studio ইনস্টল করার অনুমোদন দিতে বলুন। তারপর ফিরে এসে তালিকা রিফ্রেশ করুন।',
   'githubSource.appNotInstalledWarning':
       'এই অ্যাকাউন্টে Asan Studio GitHub অ্যাপ ইনস্টল করা নেই। অ্যাপটি ইনস্টল করে রিপোজিটরি অ্যাক্সেস দিন এবং তালিকা রিফ্রেশ করুন। GitHub App টোকেন OAuth repo স্কোপ ব্যবহার করে না।',
   'githubSource.appInstallationUnverifiedWarning':

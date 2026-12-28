@@ -29,9 +29,11 @@ class GitHubPagesStatus {
 }
 
 class GitHubRepoSummary {
+  final int? id;
   final String fullName;
   final String name;
   final String owner;
+  final String ownerType;
   final bool isPrivate;
   final bool canPush;
   final String defaultBranch;
@@ -39,9 +41,11 @@ class GitHubRepoSummary {
   final String htmlUrl;
 
   const GitHubRepoSummary({
+    this.id,
     required this.fullName,
     required this.name,
     required this.owner,
+    this.ownerType = '',
     required this.isPrivate,
     this.canPush = false,
     required this.defaultBranch,
@@ -58,19 +62,62 @@ class GitHubRepoSummary {
         ? (ownerMap['login'] as String? ??
               (parts.isNotEmpty ? parts.first : ''))
         : (parts.isNotEmpty ? parts.first : '');
+    final ownerType = ownerMap is Map<String, dynamic>
+        ? (ownerMap['type'] as String? ?? '').trim()
+        : '';
     final name =
         (json['name'] as String? ?? (parts.length > 1 ? parts[1] : fullName))
             .trim();
     final defaultBranch = (json['default_branch'] as String? ?? 'main').trim();
     return GitHubRepoSummary(
+      id: json['id'] is int ? json['id'] as int : int.tryParse('${json['id']}'),
       fullName: fullName,
       name: name,
       owner: owner,
+      ownerType: ownerType,
       isPrivate: json['private'] == true,
       canPush: permissions is Map && permissions['push'] == true,
       defaultBranch: defaultBranch.isEmpty ? 'main' : defaultBranch,
       description: (json['description'] as String? ?? '').trim(),
       htmlUrl: (json['html_url'] as String? ?? '').trim(),
+    );
+  }
+}
+
+class GitHubInstallation {
+  final int id;
+  final String accountLogin;
+  final String accountType;
+  final String repositorySelection;
+  final String? htmlUrl;
+  final String? suspendedAt;
+
+  const GitHubInstallation({
+    required this.id,
+    required this.accountLogin,
+    this.accountType = 'User',
+    this.repositorySelection = 'selected',
+    this.htmlUrl,
+    this.suspendedAt,
+  });
+
+  bool get isOrganization => accountType.toLowerCase() == 'organization';
+  bool get isSuspended => suspendedAt != null && suspendedAt!.trim().isNotEmpty;
+  bool get hasAllRepositories => repositorySelection == 'all';
+
+  factory GitHubInstallation.fromJson(Map<String, dynamic> json) {
+    final account = json['account'];
+    final accountMap = account is Map<String, dynamic> ? account : const {};
+    return GitHubInstallation(
+      id: json['id'] is int
+          ? json['id'] as int
+          : int.tryParse('${json['id']}') ?? 0,
+      accountLogin: (accountMap['login'] as String? ?? '').trim(),
+      accountType: (accountMap['type'] as String? ?? 'User').trim(),
+      repositorySelection:
+          (json['repository_selection'] as String? ?? 'selected').trim(),
+      htmlUrl: (json['html_url'] as String?)?.trim(),
+      suspendedAt: (json['suspended_at'] as String?)?.trim(),
     );
   }
 }
@@ -150,6 +197,9 @@ class GitHubPullResult {
 
 class GitHubPagesPublisher {
   static const _apiRoot = 'https://api.github.com';
+  static const gitHubAppSlug = 'asan-studio-app';
+  static const gitHubAppInstallUrl =
+      'https://github.com/apps/$gitHubAppSlug/installations/new';
   static const _tokenKey = 'github.pages.token';
   static const _prefRepoKey = 'studio-github-repo-v1';
   static const _prefBackupRepoKey = 'studio-github-backup-repo-v1';
@@ -163,6 +213,20 @@ class GitHubPagesPublisher {
   String? _cachedToken;
   Future<String?>? _tokenRead;
   int _credentialRevision = 0;
+  void _credentialsChanged() {
+    _credentialRevision++;
+    _tokenRead = null;
+    _installations = const [];
+    _repositories = const [];
+    repositoryWarning = null;
+  }
+
+  void _checkAccount(int revision) {
+    if (revision != _credentialRevision) {
+      throw const ApiException('GitHub account changed. Refresh repositories.');
+    }
+  }
+
   final Future<GitHubTokenPair> Function(String)? refreshToken;
   String? _username;
   String? _repoName;
@@ -170,6 +234,32 @@ class GitHubPagesPublisher {
   String _branch = 'gh-pages';
   List<String> _repositories = const [];
   String? repositoryWarning;
+  List<GitHubInstallation> _installations = const [];
+  List<GitHubInstallation> get gitHubInstallations => _installations;
+
+  String gitHubAppManageUrl([int? installationId]) {
+    final installation = installationId == null
+        ? _installations.firstOrNull
+        : _installations.where((item) => item.id == installationId).firstOrNull;
+    if (installation != null && installation.id > 0) {
+      final id = installation.id;
+      final personalPath = '/settings/installations/$id';
+      final orgPath =
+          '/organizations/${installation.accountLogin}$personalPath';
+      final uri = Uri.tryParse(installation.htmlUrl ?? '');
+      if (uri != null &&
+          uri.scheme == 'https' &&
+          uri.authority == 'github.com' &&
+          !uri.hasQuery &&
+          !uri.hasFragment &&
+          (uri.path == personalPath ||
+              (installation.isOrganization && uri.path == orgPath))) {
+        return uri.toString();
+      }
+      return Uri.https('github.com', personalPath).toString();
+    }
+    return 'https://github.com/apps/$gitHubAppSlug';
+  }
 
   GitHubPagesPublisher({
     http.Client? httpClient,
@@ -186,7 +276,7 @@ class GitHubPagesPublisher {
     try {
       return await read;
     } finally {
-      _tokenRead = null;
+      if (identical(_tokenRead, read)) _tokenRead = null;
     }
   }
 
@@ -371,7 +461,7 @@ class GitHubPagesPublisher {
       throw const ApiException('Could not find that GitHub username.');
     }
 
-    _credentialRevision++;
+    _credentialsChanged();
     _cachedToken = null;
     await _secrets.deleteSecret(_tokenKey);
     _username = login;
@@ -434,8 +524,7 @@ class GitHubPagesPublisher {
       throw const ApiException('Please enter your GitHub access token.');
     }
     final normalizedMode = authMode == 'oauth' ? 'oauth' : 'token';
-    await _fetchUserAndRepos(cleanToken);
-    _credentialRevision++;
+    await _fetchUserAndRepos(cleanToken, connecting: true);
     await _secrets.writeSecret(_tokenKey, tokenPair?.encode() ?? cleanToken);
     _cachedToken = cleanToken;
 
@@ -622,7 +711,7 @@ class GitHubPagesPublisher {
         );
       }
       if (e.statusCode == 401) {
-        throw ApiException(
+        throw const ApiException(
           'GitHub sign-in expired before the backup write. Sign in again and retry.',
           statusCode: 401,
         );
@@ -647,30 +736,39 @@ class GitHubPagesPublisher {
   }
 
   Future<void> disconnect() async {
-    _credentialRevision++;
+    _credentialsChanged();
     _cachedToken = null;
     _username = null;
-    _repositories = const [];
     await _secrets.deleteSecret(_tokenKey);
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_prefUserKey);
     await prefs.remove(_prefAuthModeKey);
   }
 
-  Future<void> _fetchUserAndRepos(String token) async {
+  Future<void> _fetchUserAndRepos(
+    String token, {
+    bool connecting = false,
+  }) async {
+    final revision = _credentialRevision;
     final userJson = await _requestJson('GET', '/user', token: token);
+    _checkAccount(revision);
     final login = userJson['login'];
     if (login is! String || login.isEmpty) {
       throw const ApiException('Could not verify GitHub user account.');
     }
+    if (connecting) _credentialsChanged();
     _username = login;
+    // Only installation endpoints verify the App's repository grant.
+    if (_isGitHubAppUserToken(token)) return;
+    final account = _credentialRevision;
+    List<String> repositories;
     try {
       final reposList = await _requestList(
         'GET',
         '/user/repos?per_page=100&sort=updated&visibility=all&affiliation=owner,collaborator,organization_member',
         token: token,
       );
-      _repositories = reposList
+      repositories = reposList
           .whereType<Map<String, dynamic>>()
           .map(
             (item) =>
@@ -681,8 +779,10 @@ class GitHubPagesPublisher {
     } catch (_) {
       // The selector refreshes directly and surfaces actionable API errors.
       // Keep valid sign-in state through temporary listing outages.
-      _repositories = const [];
+      repositories = const [];
     }
+    _checkAccount(account);
+    _repositories = repositories;
   }
 
   /// Parses `owner/repo` or `https://github.com/owner/repo(.git)` into canonical `owner/repo`.
@@ -725,81 +825,160 @@ class GitHubPagesPublisher {
 
   /// Lists repositories accessible to the connected GitHub account or public repos for username.
   Future<List<GitHubRepoSummary>> listUserRepositories() async {
-    repositoryWarning = null;
+    final revision = _credentialRevision;
     final token = await _currentToken();
-    if (token != null && token.isNotEmpty) {
-      final response = await _send(
-        'GET',
-        '/user/repos?per_page=100&sort=updated&visibility=all&affiliation=owner,collaborator,organization_member',
-        token: token,
-      );
-      final prefs = await SharedPreferences.getInstance();
-      final isOAuth = prefs.getString(_prefAuthModeKey) == 'oauth';
-      final scopes = response.headers['x-oauth-scopes'];
-      final isGitHubApp = _isGitHubAppUserToken(token);
-      if (isOAuth &&
-          !isGitHubApp &&
-          scopes != null &&
-          !_hasGitHubRepoScope(scopes)) {
-        repositoryWarning = 'repo_scope';
+    _checkAccount(revision);
+    final warnings = <String>{};
+    final installations = <GitHubInstallation>[];
+    final repositories = <GitHubRepoSummary>[];
+    final ids = <int>{};
+    final names = <String>{};
+    void collect(List<Map<String, dynamic>> items) {
+      for (final item in items) {
+        final repo = GitHubRepoSummary.fromJson(item);
+        if (repo.fullName.isEmpty || (repo.id != null && !ids.add(repo.id!))) {
+          continue;
+        }
+        if (names.add(repo.fullName.toLowerCase())) repositories.add(repo);
       }
-      if (response.headers['x-github-sso']?.isNotEmpty == true) {
-        repositoryWarning = [
-          repositoryWarning,
-          'sso',
-        ].whereType<String>().join(',');
+    }
+
+    if (token == null || token.isEmpty) {
+      final user = _username;
+      if (user == null || user.isEmpty) {
+        throw const ApiException('Enter your GitHub username first.');
       }
-      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
-      if (decoded is! List<dynamic>) {
-        throw const ApiException('Invalid GitHub list response format.');
+      repositories.addAll(await listRepositoriesForUser(user));
+    } else if (_isGitHubAppUserToken(token)) {
+      // Never fall back to /user/repos on failure: it cannot verify the grant.
+      try {
+        final items = await _installationPages(
+          token,
+          revision,
+          '/user/installations',
+          'installations',
+        );
+        final seen = <int>{};
+        for (final item in items) {
+          final installation = GitHubInstallation.fromJson(item);
+          if (installation.id <= 0) {
+            throw const ApiException('Invalid GitHub installation ID.');
+          }
+          if (seen.add(installation.id)) installations.add(installation);
+        }
+        if (installations.isEmpty) warnings.add('app_not_installed');
+      } on ApiException catch (error) {
+        warnings.add(_accessWarning(error, lookup: true));
       }
-      final reposList = decoded;
-      final summaries = reposList
-          .whereType<Map<String, dynamic>>()
-          .map(GitHubRepoSummary.fromJson)
-          .where((r) => r.fullName.isNotEmpty)
-          .toList();
-      if (isGitHubApp) {
-        final hasInstallation = await _hasGitHubAppInstallation(token);
-        if (hasInstallation == false) {
-          repositoryWarning = 'app_not_installed';
-        } else if (hasInstallation == null) {
-          repositoryWarning = 'app_installation_unverified';
-        } else if (hasInstallation == true &&
-            !summaries.any((repo) => repo.isPrivate && repo.canPush)) {
-          repositoryWarning = 'app_repository_access';
+      for (final installation in installations) {
+        if (installation.isSuspended) {
+          warnings.add('app_repository_access');
+          continue;
+        }
+        try {
+          collect(
+            await _installationPages(
+              token,
+              revision,
+              '/user/installations/${installation.id}/repositories',
+              'repositories',
+            ),
+          );
+        } on ApiException catch (error) {
+          // One restricted organization must not hide other installations.
+          warnings.add(_accessWarning(error));
         }
       }
-      _repositories = summaries.map((r) => r.fullName).toList();
-      return summaries;
+      if (repositories.isEmpty &&
+          warnings.isEmpty &&
+          installations.any((item) => !item.hasAllRepositories)) {
+        warnings.add('app_repository_access');
+      }
+    } else {
+      final prefs = await SharedPreferences.getInstance();
+      final isOAuth = prefs.getString(_prefAuthModeKey) == 'oauth';
+      for (var page = 1; ; page++) {
+        _checkAccount(revision);
+        final response = await _send(
+          'GET',
+          '/user/repos?per_page=100&sort=updated&visibility=all&affiliation=owner,collaborator,organization_member&page=$page',
+          token: token,
+        );
+        final scopes = response.headers['x-oauth-scopes'];
+        if (isOAuth && scopes != null && !_hasGitHubRepoScope(scopes)) {
+          warnings.add('repo_scope');
+        }
+        if (response.headers['x-github-sso']?.isNotEmpty == true) {
+          warnings.add('sso');
+        }
+        final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+        if (decoded is! List<dynamic>) {
+          throw const ApiException('Invalid GitHub list response format.');
+        }
+        collect(decoded.whereType<Map<String, dynamic>>().toList());
+        if (!_hasNextPage(response)) break;
+      }
     }
-    final user = _username;
-    if (user == null || user.isEmpty) {
-      throw const ApiException('Enter your GitHub username first.');
-    }
-    final summaries = await listRepositoriesForUser(user);
-    _repositories = summaries.map((r) => r.fullName).toList();
-    return summaries;
+    // Commit the entire snapshot only after every page has been checked.
+    _checkAccount(revision);
+    _installations = List.unmodifiable(installations);
+    repositoryWarning = warnings.isEmpty ? null : warnings.join(',');
+    _repositories = repositories.map((repo) => repo.fullName).toList();
+    return repositories;
   }
 
-  /// GitHub App user tokens always have an empty OAuth scope string. Their
-  /// repository access comes from App permissions plus the account's
-  /// installation selection, so scope diagnostics are invalid for `ghu_`
-  /// tokens. Read only the installation state, never token content, to tell
-  /// the user what is missing when the repository list is empty.
-  Future<bool?> _hasGitHubAppInstallation(String token) async {
-    try {
-      final response = await _requestJson(
+  static String _accessWarning(ApiException error, {bool lookup = false}) {
+    final message = error.message.toLowerCase();
+    if (error.statusCode != 403 || message.contains('rate limit')) throw error;
+    if (message.contains('pending approval') ||
+        message.contains('awaiting approval') ||
+        message.contains('approval is required')) {
+      return 'app_pending_org_approval';
+    }
+    return lookup ? 'app_installation_unverified' : 'app_repository_access';
+  }
+
+  static bool _hasNextPage(http.Response response) =>
+      RegExp(r';\s*rel="next"').hasMatch(response.headers['link'] ?? '');
+
+  Future<List<Map<String, dynamic>>> _installationPages(
+    String token,
+    int revision,
+    String path,
+    String field,
+  ) async {
+    final result = <Map<String, dynamic>>[];
+    for (var page = 1; ; page++) {
+      _checkAccount(revision);
+      final response = await _send(
         'GET',
-        '/user/installations?per_page=100',
+        '$path?per_page=100&page=$page',
         token: token,
       );
-      final installations = response['installations'];
-      if (installations is! List<dynamic>) return null;
-      return installations.isNotEmpty;
-    } catch (_) {
-      return null;
+      _checkAccount(revision);
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      if (decoded is! Map<String, dynamic> || decoded[field] is! List) {
+        throw ApiException('Invalid GitHub $field response format.');
+      }
+      final items = decoded[field] as List<dynamic>;
+      for (final item in items) {
+        if (item is! Map<String, dynamic>) {
+          throw ApiException('Invalid GitHub $field entry.');
+        }
+        result.add(item);
+      }
+      // Follow the pagination signal, never a server-supplied URL with a token.
+      if (response.headers.containsKey('link')) {
+        if (!_hasNextPage(response)) break;
+      } else {
+        final total = decoded['total_count'];
+        if (items.isEmpty ||
+            (total is int ? result.length >= total : items.length < 100)) {
+          break;
+        }
+      }
     }
+    return result;
   }
 
   Future<List<GitHubRepoSummary>> listRepositoriesForUser(

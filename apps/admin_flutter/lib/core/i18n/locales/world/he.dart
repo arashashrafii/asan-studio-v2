@@ -845,6 +845,8 @@ const Map<String, String> heStrings = {
   'github.signInBody':
       'כניסה ל-GitHub מעניקה לך אחסון מאורגן לערכות הנושא ולנתוני האתר שלך, סנכרון חלק ופרסום בלחיצה אחת ל-GitHub Pages.',
   'github.signInContinueBtn': 'התחבר ל-GitHub כדי להמשיך',
+  'github.grantAccessBtn': 'מתן גישה למאגרים',
+  'github.manageAccessBtn': 'ניהול גישה למאגרים',
   'github.accountLabel': 'חשבון GitHub',
   'github.switchAccount': 'החלף חשבון',
   'github.repositoriesLabel': 'מאגר',
@@ -884,6 +886,8 @@ const Map<String, String> heStrings = {
       'אפליקציית GitHub OAuth לא קיבלה את ההרשאה repo. ייתכן שמאגרים פרטיים לא יוצגו. התחברו מחדש ואשרו גישה למאגרים.',
   'githubSource.ssoWarning':
       'GitHub מדווח על הגבלות SSO של הארגון. אשרו גישה באמצעות SSO כדי להציג את מאגרי הארגון.',
+  'githubSource.appPendingOrgApprovalWarning':
+      'אם נדרש אישור בארגון שלך, יש לבקש מבעלי הארגון לאשר את התקנת Asan Studio ב־GitHub. לאחר מכן יש לחזור ולרענן את הרשימה.',
   'githubSource.appNotInstalledWarning':
       'אפליקציית GitHub של Asan Studio אינה מותקנת בחשבון זה. התקינו אותה, העניקו גישה למאגרים ורעננו את הרשימה. אסימוני GitHub App אינם משתמשים בהרשאת OAuth בשם repo.',
   'githubSource.appInstallationUnverifiedWarning':

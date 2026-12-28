@@ -541,6 +541,10 @@ class PublishingController {
 
   bool get hasGitHubToken => gitHub.hasToken;
   String? get gitHubRepositoryWarning => gitHub.repositoryWarning;
+  List<GitHubInstallation> get gitHubInstallations => gitHub.gitHubInstallations;
+  String get gitHubAppInstallUrl => GitHubPagesPublisher.gitHubAppInstallUrl;
+  String gitHubAppManageUrl([int? installationId]) =>
+      gitHub.gitHubAppManageUrl(installationId);
   String? get gitHubBackupRepositoryName => gitHub.backupRepositoryName;
   bool get gitHubOAuthConfigured => gitHubOAuthStatus?.configured == true;
   String? get gitHubOAuthCallbackUrl => gitHubOAuthStatus?.callbackUrl;

@@ -67,10 +67,12 @@ class _FakeGitHubOAuthBridge implements GitHubOAuthBridge {
   Future<String?> takePendingCallback() async => null;
 }
 
-/// Minimal GitHub REST stub: `/user`, `/user/repos` (list + create) and
-/// `/repos/<owner>/<repo>` metadata used by the backup destination check.
+/// GitHub REST stub for legacy and installation-scoped repository discovery.
 class _FakeGitHubApi {
-  final String owner = 'arash';
+  String owner = 'arash';
+  final installations = <int, String>{};
+  Completer<void>? delayNextListing;
+  int installationCalls = 0;
   final List<Map<String, dynamic>> repos = [
     {
       'full_name': 'arash/public-site',
@@ -100,6 +102,43 @@ class _FakeGitHubApi {
       final method = req.method.toUpperCase();
       if (method == 'GET' && path == '/user') {
         return http.Response(jsonEncode({'login': owner}), 200);
+      }
+      if (method == 'GET' && path == '/user/installations') {
+        installationCalls++;
+        return http.Response(
+          jsonEncode({
+            'total_count': installations.length,
+            'installations': [
+              for (final entry in installations.entries)
+                {
+                  'id': entry.key,
+                  'account': {
+                    'login': entry.value,
+                    'type': entry.value == owner ? 'User' : 'Organization',
+                  },
+                  'repository_selection': 'selected',
+                },
+            ],
+          }),
+          200,
+        );
+      }
+      final installation = RegExp(
+        r'^/user/installations/(\d+)/repositories$',
+      ).firstMatch(path);
+      if (method == 'GET' && installation != null) {
+        final login = installations[int.parse(installation.group(1)!)];
+        final visible = repos
+            .where((repo) => repo['owner']['login'] == login)
+            .toList();
+        final response = http.Response(
+          jsonEncode({'total_count': visible.length, 'repositories': visible}),
+          200,
+        );
+        final delay = delayNextListing;
+        delayNextListing = null;
+        if (delay != null) await delay.future;
+        return response;
       }
       if (method == 'GET' && path == '/user/repos') {
         listCalls++;
@@ -174,6 +213,7 @@ void main() {
   Future<StudioController> createController(
     _FakeGitHubApi server, {
     String? repoName = 'arash/public-site',
+    String token = 'gho_synthetic_oauth_token',
   }) async {
     SharedPreferences.setMockInitialValues({});
     final store = OfflineStore();
@@ -200,10 +240,7 @@ void main() {
     addTearDown(controller.dispose);
     await controller.init();
     await controller.initializeSite('new-site', siteName: 'Selector Studio');
-    await controller.connectGitHub(
-      token: 'gho_synthetic_oauth_token',
-      repoName: repoName,
-    );
+    await controller.connectGitHub(token: token, repoName: repoName);
     return controller;
   }
 
@@ -365,6 +402,150 @@ void main() {
     await tester.tap(find.text('arash/private-theme').last);
     await tester.pumpAndSettle();
     expect(controller.gitHubStatus?.repoName, 'arash/private-theme');
+  });
+
+  testWidgets(
+    'returning from GitHub discovers personal and organization grants',
+    (tester) async {
+      final server = _FakeGitHubApi();
+      final controller = await createController(
+        server,
+        token: 'ghu_test',
+        repoName: null,
+      );
+      await pumpSelector(tester, controller);
+      expect(
+        find.byKey(const ValueKey('github_grant_access_btn')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('github_manage_access_btn')),
+        findsNothing,
+      );
+      expect(controller.gitHubRepositoryWarning, 'app_not_installed');
+      final before = server.installationCalls;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      server.installations.addAll({11: 'arash', 22: 'team'});
+      server.repos.add({
+        'full_name': 'team/design',
+        'name': 'design',
+        'owner': {'login': 'team', 'type': 'Organization'},
+        'private': true,
+        'permissions': {'push': false},
+      });
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(server.installationCalls, greaterThan(before));
+      expect(
+        find.byKey(const ValueKey('github_manage_access_btn')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('github_manage_access_btn_22')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('github_source_dropdown')));
+      await tester.pumpAndSettle();
+      expect(find.text('team/design'), findsWidgets);
+      expect(find.text('arash/private-theme'), findsWidgets);
+    },
+  );
+
+  testWidgets(
+    'search matches owner/repo without changing the selection until picked',
+    (tester) async {
+      final server = _FakeGitHubApi()..installations[11] = 'arash';
+      final controller = await createController(server, token: 'ghu_test');
+      final reported = <String>[];
+      await pumpSelector(
+        tester,
+        controller,
+        config: GitHubSourceSelectorConfig.themeSource,
+        onRepoChanged: reported.add,
+      );
+      final search = find.widgetWithText(
+        TextField,
+        enStrings['publish.ghSearchReposHint']!,
+      );
+      await tester.enterText(search, '  ASH/PRIVATE  ');
+      await tester.pumpAndSettle();
+      expect(reported, isEmpty);
+      await tester.tap(find.byKey(const ValueKey('github_source_dropdown')));
+      await tester.pumpAndSettle();
+      expect(find.text('arash/public-site'), findsNothing);
+      await tester.tap(find.text('arash/private-theme').last);
+      await tester.pumpAndSettle();
+      expect(reported, ['arash/private-theme']);
+    },
+  );
+
+  testWidgets(
+    'late installation results cannot restore a previous account selection',
+    (tester) async {
+      final server = _FakeGitHubApi()..installations[11] = 'arash';
+      final controller = await createController(server, token: 'ghu_test');
+      await pumpSelector(
+        tester,
+        controller,
+        selectedRepo: 'arash/private-theme',
+      );
+      final delay = Completer<void>();
+      server.delayNextListing = delay;
+      await tester.tap(find.byKey(const ValueKey('github_source_refresh_btn')));
+      await tester.pump();
+      expect(server.delayNextListing, isNull);
+      server.owner = 'other';
+      server.installations
+        ..clear()
+        ..[33] = 'other';
+      server.repos.add({
+        'full_name': 'other/fresh',
+        'name': 'fresh',
+        'private': true,
+        'owner': {'login': 'other'},
+        'permissions': {'push': true},
+      });
+      await controller.connectGitHub(
+        token: 'ghu_other',
+        repoName: 'other/fresh',
+      );
+      await tester.pump();
+      delay.complete();
+      await tester.pumpAndSettle();
+      expect(controller.gitHubInstallations.single.accountLogin, 'other');
+      await tester.tap(find.byKey(const ValueKey('github_source_dropdown')));
+      await tester.pumpAndSettle();
+      expect(find.text('other/fresh'), findsWidgets);
+      expect(find.text('arash/private-theme'), findsNothing);
+      expect(find.text('arash/public-site'), findsNothing);
+    },
+  );
+
+  testWidgets('saved and theme defaults cannot bypass backup permissions', (
+    tester,
+  ) async {
+    final server = _FakeGitHubApi()..installations[11] = 'arash';
+    server.repos.add({
+      'full_name': 'arash/read-only',
+      'name': 'read-only',
+      'owner': {'login': 'arash'},
+      'private': true,
+      'permissions': {'push': false},
+    });
+    final controller = await createController(server, token: 'ghu_test');
+    await pumpSelector(
+      tester,
+      controller,
+      privateOnly: true,
+      requirePushAccess: true,
+      selectedRepo: 'arash/read-only',
+      themeSourceRepo: 'arash/public-site',
+    );
+    await tester.tap(find.byKey(const ValueKey('github_source_dropdown')));
+    await tester.pumpAndSettle();
+    expect(find.text('arash/private-theme'), findsWidgets);
+    expect(find.text('arash/read-only'), findsNothing);
+    expect(find.text('arash/public-site'), findsNothing);
   });
 
   testWidgets('create form creates a repository and updates the selection', (

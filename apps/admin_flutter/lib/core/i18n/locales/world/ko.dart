@@ -817,6 +817,8 @@ const Map<String, String> koStrings = {
   'github.signInBody':
       'GitHub에 로그인하면 테마와 사이트 데이터를 체계적으로 저장하고, 원활하게 동기화하고, GitHub Pages에 원클릭으로 게시할 수 있습니다.',
   'github.signInContinueBtn': '계속하려면 GitHub에 로그인',
+  'github.grantAccessBtn': '저장소 접근 허용',
+  'github.manageAccessBtn': '저장소 접근 관리',
   'github.accountLabel': 'GitHub 계정',
   'github.switchAccount': '계정 전환',
   'github.repositoriesLabel': '저장소',
@@ -853,6 +855,8 @@ const Map<String, String> koStrings = {
       'GitHub OAuth 앱에 repo 범위가 부여되지 않았습니다. 비공개 저장소가 표시되지 않을 수 있습니다. 다시 연결하고 저장소 액세스를 승인하세요.',
   'githubSource.ssoWarning':
       'GitHub에서 조직의 SSO 제한을 보고했습니다. 조직의 저장소를 보려면 SSO 액세스를 승인하세요.',
+  'githubSource.appPendingOrgApprovalWarning':
+      '조직의 승인이 필요하면 조직 소유자에게 GitHub에서 Asan Studio 설치를 승인해 달라고 요청하세요. 그런 다음 돌아와서 목록을 새로 고치세요.',
   'githubSource.appNotInstalledWarning':
       '이 계정에 Asan Studio GitHub App이 설치되어 있지 않습니다. 앱을 설치하고 저장소 액세스를 허용한 다음 목록을 새로고침하세요. GitHub App 토큰은 OAuth repo 범위를 사용하지 않습니다.',
   'githubSource.appInstallationUnverifiedWarning':

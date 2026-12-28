@@ -897,6 +897,8 @@ const Map<String, String> arStrings = {
   'github.signInBody':
       'يمنحك تسجيل الدخول إلى GitHub تخزيناً منظماً لقوالبك وبيانات موقعك، ومزامنة سلسة، ونشراً بضغطة واحدة على GitHub Pages.',
   'github.signInContinueBtn': 'سجّل الدخول إلى GitHub للمتابعة',
+  'github.grantAccessBtn': 'منح الوصول إلى المستودعات',
+  'github.manageAccessBtn': 'إدارة الوصول إلى المستودعات',
   'github.accountLabel': 'حساب GitHub',
   'github.switchAccount': 'تبديل الحساب',
   'github.repositoriesLabel': 'المستودع',
@@ -937,6 +939,8 @@ const Map<String, String> arStrings = {
       'لم يحصل تطبيق GitHub OAuth على نطاق repo. قد تغيب المستودعات الخاصة؛ أعد الاتصال ووافق على الوصول إلى المستودعات.',
   'githubSource.ssoWarning':
       'يفرض GitHub قيود تسجيل الدخول الموحد (SSO) للمؤسسة. وافق على الوصول عبر SSO لإظهار مستودعاتها.',
+  'githubSource.appPendingOrgApprovalWarning':
+      'إذا كانت مؤسستك تشترط الموافقة، فاطلب من مالكها الموافقة على تثبيت Asan Studio في GitHub، ثم عد وحدّث القائمة.',
   'githubSource.appNotInstalledWarning':
       'تطبيق Asan Studio على GitHub غير مثبّت لهذا الحساب. ثبّته، وامنحه الوصول إلى المستودعات، ثم حدّث القائمة. رموز GitHub App لا تستخدم نطاق OAuth المسمى repo.',
   'githubSource.appInstallationUnverifiedWarning':

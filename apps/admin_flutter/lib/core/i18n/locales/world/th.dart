@@ -855,6 +855,8 @@ const Map<String, String> thStrings = {
   'github.signInBody':
       'การลงชื่อเข้าใช้ GitHub มอบพื้นที่จัดเก็บที่เป็นระเบียบสำหรับธีมและข้อมูลเว็บไซต์ การซิงก์ที่ราบรื่น และการเผยแพร่ไปยัง GitHub Pages แบบคลิกเดียว',
   'github.signInContinueBtn': 'ลงชื่อเข้าใช้ GitHub เพื่อดำเนินการต่อ',
+  'github.grantAccessBtn': 'ให้สิทธิ์เข้าถึงคลังเก็บโค้ด',
+  'github.manageAccessBtn': 'จัดการสิทธิ์เข้าถึงคลังเก็บโค้ด',
   'github.accountLabel': 'บัญชี GitHub',
   'github.switchAccount': 'สลับบัญชี',
   'github.repositoriesLabel': 'ที่เก็บ',
@@ -895,6 +897,8 @@ const Map<String, String> thStrings = {
       'แอป GitHub OAuth ไม่ได้รับขอบเขต repo จึงอาจไม่แสดงที่เก็บส่วนตัว โปรดเชื่อมต่ออีกครั้งและอนุญาตการเข้าถึงที่เก็บ',
   'githubSource.ssoWarning':
       'GitHub รายงานข้อจำกัด SSO ขององค์กร โปรดอนุญาตการเข้าถึงผ่าน SSO เพื่อดูที่เก็บขององค์กร',
+  'githubSource.appPendingOrgApprovalWarning':
+      'หากองค์กรต้องอนุมัติ โปรดขอให้เจ้าขององค์กรอนุมัติการติดตั้ง Asan Studio บน GitHub แล้วกลับมารีเฟรชรายการ',
   'githubSource.appNotInstalledWarning':
       'บัญชีนี้ยังไม่ได้ติดตั้งแอป GitHub ของ Asan Studio โปรดติดตั้งแอป อนุญาตการเข้าถึงที่เก็บ แล้วรีเฟรชรายการ โทเค็น GitHub App ไม่ใช้ขอบเขต OAuth repo',
   'githubSource.appInstallationUnverifiedWarning':

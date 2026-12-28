@@ -953,6 +953,8 @@ const Map<String, String> deStrings = {
   'github.signInBody':
       'Die Anmeldung bei GitHub gibt Ihnen organisierten Speicher für Ihre Themes und Website-Daten, nahtlose Synchronisierung und Veröffentlichen mit einem Klick auf GitHub Pages.',
   'github.signInContinueBtn': 'Bei GitHub anmelden, um fortzufahren',
+  'github.grantAccessBtn': 'Zugriff auf Repositorys gewähren',
+  'github.manageAccessBtn': 'Repository-Zugriff verwalten',
   'github.accountLabel': 'GitHub-Konto',
   'github.switchAccount': 'Konto wechseln',
   'github.repositoriesLabel': 'Repository',
@@ -996,6 +998,8 @@ const Map<String, String> deStrings = {
       'Die GitHub-OAuth-App hat den Scope „repo“ nicht erhalten. Private Repositories können fehlen. Verbinde das Konto erneut und genehmige den Repository-Zugriff.',
   'githubSource.ssoWarning':
       'GitHub meldet SSO-Einschränkungen der Organisation. Autorisiere den SSO-Zugriff, um deren Repositories anzuzeigen.',
+  'githubSource.appPendingOrgApprovalWarning':
+      'Falls deine Organisation eine Genehmigung verlangt, bitte einen Organisationsinhaber, die Installation von Asan Studio auf GitHub zu genehmigen. Kehre dann zurück und aktualisiere die Liste.',
   'githubSource.appNotInstalledWarning':
       'Die GitHub-App Asan Studio ist für dieses Konto nicht installiert. Installiere sie, gewähre Repository-Zugriff und aktualisiere die Liste. GitHub-App-Tokens verwenden den OAuth-Scope „repo“ nicht.',
   'githubSource.appInstallationUnverifiedWarning':

@@ -228,6 +228,10 @@ class StudioController extends ChangeNotifier {
   ArvanCloudStatus? get arvanStatus => publishing.arvanStatus;
   FtpStatus? get ftpStatus => publishing.ftpStatus;
   bool get isGitHubConnected => publishing.isGitHubConnected;
+  List<GitHubInstallation> get gitHubInstallations => publishing.gitHubInstallations;
+  String get gitHubAppInstallUrl => publishing.gitHubAppInstallUrl;
+  String gitHubAppManageUrl([int? installationId]) =>
+      publishing.gitHubAppManageUrl(installationId);
   bool get hasGitHubToken => publishing.hasGitHubToken;
   String? get gitHubRepositoryWarning => publishing.gitHubRepositoryWarning;
   GitHubOAuthStatus? get gitHubOAuthStatus => publishing.gitHubOAuthStatus;
