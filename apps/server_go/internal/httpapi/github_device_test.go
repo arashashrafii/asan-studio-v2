@@ -24,11 +24,13 @@ func TestGitHubDeviceRelay(t *testing.T) {
 		}, nil
 	}))
 	const valid = "client_id=dummy&scope=repo+read%3Auser"
+	const deviceFlow = "client_id=dummy&scope=offline_access"
 	for _, tc := range []struct {
 		name, host, origin, method, path, body string
 		status                                 int
 	}{
 		{"same origin", "127.0.0.1:3000", "http://127.0.0.1:3000", "POST", "/login/device/code", valid, 200},
+		{"device flow offline access", "localhost", "http://localhost", "POST", "/login/device/code", deviceFlow, 200},
 		{"refresh", "localhost", "http://localhost", "POST", "/login/oauth/access_token", "client_id=dummy&grant_type=refresh_token&refresh_token=fixture", 200},
 		{"refresh rejects secret", "localhost", "http://localhost", "POST", "/login/oauth/access_token", "client_id=dummy&grant_type=refresh_token&refresh_token=fixture&client_secret=fixture", 400},
 		{"foreign origin", "127.0.0.1:3000", "http://localhost:3000", "POST", "/login/device/code", valid, 403},
@@ -51,7 +53,7 @@ func TestGitHubDeviceRelay(t *testing.T) {
 			}
 		})
 	}
-	if calls != 2 {
-		t.Fatalf("got %d upstream requests, want 2", calls)
+	if calls != 3 {
+		t.Fatalf("got %d upstream requests, want 3", calls)
 	}
 }

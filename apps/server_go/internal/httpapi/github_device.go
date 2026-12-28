@@ -99,6 +99,6 @@ func validGitHubDeviceForm(form url.Values, keys []string) bool {
 			return false
 		}
 	}
-	return (form.Get("scope") == "" || form.Get("scope") == "repo read:user") &&
+	return (form.Get("scope") == "" || form.Get("scope") == "repo read:user" || form.Get("scope") == "offline_access") &&
 		(form.Get("grant_type") == "" || form.Get("grant_type") == "refresh_token" || form.Get("grant_type") == "urn:ietf:params:oauth:grant-type:device_code")
 }
