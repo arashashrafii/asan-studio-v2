@@ -896,6 +896,8 @@ const Map<String, String> nlStrings = {
   'github.signInBody':
       'Inloggen bij GitHub geeft u georganiseerde opslag voor uw thema’s en sitegegevens, naadloze synchronisatie en publiceren met één klik naar GitHub Pages.',
   'github.signInContinueBtn': 'Log in bij GitHub om door te gaan',
+  'github.grantAccessBtn': 'Toegang tot repository’s verlenen',
+  'github.manageAccessBtn': 'Toegang tot repository’s beheren',
   'github.accountLabel': 'GitHub-account',
   'github.switchAccount': 'Account wisselen',
   'github.repositoriesLabel': 'Repository',
@@ -937,6 +939,8 @@ const Map<String, String> nlStrings = {
       'De GitHub OAuth-app heeft de scope repo niet gekregen. Privérepository’s kunnen ontbreken. Maak opnieuw verbinding en geef toegang tot de repository’s.',
   'githubSource.ssoWarning':
       'GitHub meldt SSO-beperkingen van de organisatie. Autoriseer SSO-toegang om de repository’s van de organisatie te zien.',
+  'githubSource.appPendingOrgApprovalWarning':
+      'Als je organisatie goedkeuring vereist, vraag dan een eigenaar om de installatie van Asan Studio op GitHub goed te keuren. Kom daarna terug en vernieuw de lijst.',
   'githubSource.appNotInstalledWarning':
       'De GitHub-app van Asan Studio is niet geïnstalleerd voor dit account. Installeer de app, geef toegang tot de repository’s en vernieuw de lijst. GitHub App-tokens gebruiken de OAuth-scope repo niet.',
   'githubSource.appInstallationUnverifiedWarning':

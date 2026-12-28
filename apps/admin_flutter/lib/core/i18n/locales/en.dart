@@ -906,6 +906,8 @@ const Map<String, String> enStrings = {
   'github.signInBody':
       'Signing in to GitHub gives you organized storage for your themes and site data, seamless syncing, and one-click publishing to GitHub Pages.',
   'github.signInContinueBtn': 'Sign in to GitHub to continue',
+  'github.grantAccessBtn': 'Grant access to repositories',
+  'github.manageAccessBtn': 'Manage repository access',
   'github.accountLabel': 'GitHub account',
   'github.switchAccount': 'Switch account',
   'github.repositoriesLabel': 'Repository',
@@ -946,10 +948,12 @@ const Map<String, String> enStrings = {
       'The GitHub OAuth App did not receive the repo scope. Public repositories remain available, but private repositories may be missing. Reconnect and approve repository access.',
   'githubSource.ssoWarning':
       'GitHub reports organization SSO restrictions. Some organization repositories may be missing until SSO access is authorized.',
+  'githubSource.appPendingOrgApprovalWarning':
+      'If your organization requires approval, ask an owner to approve Asan Studio on GitHub. Then return and refresh the list.',
   'githubSource.appNotInstalledWarning':
-      'This account has no installation of the Asan Studio GitHub App. Install the app for this account, grant repository access, and refresh. GitHub App tokens do not use the repo OAuth scope.',
+      'On GitHub, choose your personal account or organization. Choose “All repositories” for all current and future repositories, or “Only select repositories” to pick specific ones. Approve the installation, then return and refresh the list. Organizations may require owner approval.',
   'githubSource.appInstallationUnverifiedWarning':
-      'GitHub could not verify this app installation. Check that the Asan Studio GitHub App has Metadata read and Contents write permissions and that it is installed for this account.',
+      'We couldn’t check repository access on GitHub. Check that Asan Studio is installed for the right account, then refresh the list.',
   'githubSource.appRepositoryAccessWarning':
-      'No private repository with write access is visible to the GitHub App. Check the account installation selection and approve Metadata read plus Contents write permissions.',
+      'Check access for the right account or organization on GitHub. Choose “All repositories” or pick the ones you need under “Only select repositories”. Save changes, then return and refresh the list.',
 };

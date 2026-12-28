@@ -873,6 +873,8 @@ const Map<String, String> hiStrings = {
   'github.signInBody':
       'GitHub में साइन इन करने से आपको अपनी थीम और साइट डेटा के लिए व्यवस्थित भंडारण, सहज सिंकिंग और GitHub Pages पर वन-क्लिक प्रकाशन मिलता है।',
   'github.signInContinueBtn': 'जारी रखने के लिए GitHub से साइन इन करें',
+  'github.grantAccessBtn': 'रिपॉज़िटरी का ऐक्सेस दें',
+  'github.manageAccessBtn': 'रिपॉज़िटरी का ऐक्सेस मैनेज करें',
   'github.accountLabel': 'GitHub खाता',
   'github.switchAccount': 'खाता बदलें',
   'github.repositoriesLabel': 'रिपॉज़िटरी',
@@ -913,6 +915,8 @@ const Map<String, String> hiStrings = {
       'GitHub OAuth ऐप को repo स्कोप नहीं मिला। हो सकता है कि निजी रिपॉज़िटरी न दिखें। फिर से कनेक्ट करें और रिपॉज़िटरी की पहुँच मंज़ूर करें।',
   'githubSource.ssoWarning':
       'GitHub ने संगठन के SSO प्रतिबंधों की सूचना दी है। संगठन की रिपॉज़िटरी देखने के लिए SSO पहुँच मंज़ूर करें।',
+  'githubSource.appPendingOrgApprovalWarning':
+      'अगर आपके संगठन की मंज़ूरी ज़रूरी है, तो संगठन के मालिक से GitHub पर Asan Studio की स्थापना को मंज़ूरी देने के लिए कहें। फिर वापस आकर सूची रीफ़्रेश करें।',
   'githubSource.appNotInstalledWarning':
       'इस खाते में Asan Studio का GitHub ऐप इंस्टॉल नहीं है। ऐप इंस्टॉल करें, रिपॉज़िटरी की पहुँच दें और सूची रीफ़्रेश करें। GitHub App टोकन OAuth के repo स्कोप का इस्तेमाल नहीं करते।',
   'githubSource.appInstallationUnverifiedWarning':

@@ -35,19 +35,54 @@ users do not need a build-time setting. Maintainers can override it with
 different GitHub App. Users explicitly approve the displayed code on GitHub.
 Native builds contact GitHub directly.
 Web builds need the local Go host on a loopback origin. The host forwards only
-device authorization and token polling to fixed GitHub HTTPS endpoints, without
+device authorization (including Flutter's `offline_access` request), token
+polling and renewal to fixed GitHub HTTPS endpoints, without
 a callback or client secret. A static Web deployment can author, preview, and
 export offline, but this sign-in flow requires the local host.
 
-The current client ID belongs to a GitHub App. GitHub App user tokens have no
-OAuth `repo` scope. Access depends on the App's configured permissions and an
-installation on the user's account with the desired repositories selected.
-Repository listing needs Metadata read, private theme import and Git pushes
-need Contents read/write, repository creation needs Repository creation write,
-and automatic GitHub Pages setup needs Pages write plus Administration write.
-Users must approve App permission changes and install the App for the account
-whose repositories they want to use. Do not diagnose an empty OAuth scope on a
-GitHub App token as a missing `repo` permission.
+The current client ID belongs to the official GitHub App `asan-studio-app`
+(`https://github.com/apps/asan-studio-app`). Its user tokens have no OAuth
+`repo` scope. Repository access is granted by installing the App on the user
+account or organization and selecting repositories (all repositories or only
+selected repositories). The App needs Metadata read for repository listing,
+Contents read/write for private theme import and Git pushes, Repository
+creation write for creating repositories, and Pages plus Administration write
+for automatic GitHub Pages setup.
+
+Non-technical users can connect from the shared GitHub source selector:
+sign in with the Device Flow code, then use **Grant access to repositories**
+to open the official App installation page, choose the correct personal
+account or organization, and approve either **All repositories** or
+**Only select repositories**. On app resume, the selector refreshes
+`GET /user/installations` and, for every active installation,
+`GET /user/installations/{installation_id}/repositories` (paginated with
+`per_page=100`) and removes duplicate repositories by repository id. Use
+**Manage repository access** to change an existing installation selection in
+GitHub. Search by owner or repository name. If the browser or device does not
+signal a return, use the **Refresh** button to re-read access; login, window
+focus, or selecting a UI option is never treated as proof of access.
+
+After the App owner changes repository permissions, existing installations
+may still show **No permissions** until their owner accepts **Review request**
+on the installation settings page. Updating the App registration and signing
+in again do not grant those permissions to an existing installation.
+
+For the [Issue #40](https://github.com/arashashrafii/asan-studio-v2/issues/40)
+live check, grant access to a dedicated private test repository containing a
+known-good theme (`studioContractVersion: "1"` in `theme.json`). Confirm that
+the selector lists it as private, then import it and verify that the theme
+appears in Studio. Test Backup separately against a private repository approved
+for test writes and verify the resulting commit in GitHub. Successful reads
+alone prove neither theme compatibility nor write access.
+
+Organization installs may require approval by an organization owner/admin.
+Only an explicit approval response is shown as pending; an empty list alone
+does not prove that an administrator received a request. Failure to verify
+an App grant never falls back to the general user repository list. Users can
+switch accounts without stale repository responses from a previous account
+because repository loading is guarded by an account revision. Backup
+destinations still require a private repository with verified write access;
+viewing a repository and writing to it remain separate checks.
 
 Setup, Publish, theme import, Settings backup, and sync share
 `GitHubSourceSelector` for account controls, repository selection, refresh,

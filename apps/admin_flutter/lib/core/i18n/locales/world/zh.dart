@@ -791,6 +791,8 @@ const Map<String, String> zhStrings = {
   'github.signInHeading': '登录 GitHub',
   'github.signInBody': '登录 GitHub 可让您有序存储主题和网站数据、实现无缝同步，并一键发布到 GitHub Pages。',
   'github.signInContinueBtn': '登录 GitHub 继续',
+  'github.grantAccessBtn': '授予仓库访问权限',
+  'github.manageAccessBtn': '管理仓库访问权限',
   'github.accountLabel': 'GitHub 账号',
   'github.switchAccount': '切换账号',
   'github.repositoriesLabel': '仓库',
@@ -822,6 +824,8 @@ const Map<String, String> zhStrings = {
   'githubSource.repoScopeWarning':
       'GitHub OAuth 应用未获得 repo 权限范围，部分私有仓库可能不会显示。请重新连接并授权访问仓库。',
   'githubSource.ssoWarning': 'GitHub 报告组织的 SSO 访问受限。请授权 SSO 访问以查看该组织的仓库。',
+  'githubSource.appPendingOrgApprovalWarning':
+      '如果需要组织批准，请联系组织所有者，在 GitHub 上批准安装 Asan Studio。然后返回并刷新列表。',
   'githubSource.appNotInstalledWarning': '此账户尚未安装 Asan Studio GitHub 应用。请安装应用、授予仓库访问权限并刷新列表。GitHub App 令牌不使用 OAuth 的 repo 权限范围。',
   'githubSource.appInstallationUnverifiedWarning':
       'GitHub 无法验证应用安装。请确认应用已为此账户安装，并拥有 Metadata 读取权限和 Contents 写入权限。',

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -168,9 +169,13 @@ void main() {
             return _json({
               'total_count': 1,
               'installations': [
-                {'repository_selection': 'all'},
+                {'id': 1, 'repository_selection': 'all'},
               ],
             });
+          }
+          if (request.url.path.startsWith('/user/installations/') &&
+              request.url.path.endsWith('/repositories')) {
+            return _json({'total_count': 0, 'repositories': <Object>[]});
           }
           return _json({'message': 'Not found'});
         }),
@@ -179,7 +184,7 @@ void main() {
 
       await publisher.connect(token: 'ghu_test-user-token', authMode: 'oauth');
       expect(await publisher.listUserRepositories(), isEmpty);
-      expect(publisher.repositoryWarning, 'app_repository_access');
+      expect(publisher.repositoryWarning, isNull);
     },
   );
 
@@ -197,6 +202,10 @@ void main() {
           if (request.url.path == '/user/installations') {
             return _json({'total_count': 0, 'installations': <Object>[]});
           }
+          if (request.url.path.startsWith('/user/installations/') &&
+              request.url.path.endsWith('/repositories')) {
+            return _json({'total_count': 0, 'repositories': <Object>[]});
+          }
           return _json({'message': 'Not found'});
         }),
         secretStore: _MemorySecretStore(),
@@ -209,6 +218,8 @@ void main() {
   );
 
   test('GitHub App with selected repositories explains empty access', () async {
+    var managementUrl =
+        'https://github.com.evil.example/settings/installations/17';
     final publisher = GitHubPagesPublisher(
       httpClient: MockClient((request) async {
         if (request.url.path == '/user') return _json({'login': 'test-owner'});
@@ -217,9 +228,18 @@ void main() {
           return _json({
             'total_count': 1,
             'installations': [
-              {'repository_selection': 'selected'},
+              {
+                'id': 17,
+                'account': {'login': 'test-org', 'type': 'Organization'},
+                'repository_selection': 'selected',
+                'html_url': managementUrl,
+              },
             ],
           });
+        }
+        if (request.url.path.startsWith('/user/installations/') &&
+            request.url.path.endsWith('/repositories')) {
+          return _json({'total_count': 0, 'repositories': <Object>[]});
         }
         return _json({'message': 'Not found'});
       }),
@@ -229,6 +249,14 @@ void main() {
     await publisher.connect(token: 'ghu_test-user-token', authMode: 'oauth');
     expect(await publisher.listUserRepositories(), isEmpty);
     expect(publisher.repositoryWarning, 'app_repository_access');
+    expect(
+      publisher.gitHubAppManageUrl(17),
+      'https://github.com/settings/installations/17',
+    );
+    managementUrl =
+        'https://github.com/organizations/test-org/settings/installations/17';
+    await publisher.listUserRepositories();
+    expect(publisher.gitHubAppManageUrl(17), managementUrl);
   });
 
   test(
@@ -239,23 +267,16 @@ void main() {
           if (request.url.path == '/user') {
             return _json({'login': 'test-owner'});
           }
-          if (request.url.path == '/user/repos') {
-            return _json([
-              {
-                'full_name': 'test-owner/private-theme',
-                'name': 'private-theme',
-                'private': true,
-                'permissions': {'push': false},
-                'default_branch': 'main',
-              },
-            ]);
-          }
           if (request.url.path == '/user/installations') {
             return http.Response(
               jsonEncode({'message': 'Resource not accessible by integration'}),
               403,
               headers: {'content-type': 'application/json'},
             );
+          }
+          if (request.url.path.startsWith('/user/installations/') &&
+              request.url.path.endsWith('/repositories')) {
+            return _json({'total_count': 0, 'repositories': <Object>[]});
           }
           return _json({'message': 'Not found'});
         }),
@@ -264,9 +285,189 @@ void main() {
 
       await publisher.connect(token: 'ghu_test-user-token', authMode: 'oauth');
       final repos = await publisher.listUserRepositories();
-      expect(repos.single.isPrivate, isTrue);
-      expect(repos.single.canPush, isFalse);
+      expect(repos, isEmpty);
       expect(publisher.repositoryWarning, 'app_installation_unverified');
+    },
+  );
+
+  test('late installation results cannot replace another account', () async {
+    final started = Completer<void>();
+    final late = Completer<http.Response>();
+    final publisher = GitHubPagesPublisher(
+      secretStore: _MemorySecretStore(),
+      httpClient: MockClient((request) async {
+        final first = request.headers['Authorization'] == 'Bearer ghu_first';
+        switch (request.url.path) {
+          case '/user':
+            return _json({'login': first ? 'first' : 'second'});
+          case '/user/installations':
+            if (first) {
+              started.complete();
+              return late.future;
+            }
+            return _json({'installations': []});
+          default:
+            fail('Unexpected request to ${request.url.path}');
+        }
+      }),
+    );
+    await publisher.connect(token: 'ghu_first');
+    final oldList = publisher.listUserRepositories();
+    await started.future;
+    await publisher.connect(token: 'ghu_second');
+    expect(await publisher.listUserRepositories(), isEmpty);
+    late.complete(
+      _json({
+        'installations': [
+          {'id': 14},
+        ],
+      }),
+    );
+    await expectLater(oldList, throwsA(isA<ApiException>()));
+    expect(publisher.gitHubInstallations, isEmpty);
+    expect(publisher.repositoryWarning, 'app_not_installed');
+    expect((await publisher.loadStatus()).username, 'second');
+  });
+
+  test(
+    'skips suspended installations and preserves grants during pending approval',
+    () async {
+      final publisher = GitHubPagesPublisher(
+        secretStore: _MemorySecretStore(),
+        httpClient: MockClient((request) async {
+          switch (request.url.path) {
+            case '/user':
+              return _json({'login': 'user'});
+            case '/user/installations':
+              return _json({
+                'installations': [
+                  {'id': 1, 'suspended_at': '2026-01-01'},
+                  {
+                    'id': 2,
+                    'account': {'type': 'Organization', 'login': 'org'},
+                  },
+                  {'id': 3},
+                ],
+              });
+            case '/user/installations/2/repositories':
+              return http.Response(
+                jsonEncode({
+                  'message': 'Pending approval by organization owner',
+                }),
+                403,
+              );
+            case '/user/installations/3/repositories':
+              final first = request.url.queryParameters['page'] == '1';
+              return _json(
+                {
+                  'repositories': [
+                    {'full_name': first ? 'user/a' : 'user/b'},
+                  ],
+                },
+                headers: first
+                    ? {
+                        'link':
+                            '<https://api.github.com/user/installations/3/repositories?page=2>; rel="next"',
+                      }
+                    : {},
+              );
+            default:
+              fail('Unexpected request to ${request.url.path}');
+          }
+        }),
+      );
+      await publisher.connect(token: 'ghu_test');
+      expect((await publisher.listUserRepositories()).map((r) => r.fullName), [
+        'user/a',
+        'user/b',
+      ]);
+      expect(publisher.repositoryWarning, contains('app_pending_org_approval'));
+      expect(publisher.repositoryWarning, contains('app_repository_access'));
+    },
+  );
+
+  test(
+    'GitHub App installation outages never fall back to user repositories',
+    () async {
+      final publisher = GitHubPagesPublisher(
+        secretStore: _MemorySecretStore(),
+        httpClient: MockClient((request) async {
+          if (request.url.path == '/user') return _json({'login': 'user'});
+          expect(request.url.path, '/user/installations');
+          return http.Response('unavailable', 503);
+        }),
+      );
+      await publisher.connect(token: 'ghu_test');
+      await expectLater(
+        publisher.listUserRepositories(),
+        throwsA(
+          isA<ApiException>().having((e) => e.statusCode, 'HTTP status', 503),
+        ),
+      );
+    },
+  );
+
+  test(
+    'paginates personal and organization grants and deduplicates IDs',
+    () async {
+      final publisher = GitHubPagesPublisher(
+        secretStore: _MemorySecretStore(),
+        httpClient: MockClient((request) async {
+          final page = request.url.queryParameters['page'];
+          switch (request.url.path) {
+            case '/user':
+              return _json({'login': 'test-owner'});
+            case '/user/repos':
+              return _json([]);
+            case '/user/installations':
+              return _json({
+                'total_count': 2,
+                'installations': [
+                  if (page == '1')
+                    {'id': 1, 'repository_selection': 'all'}
+                  else
+                    {
+                      'id': 2,
+                      'repository_selection': 'selected',
+                      'account': {'login': 'test-org', 'type': 'Organization'},
+                    },
+                ],
+              });
+            case '/user/installations/1/repositories':
+              return _json({
+                'total_count': 2,
+                'repositories': [
+                  if (page == '1')
+                    {
+                      'id': 10,
+                      'full_name': 'test-owner/private',
+                      'private': true,
+                    }
+                  else
+                    {'id': 11, 'full_name': 'test-owner/public'},
+                ],
+              });
+            case '/user/installations/2/repositories':
+              return _json({
+                'repositories': [
+                  {
+                    'id': 10,
+                    'full_name': 'test-owner/private',
+                    'private': true,
+                  },
+                  {'id': 12, 'full_name': 'test-org/theme'},
+                ],
+              });
+            default:
+              throw StateError('Unexpected endpoint: ${request.url.path}');
+          }
+        }),
+      );
+      await publisher.connect(token: 'ghu_test-user-token', authMode: 'oauth');
+      final repos = await publisher.listUserRepositories();
+      expect(repos.map((repo) => repo.id), [10, 11, 12]);
+      expect(repos.first.isPrivate, isTrue);
+      expect(publisher.gitHubInstallations.last.isOrganization, isTrue);
     },
   );
 

@@ -921,6 +921,8 @@ const Map<String, String> trStrings = {
   'github.signInBody':
       'GitHub’a giriş; temalarınız ve site verileriniz için düzenli depolama, kusursuz eşitleme ve GitHub Pages’e tek tıkla yayınlama sağlar.',
   'github.signInContinueBtn': 'Devam etmek için GitHub ile giriş yapın',
+  'github.grantAccessBtn': 'Depolara erişim izni ver',
+  'github.manageAccessBtn': 'Depo erişimini yönet',
   'github.accountLabel': 'GitHub hesabı',
   'github.switchAccount': 'Hesabı değiştir',
   'github.repositoriesLabel': 'Depo',
@@ -961,6 +963,8 @@ const Map<String, String> trStrings = {
       'GitHub OAuth uygulaması repo kapsamını almadı. Özel depolar görünmeyebilir. Hesabı yeniden bağlayıp depo erişimini onaylayın.',
   'githubSource.ssoWarning':
       'GitHub, kuruluşun SSO kısıtlamaları olduğunu bildiriyor. Kuruluşun depolarını görmek için SSO erişimini yetkilendirin.',
+  'githubSource.appPendingOrgApprovalWarning':
+      'Kuruluşunuz onay gerektiriyorsa kuruluş sahibinden GitHub’da Asan Studio kurulumunu onaylamasını isteyin. Ardından buraya dönüp listeyi yenileyin.',
   'githubSource.appNotInstalledWarning':
       'Asan Studio GitHub uygulaması bu hesap için yüklü değil. Uygulamayı yükleyin, depo erişimi verin ve listeyi yenileyin. GitHub App belirteçleri OAuth repo kapsamını kullanmaz.',
   'githubSource.appInstallationUnverifiedWarning':

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../core/i18n/studio_localizations.dart';
 import '../core/theme/design_tokens.dart';
@@ -81,8 +82,7 @@ class GitHubSourceSelectorConfig {
   );
 
   /// Settings → GitHub backup destination: the same form, but a pick is only
-  /// persisted when it is a private repository with write access (validated by
-  /// the caller, not hidden from the dropdown).
+  /// persisted when it is private and writable. The caller verifies again.
   static const GitHubSourceSelectorConfig backupDestination =
       GitHubSourceSelectorConfig(
         showCreateForm: false,
@@ -106,9 +106,8 @@ class GitHubSourceSelector extends StatefulWidget {
   final StudioController controller;
   final bool busy;
 
-  /// Currently selected repository (`owner/name`). May be a repository that
-  /// is not in the loaded list yet (e.g. a freshly typed target); it is then
-  /// shown as an extra dropdown entry.
+  /// Currently selected repository (`owner/name`). A saved choice is not
+  /// itself proof of repository access.
   final String? selectedRepo;
 
   /// Called whenever the effective selection changes: user pick, automatic
@@ -154,10 +153,8 @@ class GitHubSourceSelector extends StatefulWidget {
   /// selection would trigger a destructive action (backup, theme import).
   final bool? autoSelectFirst;
 
-  /// Repository the installed theme was imported from (`owner/name`). It is
-  /// always listed in the dropdown and marked with a "theme source" badge,
-  /// even when the connected account cannot list it (e.g. someone else's
-  /// repository).
+  /// Repository the installed theme was imported from (`owner/name`).
+  /// Legacy Publish targets may also reference an unlisted theme source.
   final String? themeSourceRepo;
 
   /// Replaces the default "no repositories" text, so callers can show an
@@ -216,8 +213,10 @@ class GitHubSourceSelector extends StatefulWidget {
   State<GitHubSourceSelector> createState() => _GitHubSourceSelectorState();
 }
 
-class _GitHubSourceSelectorState extends State<GitHubSourceSelector> {
+class _GitHubSourceSelectorState extends State<GitHubSourceSelector>
+    with WidgetsBindingObserver {
   final _newRepoController = TextEditingController();
+  String _repoQuery = '';
 
   List<GitHubRepoSummary> _repos = const [];
   String _selected = '';
@@ -281,6 +280,7 @@ class _GitHubSourceSelectorState extends State<GitHubSourceSelector> {
     final seed = widget.defaultNewRepoName?.trim() ?? '';
     if (seed.isNotEmpty) _newRepoController.text = seed;
     _loadedAccount = _connectedAccount;
+    WidgetsBinding.instance.addObserver(this);
     controller.addListener(_onControllerChanged);
     _callbackSub = controller.gitHubIncomingCallbacks.listen((url) {
       if (mounted && !_busy && !controller.isGitHubConnected) {
@@ -326,6 +326,10 @@ class _GitHubSourceSelectorState extends State<GitHubSourceSelector> {
       if (changed) {
         _loadedAccount = account;
         _accountRevision++;
+        _repoQuery = '';
+        _selected = '';
+        _autoSelectionDone = false;
+        _creating = false;
         _repos = const [];
         _loading = false;
         _error = null;
@@ -360,7 +364,19 @@ class _GitHubSourceSelectorState extends State<GitHubSourceSelector> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        mounted &&
+        controller.isGitHubConnected &&
+        !_busy &&
+        !_loading) {
+      unawaited(_loadRepos());
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     controller.removeListener(_onControllerChanged);
     _callbackSub?.cancel();
     _callbackController.dispose();
@@ -389,6 +405,7 @@ class _GitHubSourceSelectorState extends State<GitHubSourceSelector> {
       if (!mounted || accountRevision != _accountRevision) return;
       setState(() {
         _repos = list;
+        if (_eligibleRepos.length < 2) _repoQuery = '';
         _loading = false;
         _error = null;
       });
@@ -447,6 +464,7 @@ class _GitHubSourceSelectorState extends State<GitHubSourceSelector> {
   Future<void> _createRepository() async {
     final rawName = _newRepoController.text.trim();
     if (rawName.isEmpty || _creating) return;
+    final revision = _accountRevision;
     final l10n = context.l10n;
     setState(() {
       _creating = true;
@@ -458,7 +476,7 @@ class _GitHubSourceSelectorState extends State<GitHubSourceSelector> {
         repoName: rawName,
         isPrivate: _createPrivate,
       );
-      if (!mounted) return;
+      if (!mounted || revision != _accountRevision) return;
       if (created == null) {
         throw Exception(
           controller.publishError ?? l10n.t('githubSource.createFailed'),
@@ -478,12 +496,39 @@ class _GitHubSourceSelectorState extends State<GitHubSourceSelector> {
       _lastReported = created.fullName;
       widget.onRepoChanged?.call(created.fullName);
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || revision != _accountRevision) return;
       setState(() {
         _creating = false;
         _error = _friendlyError(e.toString());
       });
     }
+  }
+
+  Future<void> _openAccess(String url) async {
+    try {
+      if (await launchUrl(
+        Uri.parse(url),
+        mode: LaunchMode.externalApplication,
+      )) {
+        return;
+      }
+    } catch (_) {
+      // A device may have no browser registered. Offer a copyable link.
+    }
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(context.l10n.t('github.openVerificationPage')),
+        content: SelectableText(url, textDirection: TextDirection.ltr),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(context.l10n.t('app.close')),
+          ),
+        ],
+      ),
+    );
   }
 
   static String _friendlyError(String raw) {
@@ -604,23 +649,44 @@ class _GitHubSourceSelectorState extends State<GitHubSourceSelector> {
             : l10n.t(_config!.emptyStateKey!));
     final eligible = _eligibleRepos;
     final selected = _selected.trim();
+    final installations = controller.gitHubInstallations;
+    final warning = controller.gitHubRepositoryWarning;
+    final offerGrant =
+        installations.isNotEmpty ||
+        warning == 'app_not_installed' ||
+        warning == 'app_pending_org_approval';
     final themeSource = widget.themeSourceRepo?.trim() ?? '';
-    final themeSourceLower = themeSource.toLowerCase();
+    final allowPublishDefaults =
+        themeSource.isNotEmpty &&
+        !_privateOnly &&
+        !_requirePushAccess &&
+        !offerGrant &&
+        warning == null &&
+        !_loading &&
+        _error == null;
     bool listed(String name) =>
         eligible.any((r) => r.fullName.toLowerCase() == name.toLowerCase());
     final itemNames = <String>[
-      for (final repo in eligible) repo.fullName,
-      if (themeSource.isNotEmpty && !listed(themeSource)) themeSource,
-      if (selected.isNotEmpty &&
+      for (final repo in eligible)
+        if (repo.fullName.toLowerCase().contains(_repoQuery)) repo.fullName,
+      // Publish can also target a theme source outside the account. Never
+      // synthesize choices for filtered destinations or GitHub App grants.
+      if (allowPublishDefaults &&
+          !listed(themeSource) &&
+          themeSource.toLowerCase().contains(_repoQuery))
+        themeSource,
+      if (allowPublishDefaults &&
+          selected.isNotEmpty &&
           !listed(selected) &&
-          selected.toLowerCase() != themeSourceLower)
+          selected.toLowerCase() != themeSource.toLowerCase() &&
+          selected.toLowerCase().contains(_repoQuery))
         selected,
     ];
     final selectedItem = itemNames
         .where((name) => name.toLowerCase() == selected.toLowerCase())
         .firstOrNull;
     final summaryByName = {
-      for (final repo in _repos) repo.fullName.toLowerCase(): repo,
+      for (final repo in eligible) repo.fullName.toLowerCase(): repo,
     };
     final selectedSummary = summaryByName[selected.toLowerCase()];
     GitHubRepoSummary syntheticSummary(String name) => GitHubRepoSummary(
@@ -671,7 +737,62 @@ class _GitHubSourceSelectorState extends State<GitHubSourceSelector> {
             onSwitchAccount: _signIn,
             onDisconnect: controller.disconnectGitHub,
           ),
+          if (offerGrant) ...[
+            const SizedBox(height: StudioSpacing.sm),
+            Wrap(
+              spacing: StudioSpacing.sm,
+              runSpacing: StudioSpacing.sm,
+              children: [
+                OutlinedButton.icon(
+                  key: const ValueKey('github_grant_access_btn'),
+                  onPressed: _busy
+                      ? null
+                      : () => _openAccess(controller.gitHubAppInstallUrl),
+                  icon: const Icon(Icons.lock_open_rounded, size: 18),
+                  label: Text(l10n.t('github.grantAccessBtn')),
+                ),
+                for (final installation in installations)
+                  OutlinedButton.icon(
+                    key: ValueKey(
+                      installation == installations.first
+                          ? 'github_manage_access_btn'
+                          : 'github_manage_access_btn_${installation.id}',
+                    ),
+                    onPressed: _busy
+                        ? null
+                        : () => _openAccess(
+                            controller.gitHubAppManageUrl(installation.id),
+                          ),
+                    icon: Icon(
+                      installation.isOrganization
+                          ? Icons.business_outlined
+                          : Icons.person_outline,
+                      size: 18,
+                    ),
+                    label: Text(
+                      [
+                        l10n.t('github.manageAccessBtn'),
+                        if (installation.accountLogin.isNotEmpty)
+                          installation.accountLogin,
+                      ].join(' · '),
+                    ),
+                  ),
+              ],
+            ),
+          ],
           const SizedBox(height: StudioSpacing.md),
+          if (eligible.length > 1)
+            TextField(
+              key: ValueKey('github_repo_search_$_accountRevision'),
+              decoration: InputDecoration(
+                hintText: l10n.t('publish.ghSearchReposHint'),
+                prefixIcon: const Icon(Icons.search),
+              ),
+              onChanged: (value) =>
+                  setState(() => _repoQuery = value.trim().toLowerCase()),
+            ),
+          if (_repoQuery.isNotEmpty && itemNames.isEmpty)
+            Text(l10n.t('search.noResults')),
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
@@ -887,6 +1008,10 @@ String _repositoryWarningText(StudioLocalizations l10n, String warning) {
   }
   if (warning.split(',').contains('app_not_installed')) {
     messages.add(l10n.t('githubSource.appNotInstalledWarning'));
+  }
+  if (warning.split(',').contains('app_pending_org_approval') ||
+      warning.split(',').contains('org_approval_pending')) {
+    messages.add(l10n.t('githubSource.appPendingOrgApprovalWarning'));
   }
   if (warning.split(',').contains('app_installation_unverified')) {
     messages.add(l10n.t('githubSource.appInstallationUnverifiedWarning'));

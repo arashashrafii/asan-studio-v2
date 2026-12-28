@@ -897,6 +897,8 @@ const Map<String, String> ukStrings = {
   'github.signInBody':
       'Вхід у GitHub дає вам упорядковане сховище для тем і даних сайту, безшовну синхронізацію та публікацію в GitHub Pages одним клацанням.',
   'github.signInContinueBtn': 'Увійти в GitHub, щоб продовжити',
+  'github.grantAccessBtn': 'Надати доступ до репозиторіїв',
+  'github.manageAccessBtn': 'Керувати доступом до репозиторіїв',
   'github.accountLabel': 'Обліковий запис GitHub',
   'github.switchAccount': 'Перемкнути обліковий запис',
   'github.repositoriesLabel': 'Репозиторій',
@@ -940,6 +942,8 @@ const Map<String, String> ukStrings = {
       'Застосунок GitHub OAuth не отримав область доступу repo. Приватні репозиторії можуть не відображатися. Підключіть обліковий запис повторно й дозвольте доступ до репозиторіїв.',
   'githubSource.ssoWarning':
       'GitHub повідомляє про обмеження SSO організації. Авторизуйте доступ через SSO, щоб побачити репозиторії організації.',
+  'githubSource.appPendingOrgApprovalWarning':
+      'Якщо потрібне схвалення організації, попросіть її власника схвалити встановлення Asan Studio на GitHub. Потім поверніться й оновіть список.',
   'githubSource.appNotInstalledWarning':
       'Застосунок Asan Studio для GitHub не встановлено для цього облікового запису. Встановіть його, надайте доступ до репозиторіїв і оновіть список. Токени GitHub App не використовують область OAuth repo.',
   'githubSource.appInstallationUnverifiedWarning':

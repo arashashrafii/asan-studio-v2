@@ -884,6 +884,8 @@ const Map<String, String> viStrings = {
   'github.signInBody':
       'Đăng nhập GitHub cung cấp cho bạn lưu trữ có tổ chức cho giao diện và dữ liệu trang web, đồng bộ liền mạch và xuất bản một chạm lên GitHub Pages.',
   'github.signInContinueBtn': 'Đăng nhập GitHub để tiếp tục',
+  'github.grantAccessBtn': 'Cấp quyền truy cập kho mã',
+  'github.manageAccessBtn': 'Quản lý quyền truy cập kho mã',
   'github.accountLabel': 'Tài khoản GitHub',
   'github.switchAccount': 'Chuyển tài khoản',
   'github.repositoriesLabel': 'Kho lưu trữ',
@@ -924,6 +926,8 @@ const Map<String, String> viStrings = {
       'Ứng dụng GitHub OAuth chưa được cấp phạm vi repo. Một số kho riêng tư có thể không xuất hiện. Hãy kết nối lại và cấp quyền truy cập kho.',
   'githubSource.ssoWarning':
       'GitHub thông báo giới hạn SSO của tổ chức. Hãy cấp quyền truy cập qua SSO để xem kho của tổ chức.',
+  'githubSource.appPendingOrgApprovalWarning':
+      'Nếu tổ chức yêu cầu phê duyệt, hãy nhờ chủ sở hữu tổ chức phê duyệt việc cài đặt Asan Studio trên GitHub. Sau đó quay lại và làm mới danh sách.',
   'githubSource.appNotInstalledWarning':
       'Ứng dụng GitHub của Asan Studio chưa được cài đặt cho tài khoản này. Hãy cài đặt ứng dụng, cấp quyền truy cập kho và làm mới danh sách. Token GitHub App không dùng phạm vi OAuth repo.',
   'githubSource.appInstallationUnverifiedWarning':

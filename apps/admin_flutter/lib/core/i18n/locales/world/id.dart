@@ -880,6 +880,8 @@ const Map<String, String> idStrings = {
   'github.signInBody':
       'Masuk ke GitHub memberikan Anda penyimpanan terorganisir untuk tema dan data situs, sinkronisasi mulus, dan penerbitan satu klik ke GitHub Pages.',
   'github.signInContinueBtn': 'Masuk ke GitHub untuk melanjutkan',
+  'github.grantAccessBtn': 'Izinkan akses ke repositori',
+  'github.manageAccessBtn': 'Kelola akses repositori',
   'github.accountLabel': 'Akun GitHub',
   'github.switchAccount': 'Ganti akun',
   'github.repositoriesLabel': 'Repositori',
@@ -921,6 +923,8 @@ const Map<String, String> idStrings = {
       'Aplikasi OAuth GitHub tidak menerima cakupan repo. Repositori privat mungkin tidak muncul. Hubungkan kembali dan setujui akses repositori.',
   'githubSource.ssoWarning':
       'GitHub melaporkan pembatasan SSO organisasi. Otorisasi akses SSO untuk melihat repositori organisasi.',
+  'githubSource.appPendingOrgApprovalWarning':
+      'Jika organisasi Anda memerlukan persetujuan, minta pemilik organisasi menyetujui pemasangan Asan Studio di GitHub. Kemudian kembali dan segarkan daftar.',
   'githubSource.appNotInstalledWarning':
       'Aplikasi GitHub Asan Studio belum dipasang untuk akun ini. Pasang aplikasi, berikan akses repositori, lalu muat ulang daftar. Token GitHub App tidak memakai cakupan OAuth repo.',
   'githubSource.appInstallationUnverifiedWarning':

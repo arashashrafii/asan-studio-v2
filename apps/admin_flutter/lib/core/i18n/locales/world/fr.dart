@@ -954,6 +954,8 @@ const Map<String, String> frStrings = {
   'github.signInBody':
       'Se connecter à GitHub vous offre un stockage organisé pour vos thèmes et les données de votre site, une synchronisation fluide et une publication en un clic sur GitHub Pages.',
   'github.signInContinueBtn': 'Se connecter à GitHub pour continuer',
+  'github.grantAccessBtn': 'Autoriser l’accès aux dépôts',
+  'github.manageAccessBtn': 'Gérer l’accès aux dépôts',
   'github.accountLabel': 'Compte GitHub',
   'github.switchAccount': 'Changer de compte',
   'github.repositoriesLabel': 'Dépôt',
@@ -996,6 +998,8 @@ const Map<String, String> frStrings = {
       'L’application OAuth GitHub n’a pas reçu la portée repo. Des dépôts privés peuvent manquer. Reconnectez le compte et autorisez l’accès aux dépôts.',
   'githubSource.ssoWarning':
       'GitHub signale des restrictions SSO de l’organisation. Autorisez l’accès SSO pour afficher ses dépôts.',
+  'githubSource.appPendingOrgApprovalWarning':
+      'Si votre organisation exige une approbation, demandez à un propriétaire d’approuver l’installation d’Asan Studio sur GitHub. Revenez ensuite actualiser la liste.',
   'githubSource.appNotInstalledWarning':
       'L’application GitHub Asan Studio n’est pas installée sur ce compte. Installez-la, autorisez l’accès aux dépôts et actualisez la liste. Les jetons GitHub App n’utilisent pas la portée OAuth repo.',
   'githubSource.appInstallationUnverifiedWarning':
