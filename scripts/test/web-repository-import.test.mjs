@@ -1,0 +1,138 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { deflateSync } from 'node:zlib';
+import { chromium } from 'playwright-core';
+import { readOfflineContent, readOfflineString } from './offline-storage-reader.mjs';
+
+const webRoot = fileURLToPath(new URL('../../apps/admin_flutter/build/web/', import.meta.url));
+const starterRoot = fileURLToPath(new URL('../../apps/site/themes/asan-starter/assets/', import.meta.url));
+const mockRepo = '/repos/test-owner/synthetic-large-theme';
+const exactRef = 'fixture-v1';
+const mime = { '.html':'text/html; charset=utf-8', '.js':'application/javascript', '.json':'application/json', '.wasm':'application/wasm' };
+const sha256 = data => createHash('sha256').update(data).digest('hex');
+
+// Synthetic deterministic PNGs only. No source material from private sites.
+function crc32(bytes) {
+  let crc = 0xffffffff;
+  for (const b of bytes) { crc ^= b; for (let bit=0;bit<8;bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0); }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+function pngChunk(type, data) {
+  const name = Buffer.from(type); const out = Buffer.alloc(12 + data.length);
+  out.writeUInt32BE(data.length, 0); name.copy(out, 4); data.copy(out, 8);
+  out.writeUInt32BE(crc32(Buffer.concat([name, data])), 8 + data.length); return out;
+}
+function png(index) {
+  const w=96,h=96,raw=Buffer.alloc(h*(w*3+1));
+  let seed=(index+1)*1234567;
+  for(let row=0;row<h;row++) for(let col=1;col<=w*3;col++) {
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0; raw[row*(w*3+1)+col]=seed>>>24;
+  }
+  const header=Buffer.alloc(13);header.writeUInt32BE(w);header.writeUInt32BE(h,4);header[8]=8;header[9]=2;
+  return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),pngChunk('IHDR',header),pngChunk('IDAT',deflateSync(raw)),pngChunk('IEND',Buffer.alloc(0))]);
+}
+function makeFixture() {
+  const files=new Map(); const images=[];
+  for(let i=0;i<236;i++) {
+    const src=`/media/${(i+1).toString(16).padStart(8,'0')}.png`;
+    const bytes=png(i); files.set(src.slice(1),bytes); images.push({src,alt:`Image ${i+1}`});
+  }
+  const native={
+    site:{name:'Synthetic large site',language:'en',direction:'ltr',links:[{label:'Example link',handle:'example',url:'https://example.test/contact',icon:'link'}]},
+    pages:[0,1].map(i=>({id:`page-${i}`,slug:`page-${i}`,title:`Synthetic page ${i}`,published:true,description:{source:'manual',value:''},blocks:[{type:'gallery',placementId:`gallery-${i}`,layout:'grid',images:images.slice(i*8,(i+1)*8)}]})),
+    collections:[{id:'projects',slug:'projects',routeBase:'projects',name:'Synthetic projects',kind:'content',listLayout:'grid',loading:'show-more',fields:[{id:'gallery',type:'gallery',label:'Gallery',maxItems:20}]}],
+    items:Array.from({length:20},(_,i)=>({id:`item-${i}`,collectionId:'projects',slug:`item-${i}`,title:`Synthetic item ${i}`,published:true,description:{source:'manual',value:''},coverImage:images[16+i*11],values:{gallery:images.slice(17+i*11,27+i*11)}})),
+  };
+  files.set('theme.json',Buffer.from(JSON.stringify({id:'corporate',name:'Synthetic large theme',version:'1.0.0',studioContractVersion:'1',sample:'data/fixture.json'})));
+  files.set('hugo.json',Buffer.from(JSON.stringify({baseURL:'/',disableKinds:['taxonomy','term','RSS','sitemap','404']})));
+  files.set('data/fixture.json',Buffer.from(JSON.stringify(native)));
+  const layout='<!doctype html><html><head><title>{{ .Title }}</title></head><body>{{ with resources.Get "studio.json" }}{{ $site := (transform.Unmarshal .).site }}<h1>{{ $site.name }}</h1>{{ range $site.links }}<a href="{{ .url }}">{{ .label }}</a>{{ end }}{{ end }}</body></html>';
+  for(const name of ['index.html','page/single.html','item/single.html','collection/single.html'])files.set(`layouts/${name}`,Buffer.from(layout));
+  assert.ok([...files.values()].reduce((n,b)=>n+b.length,0)>5*1024*1024);
+  return {files,native};
+}
+function readZip(bytes) {
+  const files=new Map();
+  for(let offset=0;offset+30<=bytes.length && bytes.readUInt32LE(offset)===0x04034b50;) {
+    assert.equal(bytes.readUInt16LE(offset+8),0);const size=bytes.readUInt32LE(offset+18);
+    const n=bytes.readUInt16LE(offset+26),extra=bytes.readUInt16LE(offset+28),start=offset+30;
+    const name=bytes.toString('utf8',start,start+n);const data=start+n+extra;
+    files.set(name,bytes.subarray(data,data+size));offset=data+size;
+  }
+  return files;
+}
+
+test('Flutter Web repository UI imports large site, edits, reloads, previews and exports', {timeout:300_000}, async t=>{
+  const fixture=makeFixture();
+  const blobs=new Map();const tree=[];
+  for(const [name,bytes] of fixture.files){const sha=createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');blobs.set(sha,bytes);tree.push({path:name,type:'blob',sha,size:bytes.length});}
+  const server=createServer(async(req,res)=>{
+    const {pathname}=new URL(req.url,'http://localhost');
+    const file=path.resolve(webRoot,'.'+(pathname==='/'?'/index.html':pathname));
+    try { if(!file.startsWith(webRoot)||!(await stat(file)).isFile())throw Error('missing');res.setHeader('Content-Type',mime[path.extname(file)]??'application/octet-stream');createReadStream(file).pipe(res); } catch {res.writeHead(404).end();}
+  });
+  await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>server.close());
+  const browser=await chromium.launch(process.env.CHROME_BIN?{executablePath:process.env.CHROME_BIN}:{channel:'chrome'});t.after(()=>browser.close());
+  const context=await browser.newContext({viewport:{width:1440,height:1000},acceptDownloads:true});t.after(()=>context.close());
+  await context.addInitScript(()=>{if(!localStorage.getItem('flutter.studio-locale-v1'))localStorage.setItem('flutter.studio-locale-v1',JSON.stringify('en'));});
+  const requests=[];
+  await context.route('https://api.github.com/**',async route=>{
+    const url=new URL(route.request().url());requests.push(url.pathname);
+    assert.equal(route.request().headers().authorization,undefined,'synthetic public fixture must not send credentials');
+    const reply=(status,body)=>route.fulfill({status,json:body,headers:{'access-control-allow-origin':'*'}});
+    if(url.pathname===mockRepo)return reply(200,{default_branch:'wrong-ref',private:false});
+    if(url.pathname===`${mockRepo}/git/trees/${exactRef}`)return reply(200,{tree});
+    if(url.pathname.startsWith(`${mockRepo}/git/blobs/`)){const bytes=blobs.get(url.pathname.split('/').at(-1));if(bytes)return reply(200,{encoding:'base64',content:bytes.toString('base64')});}
+    if(url.pathname==='/search/repositories')return reply(200,{items:[],total_count:0});
+    return reply(404,{message:'Not found'});
+  });
+  await context.route('https://raw.githubusercontent.com/arashashrafii/asan-starter-theme/main/assets/**', async route=>{
+    const name=new URL(route.request().url()).pathname.split('/').at(-1);
+    if(!['studio.json','studio.fa.json'].includes(name))return route.fulfill({status:404});
+    return route.fulfill({status:200,body:await readFile(path.join(starterRoot,name)),headers:{'access-control-allow-origin':'*','content-type':'application/json'}});
+  });
+  const page=await context.newPage();page.setDefaultTimeout(60_000);
+  const enableSemantics=async()=>{const placeholder=page.locator('flt-semantics-placeholder');if(await placeholder.count())await placeholder.evaluate(node=>node.click());};
+  await page.goto(`http://127.0.0.1:${server.address().port}/`);await enableSemantics();
+  await page.getByRole('img',{name:/AsanStarter/i}).first().click();await page.getByRole('button',{name:'Start with Theme'}).click();
+  await page.getByText('Settings',{exact:true}).first().click();
+  await page.getByRole('button',{name:'Import Theme (ZIP / GitHub)'}).click();
+  await page.getByRole('textbox',{name:'GitHub Repository (owner/repo or URL)'}).fill('test-owner/synthetic-large-theme');
+  await page.getByRole('textbox',{name:'Branch (optional)'}).fill(exactRef);
+  await page.getByRole('checkbox',{name:'Import repository site content too (replace current site)'}).check();
+  await page.getByRole('button',{name:'Import from GitHub'}).click();
+  await page.getByRole('button',{name:'Import Theme + Demo Content'}).click();
+  await page.getByText('Custom theme "Synthetic large theme" imported and verified!',{exact:false}).first().waitFor({timeout:120_000});
+  const saved=await readOfflineContent(page);
+  assert.equal(saved.site.name,fixture.native.site.name);assert.equal(saved.site.links[0].url,fixture.native.site.links[0].url);
+  assert.equal(saved.pages.length,2);assert.equal(saved.collections.length,1);assert.equal(saved.items.length,20);
+  assert.ok(requests.includes(`${mockRepo}/git/trees/${exactRef}`));assert.ok(!requests.some(p=>p.endsWith('/wrong-ref')));
+  assert.equal(requests.filter(p=>p.startsWith(`${mockRepo}/git/blobs/`)).length,tree.length);
+  const bundle=await readOfflineString(page,'theme-bundle-v1-corporate');assert.ok(bundle.length>5*1024*1024);
+  const media=JSON.parse(await readOfflineString(page,'studio-offline-media-v1'));assert.equal(Object.keys(media).length,236);
+  for(const [src,url] of Object.entries(media))assert.equal(sha256(Buffer.from(url.split(',')[1],'base64')),sha256(fixture.files.get(src.slice(1))));
+  await page.reload();await enableSemantics();
+  await page.getByText('Settings',{exact:true}).first().click();
+  assert.deepEqual(await readOfflineContent(page),saved);
+  assert.equal(await readOfflineString(page,'theme-bundle-v1-corporate'),bundle);
+  await page.getByRole('textbox',{name:'Site Name',exact:true}).fill('Edited synthetic site');
+  await page.getByRole('button',{name:'Save Changes',exact:true}).click();
+  await page.getByText('Saved locally',{exact:false}).first().waitFor();
+  await page.reload();await enableSemantics();await page.getByRole('button',{name:'Open live site preview',exact:true}).first().waitFor();
+  assert.equal((await readOfflineContent(page)).site.name,'Edited synthetic site');
+  await page.getByRole('button',{name:'Open live site preview',exact:true}).first().click();
+  const build=page.getByRole('button',{name:'Build Hugo Preview'});if(await build.count())await build.click();
+  const frame=page.frameLocator('iframe[title="Hugo Preview"]');await frame.getByText('Edited synthetic site',{exact:true}).waitFor({timeout:90_000});
+  await context.setOffline(true);
+  const downloaded=page.waitForEvent('download',{timeout:120_000});await page.getByRole('button',{name:'Export Static ZIP',exact:true}).click();
+  const zip=readZip(await readFile(await (await downloaded).path()));
+  assert.match(zip.get('index.html').toString('utf8'),/Edited synthetic site/);
+  assert.match(zip.get('index.html').toString('utf8'),/https:\/\/example.test\/contact/);
+  for(const [name,bytes] of fixture.files)if(name.startsWith('media/'))assert.equal(sha256(zip.get(name)),sha256(bytes));
+});

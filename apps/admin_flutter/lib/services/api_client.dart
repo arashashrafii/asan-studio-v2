@@ -14,6 +14,7 @@ import 'local_hugo_engine.dart';
 import 'offline_store.dart';
 import 'bundled_sample_assets.dart';
 import 'github_pages_publisher.dart';
+import 'repository_native_sample.dart';
 
 class ApiException implements Exception {
   final String message;
@@ -506,54 +507,9 @@ Future<ThemeCatalogResult> discoverThemeCatalogIncremental({
       jsonEncode(catalog.map((t) => t.toJson()).toList()),
     );
 
-    // Also prune any locally stored GitHub-linked custom/installed themes whose
-    // repository no longer exists on GitHub (HTTP 404 / 410).
-    final customThemes = await offlineStore.readCustomThemes();
-    if (customThemes.isNotEmpty) {
-      final keptCustom = <InstalledTheme>[];
-      final prunedIds = <String>[];
-      var customChanged = false;
-      for (final custom in customThemes) {
-        if (_isLegacyDeletedTheme(custom)) {
-          await offlineStore.removeInstalledThemeBundle(custom.id);
-          unregisterLocalThemeBundle(custom.id);
-          prunedIds.add(custom.id);
-          customChanged = true;
-          continue;
-        }
-        final repoFullName = _extractGitHubRepoFullName(custom.repository);
-        if (repoFullName != null &&
-            !liveRepoNames.contains(repoFullName.toLowerCase())) {
-          try {
-            final checkResp = await client
-                .get(
-                  Uri.https('api.github.com', '/repos/$repoFullName'),
-                  headers: const {
-                    'Accept': 'application/vnd.github+json',
-                    'X-GitHub-Api-Version': '2022-11-28',
-                  },
-                )
-                .timeout(const Duration(seconds: 5));
-            if (checkResp.statusCode == 404 || checkResp.statusCode == 410) {
-              await offlineStore.removeInstalledThemeBundle(custom.id);
-              unregisterLocalThemeBundle(custom.id);
-              prunedIds.add(custom.id);
-              customChanged = true;
-              continue;
-            }
-          } catch (_) {
-            // Preserve custom theme if GitHub cannot be reached right now.
-          }
-        }
-        keptCustom.add(custom);
-      }
-      if (customChanged) {
-        await offlineStore.writeCustomThemes(keptCustom);
-      }
-      if (prunedIds.isNotEmpty) {
-        onPrunedIds?.call(prunedIds);
-      }
-    }
+    // Public catalog discovery is not an authority over installed local themes.
+    // A 404 can mean private/unauthorized, and a deleted remote still has a
+    // valid offline bundle. Keep all installed copies until explicit removal.
 
     return ThemeCatalogResult(themes: catalog);
   } on _GitHubRateLimitException catch (e) {
@@ -1036,7 +992,7 @@ class StudioApiClient implements StudioApiGateway {
     byId.putIfAbsent(bundledAsanStarterTheme.id, () => bundledAsanStarterTheme);
     final customThemes = await _store.readCustomThemes();
     for (final custom in customThemes) {
-      if (_isLegacyDeletedTheme(custom) || byId.containsKey(custom.id)) continue;
+      if (byId.containsKey(custom.id)) continue;
       final saved = await _store.readInstalledThemeBundle(custom.id);
       if (saved != null && saved.isNotEmpty) {
         try {
@@ -1300,6 +1256,8 @@ class StudioApiClient implements StudioApiGateway {
     Map<String, Uint8List> rawFiles, {
     String? repository,
     String? sourceSubdirectory,
+    String? sourceRef,
+    Future<void> Function(InstalledTheme theme, String base64)? commitOverride,
     bool requireHugoEngine = false,
   }) async {
     final Map<String, Uint8List> files;
@@ -1394,6 +1352,9 @@ class StudioApiClient implements StudioApiGateway {
       }
     }
 
+    final rawSamplePath = decodedManifest['sample'];
+    final samplePath = rawSamplePath == null ? null : RepositoryNativeSample.validateSamplePath(rawSamplePath as String);
+
     final theme = InstalledTheme(
       id: rawId,
       name: rawName,
@@ -1402,12 +1363,13 @@ class StudioApiClient implements StudioApiGateway {
       categories: categories,
       contractVersion: '1',
       bundleUrl: repository != null && repository.trim().isNotEmpty
-          ? 'github://${repository.trim()}'
+          ? 'github://${repository.trim()}${sourceRef != null && sourceRef.trim().isNotEmpty ? '@${sourceRef.trim()}' : ''}'
           : 'custom://$rawId',
       compatible: true,
       status: 'installed',
       previewUrl: previewUrl,
       previewBytes: previewBytes,
+      sampleUrl: samplePath,
       repository: repository?.trim(),
       sourceSubdirectory: (sourceSubdirectory ?? '')
           .trim()
@@ -1454,16 +1416,12 @@ class StudioApiClient implements StudioApiGateway {
     }
 
     try {
-      await _store.writeInstalledThemeBundle(
-        theme.id,
-        base64Encode(canonicalZip),
-      );
-      final existingCustom = await _store.readCustomThemes();
-      final updatedCustom = [
-        theme,
-        ...existingCustom.where((t) => t.id != theme.id),
-      ];
-      await _store.writeCustomThemes(updatedCustom);
+      final encoded = base64Encode(canonicalZip);
+      if (commitOverride != null) {
+        await commitOverride(theme, encoded);
+      } else {
+        await _store.writeCustomThemeBundle(theme, encoded);
+      }
     } catch (e) {
       rollback();
       throw ApiException('Failed to store custom theme offline: $e');

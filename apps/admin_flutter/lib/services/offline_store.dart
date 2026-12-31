@@ -1,4 +1,8 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'large_string_storage.dart';
+import 'large_string_storage_stub.dart'
+    if (dart.library.js_interop) 'large_string_storage_web.dart' as large;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/interfaces/studio_interfaces.dart';
 import '../models/content_v2.dart';
@@ -46,6 +50,43 @@ class OfflineStore implements StudioLocalStorage, ThemeModeStorage {
 
   Future<SharedPreferences> get _prefs => SharedPreferences.getInstance();
 
+  late final MigratingLargeStringStore _large = MigratingLargeStringStore(
+    large.createLargeStringBackend(),
+    (key) async => (await _prefs).getString(key),
+    (key) async { await (await _prefs).remove(key); },
+  );
+
+  Future<String?> _readLarge(String key) async {
+    if (kIsWeb) return await _large.read(key);
+    return (await _prefs).getString(key);
+  }
+
+  Future<void> _writeLarge(Map<String, String?> values) async {
+    if (kIsWeb) {
+      await _large.writeAll(values);
+      return;
+    }
+    // Native stays on the existing SharedPreferences storage. For a grouped
+    // import, preserve previous values on a reported native write failure.
+    final prefs = await _prefs;
+    final previous = {for (final key in values.keys) key: prefs.getString(key)};
+    try {
+      for (final entry in values.entries) {
+        final ok = entry.value == null
+            ? await prefs.remove(entry.key)
+            : await prefs.setString(entry.key, entry.value!);
+        if (!ok) throw StateError('Offline storage write failed.');
+      }
+    } catch (_) {
+      for (final entry in previous.entries) {
+        if (entry.value == null) { await prefs.remove(entry.key); }
+        else { await prefs.setString(entry.key, entry.value!); }
+      }
+      rethrow;
+    }
+  }
+
+
   Future<String> readLocaleCode() async {
     final prefs = await _prefs;
     final code = prefs.getString(localeKey)?.trim().toLowerCase();
@@ -75,8 +116,7 @@ class OfflineStore implements StudioLocalStorage, ThemeModeStorage {
   }
 
   Future<List<InstalledTheme>> readCustomThemes() async {
-    final prefs = await _prefs;
-    final raw = prefs.getString(customThemesKey);
+    final raw = await _readLarge(customThemesKey);
     if (raw == null || raw.trim().isEmpty) return const [];
     try {
       final decoded = jsonDecode(raw);
@@ -91,46 +131,32 @@ class OfflineStore implements StudioLocalStorage, ThemeModeStorage {
   }
 
   Future<void> writeCustomThemes(List<InstalledTheme> themes) async {
-    final prefs = await _prefs;
-    await prefs.setString(
-      customThemesKey,
-      jsonEncode(themes.map((t) => t.toJson()).toList()),
-    );
+    await _writeLarge({customThemesKey: jsonEncode(themes.map((t) => t.toJson()).toList())});
   }
 
   @override
   Future<ContentV2?> readDraft() async {
-    final prefs = await _prefs;
-    return parseContentDraft(prefs.getString(draftKey));
+    return parseContentDraft(await _readLarge(draftKey));
   }
 
   @override
   Future<void> writeDraft(ContentV2? content) async {
-    final prefs = await _prefs;
-    if (content == null) {
-      await prefs.remove(draftKey);
-    } else {
-      await prefs.setString(draftKey, jsonEncode(content.toJson()));
-    }
+    await _writeLarge({draftKey: content == null ? null : jsonEncode(content.toJson())});
   }
 
   @override
   Future<ContentV2?> readOfflineContent() async {
-    final prefs = await _prefs;
-    return parseContentDraft(prefs.getString(offlineContentKey));
+    return parseContentDraft(await _readLarge(offlineContentKey));
   }
 
   @override
   Future<void> writeOfflineContent(ContentV2 content) async {
-    final prefs = await _prefs;
-    await prefs.setString(offlineContentKey, jsonEncode(content.toJson()));
+    await _writeLarge({offlineContentKey: jsonEncode(content.toJson())});
   }
 
   Future<void> clearOfflineContent() async {
-    final prefs = await _prefs;
-    await prefs.remove(offlineContentKey);
-    await prefs.remove(draftKey);
-    await prefs.remove(pendingSyncKey);
+    await _writeLarge({offlineContentKey: null, draftKey: null});
+    try { await (await _prefs).remove(pendingSyncKey); } catch (_) {}
   }
 
   @override
@@ -193,8 +219,7 @@ class OfflineStore implements StudioLocalStorage, ThemeModeStorage {
 
   @override
   Future<InstalledTheme> readOfflineTheme() async {
-    final prefs = await _prefs;
-    final raw = prefs.getString(themeSelectionKey);
+    final raw = await _readLarge(themeSelectionKey);
     if (raw == null || raw.isEmpty) return bundledAsanStarterTheme;
     try {
       final map = jsonDecode(raw);
@@ -214,8 +239,7 @@ class OfflineStore implements StudioLocalStorage, ThemeModeStorage {
 
   @override
   Future<void> writeOfflineTheme(InstalledTheme theme) async {
-    final prefs = await _prefs;
-    await prefs.setString(themeSelectionKey, jsonEncode(theme.toJson()));
+    await _writeLarge({themeSelectionKey: jsonEncode(theme.toJson())});
   }
 
   Future<String?> readThemeCatalog() async => (await _prefs).getString('theme-catalog-v1');
@@ -223,14 +247,42 @@ class OfflineStore implements StudioLocalStorage, ThemeModeStorage {
   Future<void> writeThemeCatalog(String json) async =>
       (await _prefs).setString('theme-catalog-v1', json);
 
-  Future<String?> readInstalledThemeBundle(String id) async =>
-      (await _prefs).getString('theme-bundle-v1-$id');
+  Future<String?> readInstalledThemeBundle(String id) =>
+      _readLarge('theme-bundle-v1-$id');
 
-  Future<void> writeInstalledThemeBundle(String id, String base64) async =>
-      (await _prefs).setString('theme-bundle-v1-$id', base64);
+  Future<void> writeInstalledThemeBundle(String id, String base64) =>
+      _writeLarge({'theme-bundle-v1-$id': base64});
 
-  Future<void> removeInstalledThemeBundle(String id) async =>
-      (await _prefs).remove('theme-bundle-v1-$id');
+  Future<void> removeInstalledThemeBundle(String id) =>
+      _writeLarge({'theme-bundle-v1-$id': null});
+
+  Future<void> writeCustomThemeBundle(InstalledTheme theme, String base64) async {
+    final themes = [theme, ...(await readCustomThemes()).where((t) => t.id != theme.id)];
+    await _writeLarge({
+      'theme-bundle-v1-${theme.id}': base64,
+      customThemesKey: jsonEncode(themes.map((t) => t.toJson()).toList()),
+    });
+  }
+
+  /// Browser sample replacement is a single committed storage transaction.
+  Future<void> writeImportedSample(ContentV2 content, Map<String, String> media,
+      InstalledTheme theme, {String? themeBundle}) async {
+    final values = <String, String?>{
+      offlineContentKey: jsonEncode(content.toJson()),
+      draftKey: null,
+      offlineMediaKey: jsonEncode(media),
+      themeSelectionKey: jsonEncode(theme.toJson()),
+    };
+    if (themeBundle != null) {
+      final themes = [theme, ...(await readCustomThemes()).where((t) => t.id != theme.id)];
+      values['theme-bundle-v1-${theme.id}'] = themeBundle;
+      values[customThemesKey] = jsonEncode(themes.map((t) => t.toJson()).toList());
+    }
+    await _writeLarge(values);
+    // Legacy sync flag is not part of the content snapshot; after successful
+    // commit, cleanup failure must not falsely report an interrupted import.
+    try { await (await _prefs).remove(pendingSyncKey); } catch (_) {}
+  }
 
   @override
   Future<String> readThemeMode() async {
@@ -251,8 +303,7 @@ class OfflineStore implements StudioLocalStorage, ThemeModeStorage {
 
   @override
   Future<Map<String, String>> readOfflineMediaMap() async {
-    final prefs = await _prefs;
-    final raw = prefs.getString(offlineMediaKey);
+    final raw = await _readLarge(offlineMediaKey);
     if (raw == null || raw.isEmpty) return {};
     try {
       final decoded = jsonDecode(raw);
@@ -272,8 +323,7 @@ class OfflineStore implements StudioLocalStorage, ThemeModeStorage {
 
   @override
   Future<void> writeOfflineMediaMap(Map<String, String> map) async {
-    final prefs = await _prefs;
-    await prefs.setString(offlineMediaKey, jsonEncode(map));
+    await _writeLarge({offlineMediaKey: jsonEncode(map)});
   }
 
   static ContentV2? parseContentDraft(String? raw) {

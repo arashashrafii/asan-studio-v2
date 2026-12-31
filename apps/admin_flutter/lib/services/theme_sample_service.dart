@@ -9,6 +9,7 @@ import 'api_client.dart';
 import 'github_pages_publisher.dart';
 import 'github_token_destination_guard.dart';
 import 'host_secret_store.dart';
+import 'repository_native_sample.dart';
 import 'theme_sample_cache_stub.dart'
     if (dart.library.js_interop) 'theme_sample_cache_web.dart' as sample_cache;
 
@@ -84,6 +85,8 @@ class ThemeSampleService {
     required String targetLang,
     String? explicitSamplePath,
   }) {
+    final native = RepositoryNativeSample.resolve(files, explicitSamplePath: explicitSamplePath, validateMedia: false);
+    if (native != null) return ContentV2.fromJson(native.data);
     final samples = <ContentV2>[];
     for (final language in ['en', 'fa']) {
       final sample = loadSampleFromThemeFiles(
@@ -358,6 +361,7 @@ class ThemeSampleService {
       direction: isFa ? 'rtl' : (siteMap['direction'] as String? ?? 'ltr'),
       logo: (siteMap['logo'] as String? ?? '').trim(),
       favicon: ((siteMap['favicon'] as String?) ?? (siteMap['icon'] as String?) ?? '').trim(),
+      links: SiteLink.parse(siteMap['links']),
     );
 
     // Contract nav titles (short labels) may differ from page/collection
@@ -700,6 +704,8 @@ class ThemeSampleService {
     String? explicitSamplePath,
   }) {
     if (files.isEmpty) return null;
+    final native = RepositoryNativeSample.resolve(files, explicitSamplePath: explicitSamplePath, validateMedia: false);
+    if (native != null) return ContentV2.fromJson(native.data);
 
     final candidates = <String>[];
     if (explicitSamplePath != null && explicitSamplePath.trim().isNotEmpty) {
@@ -767,7 +773,7 @@ class ThemeSampleService {
 
     final candidates = <String>[];
     if (samplePath != null && samplePath.trim().isNotEmpty) {
-      candidates.add(samplePath.trim().replaceFirst(RegExp(r'^/+'), ''));
+      candidates.add(RepositoryNativeSample.validateSamplePath(samplePath));
     }
     if (targetLang == 'fa') {
       candidates.addAll([

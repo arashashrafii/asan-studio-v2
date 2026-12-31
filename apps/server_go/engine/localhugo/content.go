@@ -215,6 +215,13 @@ type CollectionItemV2 struct {
 	TranslationGroupID string         `json:"translationGroupId,omitempty"`
 }
 
+type SiteLink struct {
+	Label  string `json:"label"`
+	Handle string `json:"handle,omitempty"`
+	URL    string `json:"url"`
+	Icon   string `json:"icon,omitempty"`
+}
+
 type SiteConfig struct {
 	Name    string `json:"name"`
 	Tagline string `json:"tagline,omitempty"`
@@ -222,12 +229,13 @@ type SiteConfig struct {
 	Phone   string `json:"phone,omitempty"`
 	// Language is the legacy default content language field; Dart writes
 	// it alongside DefaultLanguage so older readers keep working.
-	Language         string   `json:"language,omitempty"`
-	DefaultLanguage  string   `json:"defaultLanguage,omitempty"`
-	EnabledLanguages []string `json:"enabledLanguages,omitempty"`
-	Direction        string   `json:"direction,omitempty"`
-	Logo             string   `json:"logo,omitempty"`
-	Favicon          string   `json:"favicon,omitempty"`
+	Language         string     `json:"language,omitempty"`
+	DefaultLanguage  string     `json:"defaultLanguage,omitempty"`
+	EnabledLanguages []string   `json:"enabledLanguages,omitempty"`
+	Direction        string     `json:"direction,omitempty"`
+	Logo             string     `json:"logo,omitempty"`
+	Favicon          string     `json:"favicon,omitempty"`
+	Links            []SiteLink `json:"links,omitempty"`
 }
 
 // EffectiveDefaultLanguage mirrors Dart SiteConfig.defaultLanguage.
@@ -276,6 +284,11 @@ func ValidateContentV2(content ContentV2) error {
 	}
 	if content.Site.Email != "" && !emailRegExp.MatchString(content.Site.Email) {
 		return fmt.Errorf("site.email is invalid")
+	}
+	for i, link := range content.Site.Links {
+		if safeHref(link.URL) == "#" {
+			return fmt.Errorf("site.links.%d.url is invalid", i)
+		}
 	}
 	for _, branding := range []struct {
 		field string

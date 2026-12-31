@@ -387,6 +387,9 @@ const Map<String, String> faStrings = {
   'themeImport.starterDemoTitle': 'محتوای نمایشی AsanStarter هم بارگذاری شود؟',
   'themeImport.starterDemoDesc':
       'این قالب رسمی AsanStarter است. می‌توانید فقط قالب را وارد کنید، یا محتوای نمایشی آن (صفحهٔ اصلی، صفحات، نمونه پروژه‌ها و تصاویر) را دقیقاً مانند سایت نمایشی عمومی بارگذاری کنید. بارگذاری محتوای نمایشی، محتوای فعلی سایت شما را جایگزین می‌کند.',
+  'themeImport.repositoryContentOptIn': 'محتوای سایت مخزن نیز وارد شود (جایگزینی سایت فعلی)',
+  'themeImport.repositoryContentTitle': 'سایت کامل مخزن وارد شود؟',
+  'themeImport.repositoryContentDesc': 'صفحات، مجموعه‌ها و تنظیمات فعلی سایت با محتوای نمونه و تصاویر تأییدشده از همین مخزن و شاخه جایگزین می‌شوند. رسانه‌های محلی موجود حفظ می‌شوند و رسانهٔ متعارض پذیرفته نمی‌شود.',
   'themeImport.themeOnlyBtn': 'فقط وارد کردن قالب',
   'themeImport.withDemoBtn': 'وارد کردن قالب + محتوای نمایشی',
 

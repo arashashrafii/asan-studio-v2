@@ -6,6 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
+import { readOfflineContent } from './offline-storage-reader.mjs';
 
 const webRoot = fileURLToPath(new URL('../../apps/admin_flutter/build/web/', import.meta.url));
 const mime = {
@@ -16,7 +17,7 @@ const mime = {
   '.wasm': 'application/wasm',
 };
 const repo = 'https://raw.githubusercontent.com/arashashrafii/asan-starter-theme/main/assets/';
-const storageKey = 'flutter.studio-offline-content-v2';
+
 
 test('fresh Web setup imports both GitHub languages and survives reload', { timeout: 180_000 }, async (t) => {
   const server = createServer(async (request, response) => {
@@ -33,7 +34,7 @@ test('fresh Web setup imports both GitHub languages and survives reload', { time
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   t.after(() => server.close());
   const browser = await chromium.launch({
-    ...(process.env.CHROME_BIN && { executablePath: process.env.CHROME_BIN }),
+    ...(process.env.CHROME_BIN ? { executablePath: process.env.CHROME_BIN } : { channel: 'chrome' }),
     ...(process.env.ASAN_BROWSER_PROXY && {
       proxy: { server: process.env.ASAN_BROWSER_PROXY, bypass: 'localhost,127.0.0.1' },
     }),
@@ -54,11 +55,11 @@ test('fresh Web setup imports both GitHub languages and survives reload', { time
           page.setDefaultTimeout(35_000);
           const sampleRequests = new Map();
           page.on('requestfailed', (request) => {
-            if (request.url().startsWith(repo)) sampleRequests.set(request.url().slice(repo.length), request.failure()?.errorText);
+            if (request.url().startsWith(repo)) sampleRequests.set(new URL(request.url()).pathname.split('/').at(-1), request.failure()?.errorText);
           });
           page.on('response', (response) => {
             if (response.url().startsWith(repo)) {
-              sampleRequests.set(response.url().slice(repo.length), response.status());
+              sampleRequests.set(new URL(response.url()).pathname.split('/').at(-1), response.status());
             }
           });
           const activateSemantics = async () => {
@@ -68,17 +69,13 @@ test('fresh Web setup imports both GitHub languages and survives reload', { time
           await activateSemantics();
           const start = page.getByRole('button', { name: language === 'fa' ? 'شروع با این قالب' : 'Start with Theme' });
           await start.waitFor({ state: 'attached' });
-          assert.equal(await page.evaluate((key) => localStorage.getItem(key), storageKey), null);
+          assert.equal(await readOfflineContent(page), null);
           await page.getByRole('img', { name: /AsanStarter/i }).first().click();
           await start.click();
-          await page.waitForFunction((key) => Boolean(localStorage.getItem(key)), storageKey);
+          await page.getByText(language === 'fa' ? 'صفحه‌ها' : 'Pages', { exact: true }).first().waitFor();
           assert.equal(sampleRequests.get('studio.json'), 200);
           assert.equal(sampleRequests.get('studio.fa.json'), 200);
-          const readSaved = () => page.evaluate((key) => {
-            const stored = JSON.parse(localStorage.getItem(key));
-            // SharedPreferences stores the JSON string inside its own JSON envelope.
-            return typeof stored === 'string' ? JSON.parse(stored) : stored;
-          }, storageKey);
+          const readSaved = () => readOfflineContent(page);
           const saved = await readSaved();
           assert.equal(saved.site.language, language);
           assert.equal(saved.site.direction, language === 'fa' ? 'rtl' : 'ltr');

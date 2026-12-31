@@ -17,6 +17,30 @@ On Settings reset, Asan Studio prunes non-bundled entries from its `asan-hugo-sa
 
 Preview, `.zip` export, and remote publishing consume the same in-memory/on-device static file map for the current content snapshot. Building, previewing, and exporting work completely offline; internet connectivity is used only when publishing to the user's chosen host.
 
+## Offline Web storage and full-site repository imports
+
+Web stores large theme bundles, custom theme metadata, editor content/drafts,
+active theme and media in an origin-local IndexedDB object store. The platform
+boundary uses bounded string chunks and transactional grouped writes. Legacy
+SharedPreferences values migrate on first read only if no newer record exists;
+legacy cleanup follows successful commit/readback, and tombstones prevent old
+values from reappearing after deletion. Native storage remains SharedPreferences.
+Do not write credentials to this data store or log imported content.
+
+Theme-only remains the default. A nonstarter repository site import requires
+an explicit checkbox and replacement confirmation. Use the fetched repository
+snapshot (including the exact selected ref and subdirectory), validate the
+sample JSON, validate referenced media, run embedded Hugo, and atomically commit
+theme, site content, media and active theme. Repository-native samples keep the
+original recorded languages; the public AsanStarter bilingual demo still uses
+its paired files. Prefer an explicit relative `sample` file in `theme.json`;
+legacy repositories may resolve a unique valid native content file under
+`data/`. Ambiguous, missing, invalid or conflicting samples fail without
+substituting the private bundled Artist sample. Public catalog search does not
+remove an installed local theme: a missing/404 remote may be private or simply
+offline. The Web browser test uses generated data and never includes private
+bundled sample material in CI or in a published preview.
+
 ## Thin Web Host & Stateless Browser Relay
 
 There is no independent Go CMS database, server-side `content/content.json`, or `hugo` CLI backend.

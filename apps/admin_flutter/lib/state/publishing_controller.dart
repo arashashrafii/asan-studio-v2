@@ -857,12 +857,14 @@ class PublishingController {
     String? branch,
     String? subdirectory,
     bool requireAuth = false,
+    void Function(String ref)? onResolvedRef,
   }) =>
       gitHub.fetchRepoThemeFiles(
         repoFullName: repoFullName,
         branch: branch,
         subdirectory: subdirectory,
         requireAuth: requireAuth,
+        onResolvedRef: onResolvedRef,
       );
 
   Future<ArvanCloudStatus> connectArvan({

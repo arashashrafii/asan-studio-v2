@@ -162,12 +162,15 @@ class OfflineMediaService extends ChangeNotifier {
     final src = '/media/$id.webp';
     final dataUrl = 'data:$mime;base64,${base64Encode(encodedBytes)}';
 
-    _dataUrlMap[src] = dataUrl;
-    _bytesCache[src] = encodedBytes;
-    try {
-      await _store.writeOfflineMediaMap(_dataUrlMap);
-    } catch (_) {
-      // Even if quota is reached in SharedPreferences, in-memory cache works for session
+    final next = {..._dataUrlMap, src: dataUrl};
+    if (kIsWeb) {
+      await _store.writeOfflineMediaMap(next);
+      _dataUrlMap[src] = dataUrl;
+      _bytesCache[src] = encodedBytes;
+    } else {
+      _dataUrlMap[src] = dataUrl;
+      _bytesCache[src] = encodedBytes;
+      try { await _store.writeOfflineMediaMap(_dataUrlMap); } catch (_) {}
     }
     notifyListeners();
 
@@ -179,6 +182,18 @@ class OfflineMediaService extends ChangeNotifier {
   }
 
   Map<String, String> exportMediaMap() => Map<String, String>.from(_dataUrlMap);
+
+  /// Update the editor's image cache only after the grouped import was
+  /// durably committed by OfflineStore. No unacknowledged in-memory save.
+  void adoptCommittedMediaMap(Map<String, String> map) {
+    _dataUrlMap
+      ..clear()
+      ..addAll(map);
+    _bytesCache.clear();
+    _themeStaticBytes.clear();
+    notifyListeners();
+  }
+
 
   Set<String> get bundledAssets => Set<String>.unmodifiable(_bundledAssets);
 
