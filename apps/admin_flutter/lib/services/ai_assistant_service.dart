@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:typed_data';
+
 import 'package:blake3_dart/blake3_dart.dart' show blake3Hex;
 import 'package:http/http.dart' as http;
+
 import '../models/content_v2.dart';
 import '../models/theme_config.dart';
 import 'api_client.dart';
@@ -62,15 +64,15 @@ class AiChatResponse {
   });
 
   factory AiChatResponse.fromJson(Map<String, dynamic> json) => AiChatResponse(
-        reply: json['reply'] as String? ?? '',
-        suggestedText: (json['suggestedText'] as String?)?.trim(),
-        imagePrompt: (json['imagePrompt'] as String?)?.trim(),
-        suggestedPrompt: (json['suggestedPrompt'] as String?)?.trim(),
-        readyToBuild: json['readyToBuild'] as bool?,
-        steps: (json['steps'] as List<dynamic>? ?? const [])
-            .map((e) => e.toString())
-            .toList(),
-      );
+    reply: json['reply'] as String? ?? '',
+    suggestedText: (json['suggestedText'] as String?)?.trim(),
+    imagePrompt: (json['imagePrompt'] as String?)?.trim(),
+    suggestedPrompt: (json['suggestedPrompt'] as String?)?.trim(),
+    readyToBuild: json['readyToBuild'] as bool?,
+    steps: (json['steps'] as List<dynamic>? ?? const [])
+        .map((e) => e.toString())
+        .toList(),
+  );
 }
 
 class AiGeneratedImageResult {
@@ -317,7 +319,8 @@ class AiAssistantService {
       decoded = jsonDecode(rawBody);
     } catch (_) {
       final ct = (response.headers['content-type'] ?? '').toLowerCase();
-      final looksHtml = ct.contains('text/html') ||
+      final looksHtml =
+          ct.contains('text/html') ||
           rawBody.trimLeft().toLowerCase().startsWith('<!doctype') ||
           rawBody.trimLeft().toLowerCase().startsWith('<html');
       if (looksHtml) {
@@ -342,10 +345,7 @@ class AiAssistantService {
 
   Future<AiStatus> getStatus() async {
     final response = await _http
-        .get(
-          _endpoint('/api/ai/status'),
-          headers: await _headers(null),
-        )
+        .get(_endpoint('/api/ai/status'), headers: await _headers(null))
         .timeout(const Duration(seconds: 8));
     if (response.statusCode != 200) {
       return const AiStatus(
@@ -355,7 +355,8 @@ class AiAssistantService {
         githubFallbackAvailable: false,
       );
     }
-    final json = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    final json =
+        jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
     return AiStatus.fromJson(json);
   }
 
@@ -368,19 +369,15 @@ class AiAssistantService {
     Map<String, dynamic>? helpContext,
     Map<String, dynamic>? siteContext,
   }) async {
-    final json = await _postJson(
-      '/api/ai/chat',
-      {
-        'messages': messages.map((m) => m.toJson()).toList(),
-        'locale': locale,
-        if (userEmail != null && userEmail.isNotEmpty) 'userEmail': userEmail,
-        if (fieldContext != null) 'fieldContext': fieldContext,
-        if (workflowContext != null) 'workflowContext': workflowContext,
-        if (helpContext != null) 'helpContext': helpContext,
-        if (siteContext != null) 'siteContext': siteContext,
-      },
-      userEmail: userEmail,
-    );
+    final json = await _postJson('/api/ai/chat', {
+      'messages': messages.map((m) => m.toJson()).toList(),
+      'locale': locale,
+      if (userEmail != null && userEmail.isNotEmpty) 'userEmail': userEmail,
+      if (fieldContext != null) 'fieldContext': fieldContext,
+      if (workflowContext != null) 'workflowContext': workflowContext,
+      if (helpContext != null) 'helpContext': helpContext,
+      if (siteContext != null) 'siteContext': siteContext,
+    }, userEmail: userEmail);
     return AiChatResponse.fromJson(json);
   }
 
@@ -390,16 +387,12 @@ class AiAssistantService {
     String style = 'editorial illustration',
     String? userEmail,
   }) async {
-    final json = await _postJson(
-      '/api/ai/generate-image',
-      {
-        'prompt': prompt,
-        'style': style,
-        'locale': locale,
-        if (userEmail != null && userEmail.isNotEmpty) 'userEmail': userEmail,
-      },
-      userEmail: userEmail,
-    );
+    final json = await _postJson('/api/ai/generate-image', {
+      'prompt': prompt,
+      'style': style,
+      'locale': locale,
+      if (userEmail != null && userEmail.isNotEmpty) 'userEmail': userEmail,
+    }, userEmail: userEmail);
     final svg = json['svg'] as String? ?? '';
     final alt = json['alt'] as String? ?? prompt;
     final title = json['title'] as String? ?? prompt;
@@ -418,17 +411,13 @@ class AiAssistantService {
     String? userEmail,
     List<AiChatMessage>? chatHistory,
   }) async {
-    final json = await _postJson(
-      '/api/ai/generate-theme',
-      {
-        'prompt': prompt,
-        'locale': locale,
-        if (userEmail != null && userEmail.isNotEmpty) 'userEmail': userEmail,
-        if (chatHistory != null && chatHistory.isNotEmpty)
-          'chatHistory': chatHistory.map((m) => m.toJson()).toList(),
-      },
-      userEmail: userEmail,
-    );
+    final json = await _postJson('/api/ai/generate-theme', {
+      'prompt': prompt,
+      'locale': locale,
+      if (userEmail != null && userEmail.isNotEmpty) 'userEmail': userEmail,
+      if (chatHistory != null && chatHistory.isNotEmpty)
+        'chatHistory': chatHistory.map((m) => m.toJson()).toList(),
+    }, userEmail: userEmail);
     final themeJson = (json['theme'] as Map<String, dynamic>?) ?? const {};
     final rawFiles = (json['files'] as Map<String, dynamic>?) ?? const {};
     final files = <String, String>{};
@@ -483,13 +472,10 @@ class AiAssistantService {
       throw ApiException('Theme validation failed: $e');
     }
 
-    await store.writeInstalledThemeBundle(theme.id, base64Encode(zipBytes));
-    final existingCustom = await store.readCustomThemes();
-    final updatedCustom = [
+    await store.writeCustomThemeBundle(
       theme.copyWith(status: 'installed', compatible: true),
-      ...existingCustom.where((t) => t.id != theme.id),
-    ];
-    await store.writeCustomThemes(updatedCustom);
+      base64Encode(zipBytes),
+    );
     return theme.copyWith(status: 'installed', compatible: true);
   }
 
@@ -500,18 +486,14 @@ class AiAssistantService {
     String? userEmail,
     List<AiChatMessage>? chatHistory,
   }) async {
-    final json = await _postJson(
-      '/api/ai/generate-page',
-      {
-        'prompt': prompt,
-        'locale': locale,
-        'existingCollections': existingCollections,
-        if (userEmail != null && userEmail.isNotEmpty) 'userEmail': userEmail,
-        if (chatHistory != null && chatHistory.isNotEmpty)
-          'chatHistory': chatHistory.map((m) => m.toJson()).toList(),
-      },
-      userEmail: userEmail,
-    );
+    final json = await _postJson('/api/ai/generate-page', {
+      'prompt': prompt,
+      'locale': locale,
+      'existingCollections': existingCollections,
+      if (userEmail != null && userEmail.isNotEmpty) 'userEmail': userEmail,
+      if (chatHistory != null && chatHistory.isNotEmpty)
+        'chatHistory': chatHistory.map((m) => m.toJson()).toList(),
+    }, userEmail: userEmail);
     return AiGeneratedPageResult.fromJson(json);
   }
 
@@ -639,5 +621,4 @@ class AiAssistantService {
       uploadedFiles: (json['uploadedFiles'] as num?)?.toInt() ?? files.length,
     );
   }
-
 }

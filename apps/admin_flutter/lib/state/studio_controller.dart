@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
+
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+
 import '../core/i18n/studio_localizations.dart';
 import '../core/interfaces/studio_interfaces.dart';
 import '../core/routing/studio_route.dart';
@@ -103,7 +105,8 @@ class StudioController extends ChangeNotifier {
 
   Timer? _draftDebounce;
   ContentV2? _pendingDraftToWrite;
-  Future<void> _draftWriteChain = Future<void>.value();
+  Future<void>? _draftWriteChain;
+  int _draftGeneration = 0;
 
   ContentV2? _content;
   ContentV2? _savedSnapshot;
@@ -230,7 +233,8 @@ class StudioController extends ChangeNotifier {
   ArvanCloudStatus? get arvanStatus => publishing.arvanStatus;
   FtpStatus? get ftpStatus => publishing.ftpStatus;
   bool get isGitHubConnected => publishing.isGitHubConnected;
-  List<GitHubInstallation> get gitHubInstallations => publishing.gitHubInstallations;
+  List<GitHubInstallation> get gitHubInstallations =>
+      publishing.gitHubInstallations;
   String get gitHubAppInstallUrl => publishing.gitHubAppInstallUrl;
   String gitHubAppManageUrl([int? installationId]) =>
       publishing.gitHubAppManageUrl(installationId);
@@ -645,16 +649,22 @@ class StudioController extends ChangeNotifier {
     if (loadSite) {
       native = RepositoryNativeSample.resolve(files);
       sample = native == null
-          ? ThemeSampleService.loadAllLanguageSamplesFromThemeFiles(files, targetLang: _l10n.code)
+          ? ThemeSampleService.loadAllLanguageSamplesFromThemeFiles(
+              files,
+              targetLang: _l10n.code,
+            )
           : ContentV2.fromJson(native.data);
-      if (sample == null) throw ApiException(_l10n.t('msg.noExampleDataInRepo'));
+      if (sample == null)
+        throw ApiException(_l10n.t('msg.noExampleDataInRepo'));
       final issues = validateContentV2(sample);
       if (issues.isNotEmpty) throw ApiException(issues.first.message);
     }
     var sourceCanBeBackupDestination = false;
     if (gitHubBackupRepositoryName == null && publishing.hasGitHubToken) {
       try {
-        final source = await publishing.verifyGitHubBackupRepository(normalizedRepo);
+        final source = await publishing.verifyGitHubBackupRepository(
+          normalizedRepo,
+        );
         sourceCanBeBackupDestination = source.isPrivate && source.canPush;
       } on ApiException {
         // A read-only theme does not become a backup destination.
@@ -672,19 +682,39 @@ class StudioController extends ChangeNotifier {
           .replaceAll('\\', '/')
           .replaceAll(RegExp(r'^/+|/+$'), ''),
       requireHugoEngine: loadSite,
-      commitOverride: sampleContent == null ? null : (theme, encodedBundle) async {
-        await _commitRepositorySample(sampleContent, sampleMedia, files, theme,
-            themeBundle: encodedBundle);
-      },
+      commitOverride: sampleContent == null
+          ? null
+          : (theme, encodedBundle) async {
+              await _commitRepositorySample(
+                sampleContent,
+                sampleMedia,
+                files,
+                theme,
+                themeBundle: encodedBundle,
+              );
+            },
     );
     if (sourceCanBeBackupDestination && gitHubBackupRepositoryName == null) {
       // The site import may already have committed; backup target selection
       // is ancillary and cannot invalidate a completed local transaction.
-      try { await publishing.selectGitHubBackupRepository(normalizedRepo); } catch (_) {}
+      try {
+        await publishing.selectGitHubBackupRepository(normalizedRepo);
+      } catch (_) {}
     }
-    if (!loadSite) return _finalizeImportedTheme(imported, applyImmediately: applyImmediately);
-    try { await _record('theme', _l10n.tf('themeImport.importedLog', {'name': imported.name})); } catch (_) {}
-    showMessage(_l10n.tf('themeImport.importedMessage', {'name': imported.name}));
+    if (!loadSite)
+      return _finalizeImportedTheme(
+        imported,
+        applyImmediately: applyImmediately,
+      );
+    try {
+      await _record(
+        'theme',
+        _l10n.tf('themeImport.importedLog', {'name': imported.name}),
+      );
+    } catch (_) {}
+    showMessage(
+      _l10n.tf('themeImport.importedMessage', {'name': imported.name}),
+    );
     notifyListeners();
     return imported;
   }
@@ -692,48 +722,89 @@ class StudioController extends ChangeNotifier {
   /// Validate actual embedded Hugo output before a grouped full-site commit.
   /// The selected theme/working content remain unchanged for failures. The
   /// API importer restores the old registered theme bundle if this throws.
-  Future<void> _commitRepositorySample(ContentV2 sample, Map<String, String> sampleMedia,
-      Map<String, Uint8List> files, InstalledTheme theme, {String? themeBundle}) async {
+  Future<void> _commitRepositorySample(
+    ContentV2 sample,
+    Map<String, String> sampleMedia,
+    Map<String, Uint8List> files,
+    InstalledTheme theme, {
+    String? themeBundle,
+  }) async {
     final issues = validateContentV2(sample);
     if (issues.isNotEmpty) throw ApiException(issues.first.message);
-    if (store is! OfflineStore) throw const ApiException('Offline sample storage is unavailable.');
+    if (store is! OfflineStore)
+      throw const ApiException('Offline sample storage is unavailable.');
     final mergedMedia = mediaService.exportMediaMap();
     for (final entry in sampleMedia.entries) {
       final previous = mergedMedia[entry.key];
       if (previous != null && previous != entry.value) {
-        throw const ApiException('The repository sample conflicts with existing local media.');
+        throw const ApiException(
+          'The repository sample conflicts with existing local media.',
+        );
       }
       mergedMedia[entry.key] = entry.value;
     }
     final buildMedia = <String, Uint8List>{};
-    for (final src in MediaReferenceCollector.collectReferencedMedia(sample)) {
+    for (final src in MediaReferenceCollector.collectReferencedMedia(
+      sample,
+      includeUnpublished: true,
+    )) {
       final dataUrl = sampleMedia[src];
       if (dataUrl != null) {
-        buildMedia[src] = Uint8List.fromList(base64Decode(dataUrl.substring(dataUrl.indexOf(',') + 1)));
+        buildMedia[src] = Uint8List.fromList(
+          base64Decode(dataUrl.substring(dataUrl.indexOf(',') + 1)),
+        );
       } else {
         final rel = src.substring(1);
         final bytes = files['static/$rel'] ?? files[rel];
-        if (bytes != null && bytes.isNotEmpty) buildMedia[src] = bytes;
+        if (bytes == null || bytes.isEmpty)
+          throw const ApiException(
+            'The repository sample references a missing local asset.',
+          );
+        if (RegExp(
+              r'\.(png|jpe?g|webp)$',
+              caseSensitive: false,
+            ).hasMatch(rel) &&
+            RepositoryNativeSample.validateImage(bytes) == null) {
+          throw const ApiException(
+            'The repository sample references a corrupt local image.',
+          );
+        }
+        buildMedia[src] = bytes;
       }
     }
-    final preview = await _hugoBuilder(jsonEncode(sample.toJson()), buildMedia, themeId: theme.id);
+    final preview = await _hugoBuilder(
+      jsonEncode(sample.toJson()),
+      buildMedia,
+      themeId: theme.id,
+    );
     if (preview == null || !preview.containsKey('index.html')) {
       throw ApiException(_l10n.t('preview.engineUnavailable'));
     }
     // Durable old draft before the atomic replacement; the timer cannot
     // asynchronously reintroduce it after a committed replacement.
     await flushDraft();
-    _cancelPendingDraftWrite();
-    await (store as OfflineStore).writeImportedSample(sample, mergedMedia, theme, themeBundle: themeBundle);
-    _installedThemes = [theme, ..._installedThemes.where((t) => t.id != theme.id)];
+    await _cancelPendingDraftWrite();
+    final committedMedia = await (store as OfflineStore).writeImportedSample(
+      sample,
+      sampleMedia,
+      theme,
+      themeBundle: themeBundle,
+    );
+    _installedThemes = [
+      theme,
+      ..._installedThemes.where((t) => t.id != theme.id),
+    ];
     _selectedTheme = theme;
     _content = sample;
     _savedSnapshot = sample;
     _dirty = false;
     _needsSetup = false;
     _fieldErrors = {};
-    mediaService.adoptCommittedMediaMap(mergedMedia);
-    mediaService.registerThemeStaticAssets({for (final entry in buildMedia.entries) if (!entry.key.startsWith('/media/')) entry.key: entry.value});
+    mediaService.adoptCommittedMediaMap(committedMedia);
+    mediaService.registerThemeStaticAssets({
+      for (final entry in buildMedia.entries)
+        if (!entry.key.startsWith('/media/')) entry.key: entry.value,
+    });
     _buildContent = sample;
     _buildThemeId = theme.id;
     _buildFiles = preview;
@@ -853,22 +924,51 @@ class StudioController extends ChangeNotifier {
     final toWrite = _pendingDraftToWrite;
     _pendingDraftToWrite = null;
     if (toWrite != null) _enqueueDraftWrite(toWrite);
-    await _draftWriteChain;
+    final chain = _draftWriteChain;
+    if (chain != null) await chain;
   }
 
-  void _enqueueDraftWrite(ContentV2 value) {
-    _draftWriteChain = _draftWriteChain.catchError((Object _) {}).then((_) => store.writeDraft(value));
-    // Keep the real future for flushDraft and prevent an unhandled asynchronous
-    // save failure from the debounce timer.
-    unawaited(_draftWriteChain.catchError((Object error) {
-      showMessage(error.toString(), isError: true);
-    }));
+  void _enqueueDraftWrite(ContentV2? value) {
+    final generation = _draftGeneration;
+    Future<void> write() async {
+      if (generation == _draftGeneration) await store.writeDraft(value);
+    }
+
+    final previous = _draftWriteChain;
+    final next = previous == null
+        ? write()
+        : previous.catchError((Object _) {}).then((_) => write());
+    _draftWriteChain = next;
+    void finish() {
+      if (identical(_draftWriteChain, next)) _draftWriteChain = null;
+    }
+
+    unawaited(
+      next.then<void>(
+        (_) => finish(),
+        onError: (Object error, StackTrace stack) {
+          // Retain a failed chain until next flush or replacement can report it.
+          showMessage(error.toString(), isError: true);
+        },
+      ),
+    );
   }
 
-  void _cancelPendingDraftWrite() {
+  Future<void> _cancelPendingDraftWrite() async {
+    _draftGeneration++;
     _draftDebounce?.cancel();
     _draftDebounce = null;
     _pendingDraftToWrite = null;
+    // Previously started writes must finish before a replacement or tombstone.
+    // Queued older-generation writes skip themselves. The next state cannot
+    // appear successful and then be resurrected by the old asynchronous write.
+    final chain = _draftWriteChain;
+    if (chain != null) {
+      try {
+        await chain;
+      } catch (_) {}
+    }
+    if (identical(_draftWriteChain, chain)) _draftWriteChain = null;
   }
 
   @override
@@ -968,11 +1068,22 @@ class StudioController extends ChangeNotifier {
             : null;
         if (!isOfficialStarter) {
           final installedFiles = await readInstalledThemeFiles(theme.id);
-          final native = RepositoryNativeSample.resolve(installedFiles, explicitSamplePath: theme.sampleUrl);
+          final native = RepositoryNativeSample.resolve(
+            installedFiles,
+            explicitSamplePath: theme.sampleUrl,
+          );
           if (native != null) {
             var imported = ContentV2.fromJson(native.data);
-            if (name != null && name.isNotEmpty) imported = imported.copyWith(site: imported.site.copyWith(name: name));
-            await _commitRepositorySample(imported, native.media, installedFiles, theme);
+            if (name != null && name.isNotEmpty)
+              imported = imported.copyWith(
+                site: imported.site.copyWith(name: name),
+              );
+            await _commitRepositorySample(
+              imported,
+              native.media,
+              installedFiles,
+              theme,
+            );
             showMessage(_l10n.t('setup.siteCreatedMessage'));
             return;
           }
@@ -1009,6 +1120,18 @@ class StudioController extends ChangeNotifier {
             publisher: publishing.gitHub,
           );
         }
+        if (sample == null && theme.id != bundledAsanStarterTheme.id)
+          throw ApiException(_l10n.t('msg.noExampleDataInRepo'));
+        if (!isOfficialStarter &&
+            sample != null &&
+            MediaReferenceCollector.collectReferencedMedia(
+              sample,
+              includeUnpublished: true,
+            ).isNotEmpty) {
+          throw const ApiException(
+            'Local sample assets require a complete validated repository snapshot.',
+          );
+        }
         created = sample ?? await createPersonalSiteSample();
       }
 
@@ -1033,7 +1156,7 @@ class StudioController extends ChangeNotifier {
         await store.writeOfflineTheme(theme);
       }
       _selectedTheme = theme;
-      _cancelPendingDraftWrite();
+      await _cancelPendingDraftWrite();
       await store.writeOfflineContent(created);
       await store.writeDraft(null);
       await store.writePendingSync(false);
@@ -1078,7 +1201,9 @@ class StudioController extends ChangeNotifier {
       _savedSnapshot = current;
       await store.writePendingSync(false);
       if (identical(_content, current)) {
-        await store.writeDraft(null);
+        _enqueueDraftWrite(null);
+        final cleared = _draftWriteChain;
+        if (cleared != null) await cleared;
         _dirty = !identical(_content, current);
       }
       _previewRevision++;
@@ -1097,16 +1222,17 @@ class StudioController extends ChangeNotifier {
     }
   }
 
-  void discardChanges() {
-    if (_savedSnapshot != null) {
-      _cancelPendingDraftWrite();
+  Future<void> discardChanges() async {
+    if (_savedSnapshot == null || _busy || _saving) return;
+    await _runBusy(() async {
+      await _cancelPendingDraftWrite();
+      await store.writeDraft(null);
       _content = _savedSnapshot;
       _dirty = false;
-      store.writeDraft(null);
       _fieldErrors = {};
       showMessage(_l10n.t('msg.discarded'));
       notifyListeners();
-    }
+    });
   }
 
   void updateSiteConfig(SiteConfig site) {
@@ -1645,7 +1771,7 @@ class StudioController extends ChangeNotifier {
 
   Future<void> restoreBackup(Uint8List bytes, String filename) async {
     await _runBusy(() async {
-      _cancelPendingDraftWrite();
+      await _cancelPendingDraftWrite();
 
       Map<String, dynamic>? contentBundle;
       Map<String, dynamic>? backupManifest;
@@ -1769,29 +1895,23 @@ class StudioController extends ChangeNotifier {
           final themeZip = PureDartZip.encode(themeFiles);
           registerLocalThemeBundle(themeId, themeZip);
           if (store is OfflineStore) {
-            await (store as OfflineStore).writeInstalledThemeBundle(
-              themeId,
-              base64Encode(themeZip),
-            );
+            final offline = store as OfflineStore;
+            if (themeMeta != null && themeId != bundledAsanStarterTheme.id) {
+              await offline.writeCustomThemeBundle(
+                themeMeta.copyWith(status: 'installed'),
+                base64Encode(themeZip),
+              );
+            } else {
+              await offline.writeInstalledThemeBundle(
+                themeId,
+                base64Encode(themeZip),
+              );
+            }
           }
           if (themeMeta != null) {
             restoredThemes.add(themeMeta.copyWith(status: 'installed'));
           }
         }
-      }
-
-      if (restoredThemes.isNotEmpty && store is OfflineStore) {
-        final offlineStore = store as OfflineStore;
-        final existingCustom = await offlineStore.readCustomThemes();
-        final byId = <String, InstalledTheme>{
-          for (final t in existingCustom) t.id: t,
-        };
-        for (final t in restoredThemes) {
-          if (t.id != 'asan-starter') {
-            byId[t.id] = t.copyWith(status: 'installed');
-          }
-        }
-        await offlineStore.writeCustomThemes(byId.values.toList());
       }
 
       if (restoredSelectedTheme != null || restoredThemes.isNotEmpty) {
@@ -2868,10 +2988,10 @@ class StudioController extends ChangeNotifier {
     bool includeContent = true,
     bool includeThemes = true,
   }) async {
-    _cancelPendingDraftWrite();
     _busy = true;
     notifyListeners();
     try {
+      await _cancelPendingDraftWrite();
       final pulled = await publishing.pullGitHub(
         repoFullName: repoFullName,
         branch: branch,
@@ -3376,7 +3496,7 @@ class StudioController extends ChangeNotifier {
     Object? cacheCleanupError;
     var resetCompleted = false;
     await _runBusy(() async {
-      _cancelPendingDraftWrite();
+      await _cancelPendingDraftWrite();
       if (store is OfflineStore) {
         await (store as OfflineStore).clearOfflineContent();
       } else {
@@ -3429,8 +3549,12 @@ class StudioController extends ChangeNotifier {
       final isOfficialStarter =
           repoToTry != null &&
           ThemeSampleService.isAsanStarterRepository(repoToTry);
-      final activeRepo = repoToTry != null && repoToTry.toLowerCase() == _selectedTheme.repository?.toLowerCase();
-      final branch = activeRepo && _selectedTheme.bundleUrl.startsWith('github://') &&
+      final activeRepo =
+          repoToTry != null &&
+          repoToTry.toLowerCase() == _selectedTheme.repository?.toLowerCase();
+      final branch =
+          activeRepo &&
+              _selectedTheme.bundleUrl.startsWith('github://') &&
               _selectedTheme.bundleUrl.contains('@')
           ? _selectedTheme.bundleUrl.split('@').last
           : null;
@@ -3453,18 +3577,52 @@ class StudioController extends ChangeNotifier {
               accessToken: accessToken,
             );
           } else {
-            final fetched = await publishing.fetchGitHubRepoThemeFiles(
-              repoFullName: repoToTry, branch: branch,
-              subdirectory: activeRepo && _selectedTheme.sourceSubdirectory.isNotEmpty ? _selectedTheme.sourceSubdirectory : null,
-            );
-            final native = RepositoryNativeSample.resolve(fetched);
-            if (native != null) {
-              await _commitRepositorySample(ContentV2.fromJson(native.data), native.media, fetched, _selectedTheme);
-              success = true;
-              return;
+            // Explicit older content-only sources may provide a raw sample
+            // without a theme bundle. Retain that compatible refresh path only
+            // when it has no local media to resolve. Active theme imports must
+            // use the exact selected ref's full snapshot.
+            if (!activeRepo) {
+              loadedSample = await ThemeSampleService.fetchSampleFromGitHub(
+                repoFullName: repoToTry,
+                targetLang: targetLang,
+                client: api is StudioApiClient
+                    ? (api as StudioApiClient).httpClient
+                    : null,
+                accessToken: accessToken,
+                publisher: publishing.gitHub,
+              );
             }
-            loadedSample = ThemeSampleService.loadAllLanguageSamplesFromThemeFiles(fetched, targetLang: targetLang);
-
+            if (activeRepo ||
+                loadedSample == null ||
+                MediaReferenceCollector.collectReferencedMedia(
+                  loadedSample,
+                  includeUnpublished: true,
+                ).isNotEmpty) {
+              final fetched = await publishing.fetchGitHubRepoThemeFiles(
+                repoFullName: repoToTry,
+                branch: branch,
+                subdirectory:
+                    activeRepo && _selectedTheme.sourceSubdirectory.isNotEmpty
+                    ? _selectedTheme.sourceSubdirectory
+                    : null,
+              );
+              final native = RepositoryNativeSample.resolve(fetched);
+              if (native != null) {
+                await _commitRepositorySample(
+                  ContentV2.fromJson(native.data),
+                  native.media,
+                  fetched,
+                  _selectedTheme,
+                );
+                success = true;
+                return;
+              }
+              loadedSample =
+                  ThemeSampleService.loadAllLanguageSamplesFromThemeFiles(
+                    fetched,
+                    targetLang: targetLang,
+                  );
+            }
           }
         } catch (error) {
           showMessage(error.toString(), isError: true);
@@ -3492,6 +3650,11 @@ class StudioController extends ChangeNotifier {
 
       // 3. Fallback to bundled sample
       if (loadedSample == null) {
+        if (_selectedTheme.id != bundledAsanStarterTheme.id ||
+            repoToTry != null && !isOfficialStarter) {
+          showMessage(_l10n.t('msg.noExampleDataInRepo'), isError: true);
+          return;
+        }
         loadedSample = await createPersonalSiteSample();
       }
 
@@ -3502,7 +3665,7 @@ class StudioController extends ChangeNotifier {
         );
       }
 
-      _cancelPendingDraftWrite();
+      await _cancelPendingDraftWrite();
       await store.writeOfflineContent(sampleContent);
       await store.writeDraft(null);
       await store.writePendingSync(false);

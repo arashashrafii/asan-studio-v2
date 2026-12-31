@@ -371,6 +371,10 @@ const Map<String, String> idStrings = {
   'themeImport.starterDemoTitle': 'Muat juga konten demo AsanStarter?',
   'themeImport.starterDemoDesc':
       'Ini adalah tema AsanStarter resmi. Anda dapat mengimpor tema saja, atau juga memuat konten demonya (hero beranda, halaman, Sample Projects, dan gambar) persis seperti di situs demo publik. Memuat konten demo akan mengganti konten situs Anda saat ini.',
+  'themeImport.repositoryContentOptIn':
+      'Impor juga konten situs repositori (ganti situs sekarang)',
+  'themeImport.repositoryContentTitle': 'Impor seluruh situs repositori?',
+  'themeImport.repositoryContentDesc': 'Konten dan gambar tervalidasi dari versi terpilih menggantikan halaman, koleksi, dan pengaturan. Media lokal dipertahankan; konflik ditolak.',
   'themeImport.themeOnlyBtn': 'Impor Tema Saja',
   'themeImport.withDemoBtn': 'Impor Tema + Konten Demo',
   'preview.title': 'Pratinjau Situs',

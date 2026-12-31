@@ -356,6 +356,10 @@ const Map<String, String> zhStrings = {
   'themeImport.starterDemoTitle': '同时加载 AsanStarter 演示内容吗？',
   'themeImport.starterDemoDesc':
       '这是官方 AsanStarter 主题。您可以仅导入主题，或同时加载其演示内容（首页主视觉、页面、示例项目和图片），内容与公开演示站点完全一致。加载演示内容将替换您当前站点的内容。',
+  'themeImport.repositoryContentOptIn': '同时导入仓库网站内容（替换当前网站）',
+  'themeImport.repositoryContentTitle': '导入仓库的完整网站？',
+  'themeImport.repositoryContentDesc':
+      '所选版本中已验证的内容和图片将替换当前页面、集合和设置。保留本地媒体，并拒绝冲突。',
   'themeImport.themeOnlyBtn': '仅导入主题',
   'themeImport.withDemoBtn': '导入主题 + 演示内容',
   // Preview & Hugo Diagnostics

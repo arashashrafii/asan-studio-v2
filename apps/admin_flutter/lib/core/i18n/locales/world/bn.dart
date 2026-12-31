@@ -370,6 +370,10 @@ const Map<String, String> bnStrings = {
   'themeImport.starterDemoTitle': 'AsanStarter ডেমো কনটেন্টও লোড করবেন?',
   'themeImport.starterDemoDesc':
       'এটি অফিসিয়াল AsanStarter থিম। আপনি শুধুমাত্র থিমটি আমদানি করতে পারেন, অথবা এর ডেমো কনটেন্টও (হোম হিরো, পৃষ্ঠা, Sample Projects এবং ছবি) পাবলিক ডেমো সাইটের মতোই লোড করতে পারেন। ডেমো কনটেন্ট লোড করলে আপনার বর্তমান সাইট কনটেন্ট প্রতিস্থাপিত হবে।',
+  'themeImport.repositoryContentOptIn':
+      'রিপোজিটরির সাইটের বিষয়বস্তুও আমদানি করুন (বর্তমান সাইট প্রতিস্থাপন)',
+  'themeImport.repositoryContentTitle': 'সম্পূর্ণ রিপোজিটরি সাইট আমদানি করবেন?',
+  'themeImport.repositoryContentDesc': 'নির্বাচিত সংস্করণের যাচাইকৃত বিষয়বস্তু ও ছবি বর্তমান পৃষ্ঠা, সংগ্রহ ও সেটিংস প্রতিস্থাপন করবে। স্থানীয় মিডিয়া সংরক্ষিত থাকবে; দ্বন্দ্ব হলে আমদানি বাতিল হবে।',
   'themeImport.themeOnlyBtn': 'শুধুমাত্র থিম আমদানি করুন',
   'themeImport.withDemoBtn': 'থিম + ডেমো কনটেন্ট আমদানি করুন',
   'preview.title': 'সাইট প্রিভিউ',

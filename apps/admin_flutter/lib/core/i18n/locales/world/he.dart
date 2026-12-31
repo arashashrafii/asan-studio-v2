@@ -363,6 +363,10 @@ const Map<String, String> heStrings = {
   'themeImport.starterDemoTitle': 'לטעון גם את תוכן ההדגמה של AsanStarter?',
   'themeImport.starterDemoDesc':
       'זו ערכת הנושא הרשמית AsanStarter. אפשר לייבא רק את ערכת הנושא, או לטעון גם את תוכן ההדגמה שלה (גיבור דף הבית, עמודים, Sample Projects ותמונות) בדיוק כפי שבאתר ההדגמה הציבורי. טעינת תוכן הדגמה תחליף את תוכן האתר הנוכחי שלך.',
+  'themeImport.repositoryContentOptIn':
+      'ייבוא גם של תוכן המאגר (החלפת האתר הנוכחי)',
+  'themeImport.repositoryContentTitle': 'לייבא את האתר המלא מהמאגר?',
+  'themeImport.repositoryContentDesc': 'התוכן והתמונות המאומתים מהגרסה שנבחרה יחליפו דפים, אוספים והגדרות. המדיה המקומית נשמרת והתנגשויות נדחות.',
   'themeImport.themeOnlyBtn': 'ייבא ערכת נושא בלבד',
   'themeImport.withDemoBtn': 'ייבא ערכת נושא + תוכן הדגמה',
   'preview.title': 'תצוגה מקדימה של האתר',

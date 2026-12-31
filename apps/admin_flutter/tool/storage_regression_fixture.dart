@@ -1,4 +1,5 @@
 import 'dart:js_interop';
+import 'dart:convert';
 
 import 'package:web/web.dart' as web;
 
@@ -115,6 +116,60 @@ void main() async {
       final rec = await db.read('conditional');
       check(rec.exists && rec.value == null, 'conditional tombstone');
       out.textContent = 'CONDITIONAL PASS';
+    } else if (mode == 'parallel-reset') {
+      await store.writeAll({
+        'parallel-meta': '{}',
+        'parallel-media': '{}',
+        'parallel-cas': 'base',
+      });
+      prefs.removeItem('ready-a');
+      prefs.removeItem('ready-b');
+      out.textContent = 'PARALLEL RESET PASS';
+    } else if (mode == 'parallel-a' || mode == 'parallel-b') {
+      final label = mode!.endsWith('a') ? 'a' : 'b';
+      final other = label == 'a' ? 'b' : 'a';
+      final snapshot = await db.read('parallel-cas');
+      prefs.setItem('ready-$label', 'yes');
+      for (var i = 0; prefs.getItem('ready-$other') == null && i < 400; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      check(prefs.getItem('ready-$other') != null, 'parallel barrier');
+      final won = await db.compareAndWriteAll(
+        {'parallel-cas': snapshot.revision},
+        {'parallel-cas': label},
+      );
+      await store.updateAll({'parallel-meta', 'parallel-media'}, (values) {
+        final meta =
+            jsonDecode(values['parallel-meta']!) as Map<String, dynamic>;
+        final media =
+            jsonDecode(values['parallel-media']!) as Map<String, dynamic>;
+        meta[label] = 'bundle-$label';
+        media[label] = 'media-$label';
+        return {
+          'parallel-meta': jsonEncode(meta),
+          'parallel-media': jsonEncode(media),
+          'bundle-$label': 'bytes-$label',
+        };
+      });
+      out.textContent = 'PARALLEL $label CAS $won';
+    } else if (mode == 'parallel-read') {
+      final meta = jsonDecode((await store.read('parallel-meta'))!) as Map;
+      final media = jsonDecode((await store.read('parallel-media'))!) as Map;
+      check(
+        meta.length == 2 && media.length == 2,
+        'both merged entries preserved',
+      );
+      for (final label in ['a', 'b']) {
+        check(
+          meta[label] == 'bundle-$label' && media[label] == 'media-$label',
+          'metadata and media exact',
+        );
+        check(
+          await store.read('bundle-$label') == 'bytes-$label',
+          'bundle not orphaned',
+        );
+      }
+      out.textContent = 'PARALLEL RELOAD PASS';
     } else if (mode == 'overwrite') {
       await store.writeAll({'theme-bundle-corporate': 'short overwrite'});
       check(

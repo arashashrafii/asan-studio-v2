@@ -368,6 +368,10 @@ const Map<String, String> urStrings = {
   'themeImport.starterDemoTitle': 'AsanStarter ڈیمو مواد بھی لوڈ کریں؟',
   'themeImport.starterDemoDesc':
       'یہ سرکاری AsanStarter تھیم ہے۔ آپ صرف تھیم درآمد کر سکتے ہیں، یا عوامی ڈیمو سائٹ پر بالکل ویسا ہی اس کا ڈیمو مواد (ہوم ہیرو، صفحات، Sample Projects اور تصاویر) بھی لوڈ کر سکتے ہیں۔ ڈیمو مواد لوڈ کرنے سے آپ کا موجودہ سائٹ مواد بدل جائے گا۔',
+  'themeImport.repositoryContentOptIn':
+      'ریپوزٹری کی سائٹ کا مواد بھی درآمد کریں (موجودہ سائٹ بدلیں)',
+  'themeImport.repositoryContentTitle': 'ریپوزٹری کی مکمل سائٹ درآمد کریں؟',
+  'themeImport.repositoryContentDesc': 'منتخب ورژن کے تصدیق شدہ مواد اور تصاویر صفحات، مجموعوں اور ترتیبات کی جگہ لیں گے۔ مقامی میڈیا محفوظ رہے گا؛ تصادم مسترد ہوں گے۔',
   'themeImport.themeOnlyBtn': 'صرف تھیم درآمد کریں',
   'themeImport.withDemoBtn': 'تھیم + ڈیمو مواد درآمد کریں',
   'preview.title': 'سائٹ کا پیش نظارہ',

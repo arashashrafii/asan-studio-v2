@@ -16,8 +16,8 @@ export function readOfflineString(page, key) {
       });
       const prefix = `${encodeURIComponent(key)}/`;
       const manifest = await get(`${prefix}manifest`);
-      if (!manifest || manifest === 'deleted') return null;
-      const [count, length] = manifest.split(':').map(Number);
+      if (!manifest || manifest.split('|').at(-1) === 'deleted') return null;
+      const [count, length] = manifest.split('|').at(-1).split(':').map(Number);
       const chunks = [];
       for (let i = 0; i < count; i++) chunks.push(await get(`${prefix}${i}`));
       const result = chunks.join('');

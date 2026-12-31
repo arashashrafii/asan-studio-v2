@@ -24,7 +24,7 @@ active theme and media in an origin-local IndexedDB object store. The platform
 boundary uses bounded string chunks and transactional grouped writes. Legacy
 SharedPreferences values migrate on first read only if no newer record exists;
 legacy cleanup follows successful commit/readback, and tombstones prevent old
-values from reappearing after deletion. Native storage remains SharedPreferences.
+values from reappearing after deletion. Compare-and-write revisions prevent concurrent tabs from overwriting merged theme metadata or media. Native storage remains SharedPreferences: writes are serialized within the application process and reported failures attempt rollback, but native storage does not guarantee crash-atomicity or cross-process transactions.
 Do not write credentials to this data store or log imported content.
 
 Theme-only remains the default. A nonstarter repository site import requires

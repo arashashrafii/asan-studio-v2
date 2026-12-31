@@ -375,6 +375,10 @@ const Map<String, String> ukStrings = {
   'themeImport.starterDemoTitle': 'Завантажити також демовміст AsanStarter?',
   'themeImport.starterDemoDesc':
       'Це офіційна тема AsanStarter. Ви можете імпортувати лише тему або також завантажити її демовміст (головний герой, сторінки, Sample Projects та зображення) точно як на публічному демосайті. Завантаження демовмісту замінить поточний вміст вашого сайту.',
+  'themeImport.repositoryContentOptIn':
+      'Імпортувати також вміст репозиторію (замінити поточний сайт)',
+  'themeImport.repositoryContentTitle': 'Імпортувати весь сайт репозиторію?',
+  'themeImport.repositoryContentDesc': 'Перевірений вміст і зображення вибраної версії замінять сторінки, колекції та налаштування. Локальні медіа збережуться; конфлікти відхилятимуться.',
   'themeImport.themeOnlyBtn': 'Імпортувати лише тему',
   'themeImport.withDemoBtn': 'Імпортувати тему + демовміст',
   'preview.title': 'Попередній перегляд сайту',

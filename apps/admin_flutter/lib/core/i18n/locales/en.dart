@@ -29,20 +29,17 @@ const Map<String, String> enStrings = {
   'lang.selectLabel': 'Language',
   'lang.tooltip': 'Change interface language',
   'lang.settingsTitle': 'Interface Language',
-  'lang.settingsSubtitle':
-      'Switch the admin interface language across all screens. Default is English.',
+  'lang.settingsSubtitle': 'Switch the admin interface language across all screens. Default is English.',
   'lang.changedTo': 'Interface language switched to {name}.',
 
   // Account / Google Username Session & Connections
   'account.signIn': 'Sign in',
   'account.signedInAs': 'Signed in as {email}',
   'account.dialogTitle': 'Google Account Session',
-  'account.dialogSubtitle':
-      'Enter your Google email to connect your account for one-click publishing. AI features use your own saved Gemini API key.',
+  'account.dialogSubtitle': 'Enter your Google email to connect your account for one-click publishing. AI features use your own saved Gemini API key.',
   'account.aiKeyContinueBtn': 'Continue with Saved Key',
   'account.aiKeyOnlyTitle': 'Use AI with Your API Key',
-  'account.aiKeyOnlyPrompt':
-      'Save your own Gemini API key to use AI features. It is stored only on this device — no Google sign-in needed.',
+  'account.aiKeyOnlyPrompt': 'Save your own Gemini API key to use AI features. It is stored only on this device — no Google sign-in needed.',
   'account.emailLabel': 'Google Email / Username',
   'account.emailHint': 'name@gmail.com',
   'account.emailInvalid': 'Please enter a valid Google email address.',
@@ -60,8 +57,7 @@ const Map<String, String> enStrings = {
   // Setup Screen
   'setup.title': 'Set Up Asan Studio',
   'setup.heroTitle': 'Build your website offline',
-  'setup.heroSubtitle':
-      'Pick a theme below, type your site name, and start building completely offline.',
+  'setup.heroSubtitle': 'Pick a theme below, type your site name, and start building completely offline.',
   'setup.signInGoogleBtn': 'Sign in with Google',
   'setup.siteNameLabel': 'Website Name',
   'setup.siteNameHint': 'e.g. Studio Asan',
@@ -73,10 +69,8 @@ const Map<String, String> enStrings = {
   'setup.startWithTheme': 'Start with Theme',
   'setup.siteInitActivity': 'Initial site setup',
   'setup.siteCreatedMessage': 'Website initialized locally on this device.',
-  'setup.bundledStarterSampleMessage':
-      'GitHub is unreachable. Your site was created with the included AsanStarter sample.',
-  'setup.starterSampleUnavailable':
-      'The AsanStarter sample is unavailable. Reconnect to GitHub and try again.',
+  'setup.bundledStarterSampleMessage': 'GitHub is unreachable. Your site was created with the included AsanStarter sample.',
+  'setup.starterSampleUnavailable': 'The AsanStarter sample is unavailable. Reconnect to GitHub and try again.',
   'setup.noThemesHint': 'Default AsanStarter theme will be used.',
   'setup.githubSourceTitle': 'Import theme from GitHub',
   'setup.githubSourceSubtitle':
@@ -292,8 +286,7 @@ const Map<String, String> enStrings = {
   'settings.themeSectionTitle': 'Website Theme & Design',
   'settings.backupSectionTitle': 'Backup & Data Portability',
   'settings.geminiKeyTitle': 'Gemini API Key',
-  'settings.geminiKeySubtitle':
-      'Use your own Gemini API key for AI theme and content generation. It is stored only on this device.',
+  'settings.geminiKeySubtitle': 'Use your own Gemini API key for AI theme and content generation. It is stored only on this device.',
   'settings.geminiKeyLabel': 'Gemini API Key',
   'settings.geminiKeyHint': 'AIza...',
   'settings.geminiKeySaved': 'A personal key is saved on this device.',
@@ -301,32 +294,26 @@ const Map<String, String> enStrings = {
   'settings.geminiKeyClearBtn': 'Remove Key',
   'settings.geminiKeySavedMsg': 'Gemini API key saved on this device.',
   'settings.geminiKeyClearedMsg': 'Gemini API key removed from this device.',
-  'settings.geminiKeyGuide':
-      'AI features need your own Gemini API key. No key yet? Create one in Google AI Studio, copy it, then paste it here and save.',
+  'settings.geminiKeyGuide': 'AI features need your own Gemini API key. No key yet? Create one in Google AI Studio, copy it, then paste it here and save.',
   'settings.geminiKeyCreateBtn': 'Create a key in Google AI Studio',
   'settings.openSetupTitle': 'First-Run Setup Screen',
-  'settings.openSetupSubtitle':
-      'Return to the initial setup screen to choose or generate a theme and start a new site',
+  'settings.openSetupSubtitle': 'Return to the initial setup screen to choose or generate a theme and start a new site',
   'settings.openSetupBtn': 'Open Setup Screen',
   'settings.deleteDataTitle': 'Delete & Reset Site Data',
   'settings.deleteDataSubtitle':
       'Erase all current content, articles, and settings to reset the site',
   'settings.deleteDataBtn': 'Delete Site Data',
   'settings.deleteDataConfirmTitle': 'Confirm Data Deletion',
-  'settings.deleteDataConfirmDesc':
-      'This action is irreversible. All site content will be erased. Type "delete data" below to confirm:',
+  'settings.deleteDataConfirmDesc': 'This action is irreversible. All site content will be erased. Type "delete data" below to confirm:',
   'settings.deleteDataConfirmAction': 'Delete Data Permanently',
   'settings.deleteDataSuccess':
       'Site data has been successfully deleted and reset.',
-  'settings.deleteDataCacheFailed':
-      'Site data was deleted, but browser cache cleanup failed. Reload and try again.',
+  'settings.deleteDataCacheFailed': 'Site data was deleted, but browser cache cleanup failed. Reload and try again.',
   'settings.importThemeSampleTitle': 'Import Theme Example Data',
-  'settings.importThemeSampleSubtitle':
-      'Load example pages, articles, and sample content bundled with the current active theme',
+  'settings.importThemeSampleSubtitle': 'Load example pages, articles, and sample content bundled with the current active theme',
   'settings.importThemeSampleBtn': 'Import Theme Example Data',
   'settings.importThemeSampleConfirmTitle': 'Import Theme Example Content?',
-  'settings.importThemeSampleConfirmDesc':
-      'This will load sample data for the active theme ({theme}). Any unsaved edits will be replaced with the theme\'s demonstration dataset. Do you want to continue?',
+  'settings.importThemeSampleConfirmDesc': 'This will load sample data for the active theme ({theme}). Any unsaved edits will be replaced with the theme\'s demonstration dataset. Do you want to continue?',
   'settings.importThemeSampleSuccess':
       'Theme example data has been loaded successfully.',
   'settings.importThemeSampleFailed':
@@ -354,19 +341,15 @@ const Map<String, String> enStrings = {
   'themePanel.installedReady':
       'Theme "{name}" verified & installed. Click Apply theme to activate it.',
   'themePanel.catalogDetected': '{count} theme(s) detected ({names}).',
-  'themePanel.invalidConfigWarning':
-      'Theme configuration needs updating. Click Apply theme to fix it; your content stays safe.',
+  'themePanel.invalidConfigWarning': 'Theme configuration needs updating. Click Apply theme to fix it; your content stays safe.',
   'themeImport.dialogTitle': 'Import Theme',
   'themeImport.dialogSubtitle':
       'Import an Asan Studio theme from GitHub or a local .zip file.',
   'themeImport.tabGitHub': 'GitHub Repository',
   'themeImport.tabZip': 'Local .zip File',
-  'themeImport.privateGitHubHint':
-      'Public repositories need no sign-in — type owner/repo below to import. Sign in only to browse your own repositories, including private ones.',
-  'themeImport.signInUnavailableHint':
-      'GitHub sign-in isn\'t available in this build. Public repositories can be imported by typing owner/repo below — no sign-in needed. For private repositories, sign in from a configured build, add a GitHub token in Settings, or use the ZIP tab.',
-  'themeImport.privateRepoAccessError':
-      'Could not access that repository. It may be private, or the owner/repo name may be wrong. Sign in, add a GitHub token in Settings, or check the name and try again.',
+  'themeImport.privateGitHubHint': 'Public repositories need no sign-in — type owner/repo below to import. Sign in only to browse your own repositories, including private ones.',
+  'themeImport.signInUnavailableHint': 'GitHub sign-in isn\'t available in this build. Public repositories can be imported by typing owner/repo below — no sign-in needed. For private repositories, sign in from a configured build, add a GitHub token in Settings, or use the ZIP tab.',
+  'themeImport.privateRepoAccessError': 'Could not access that repository. It may be private, or the owner/repo name may be wrong. Sign in, add a GitHub token in Settings, or check the name and try again.',
   'themeImport.refreshRepos': 'Refresh',
   'themeImport.filterRepos': 'Filter repositories...',
   'themeImport.privateBadge': 'Private',
@@ -374,8 +357,7 @@ const Map<String, String> enStrings = {
   'themeImport.branchLabel': 'Branch (optional)',
   'themeImport.subdirLabel': 'Subdirectory (optional)',
   'themeImport.subdirHint': 'e.g. themes/my-theme',
-  'themeImport.zipContractHint':
-      'Choose a .zip archive containing theme.json (studioContractVersion: "1"), Hugo config, and layouts/.',
+  'themeImport.zipContractHint': 'Choose a .zip archive containing theme.json (studioContractVersion: "1"), Hugo config, and layouts/.',
   'themeImport.pickZipBtn': 'Choose .zip Archive & Import',
   'themeImport.applyImmediately': 'Activate imported theme immediately',
   'themeImport.importing':
@@ -384,9 +366,9 @@ const Map<String, String> enStrings = {
   'themeImport.importedLog': 'Imported custom theme "{name}"',
   'themeImport.importedMessage': 'Custom theme "{name}" imported and verified!',
   'themeImport.starterDemoTitle': 'Load the AsanStarter demo content too?',
-  'themeImport.starterDemoDesc':
-      'This is the official AsanStarter theme. You can import the theme only, or also load its demo content (home hero, pages, Sample Projects, and images) exactly as on the public demo site. Loading demo content replaces your current site content.',
-  'themeImport.repositoryContentOptIn': 'Import repository site content too (replace current site)',
+  'themeImport.starterDemoDesc': 'This is the official AsanStarter theme. You can import the theme only, or also load its demo content (home hero, pages, Sample Projects, and images) exactly as on the public demo site. Loading demo content replaces your current site content.',
+  'themeImport.repositoryContentOptIn':
+      'Import repository site content too (replace current site)',
   'themeImport.repositoryContentTitle': 'Import the full repository site?',
   'themeImport.repositoryContentDesc': 'This will replace your current pages, collections and site settings with validated sample content and images from this exact selected repository and ref. Existing local media is preserved; conflicting media is refused.',
   'themeImport.themeOnlyBtn': 'Import Theme Only',
@@ -395,8 +377,7 @@ const Map<String, String> enStrings = {
   // Preview & Hugo Diagnostics
   'preview.title': 'Site Preview',
   'preview.hugoError': 'Hugo preview error: {error}',
-  'preview.subtitle':
-      'Build and inspect your static website offline with the embedded Hugo WASM engine.',
+  'preview.subtitle': 'Build and inspect your static website offline with the embedded Hugo WASM engine.',
   'preview.rebuildButton': 'Rebuild Preview',
   'preview.downloadZipButton': 'Export Static ZIP',
   'preview.openFullscreen': 'Open Fullscreen',
@@ -405,8 +386,7 @@ const Map<String, String> enStrings = {
   'preview.buildSummary': '{files} files, {routes} HTML routes',
   'preview.offlineReady': 'Offline Hugo build ready ({count} files).',
   'preview.zipReady': 'Static site ZIP archive is ready.',
-  'preview.engineUnavailable':
-      'Embedded Hugo engine unavailable: preview, ZIP export, and publishing need the built-in Hugo engine, which is missing or failed to load in this build. Reinstall the app; for local development builds, build the engine with tool/build_hugo_engine.sh.',
+  'preview.engineUnavailable': 'Embedded Hugo engine unavailable: preview, ZIP export, and publishing need the built-in Hugo engine, which is missing or failed to load in this build. Reinstall the app; for local development builds, build the engine with tool/build_hugo_engine.sh.',
   'preview.engineFailed': 'Embedded Hugo build failed: {error}',
   'preview.usingHugo': 'Embedded Hugo engine active',
 
@@ -432,12 +412,9 @@ const Map<String, String> enStrings = {
   'publish.githubBranchLabel': 'Branch',
   'publish.publishGitHub': 'Publish to GitHub Pages',
   'publish.ghPagesRequirementsTitle': 'GitHub Pages requirements',
-  'publish.ghPagesRootSite':
-      'Root site: a repository named <owner>.github.io publishes at https://<owner>.github.io/.',
-  'publish.ghPagesProjectSite':
-      'Project site: repository {repo} publishes from the {branch} branch to https://<owner>.github.io/<repo>/.',
-  'publish.ghPagesEnableHint':
-      'Pages must be enabled for the repository. Asan Studio enables it automatically when your GitHub account is permitted.',
+  'publish.ghPagesRootSite': 'Root site: a repository named <owner>.github.io publishes at https://<owner>.github.io/.',
+  'publish.ghPagesProjectSite': 'Project site: repository {repo} publishes from the {branch} branch to https://<owner>.github.io/<repo>/.',
+  'publish.ghPagesEnableHint': 'Pages must be enabled for the repository. Asan Studio enables it automatically when your GitHub account is permitted.',
   'publish.arvanAccessKey': 'Access Key',
   'publish.arvanSecretKey': 'Secret Key',
   'publish.arvanBucket': 'Bucket Name',
@@ -461,15 +438,13 @@ const Map<String, String> enStrings = {
   'publish.fallbackGitHubBtn': 'Publish to GitHub via Google Account',
   'publish.fallbackSignedInAs': 'Signed in as: {email}',
   'publish.fallbackSignInFirst': 'Sign in with Google to Publish',
-  'publish.fallbackNotConfigured':
-      'Automatic server publishing is not configured here yet. You can still download the static ZIP file anytime.',
+  'publish.fallbackNotConfigured': 'Automatic server publishing is not configured here yet. You can still download the static ZIP file anytime.',
 
   // AI Features (1-6)
   'ai.badge': 'Gemini AI',
   'ai.fieldButtonTooltip': 'AI assistant for content & image',
   'ai.chatTitle': 'AI Content & Image Assistant',
-  'ai.chatSubtitle':
-      'Ask Gemini to write, improve, translate, or generate an illustration for "{field}".',
+  'ai.chatSubtitle': 'Ask Gemini to write, improve, translate, or generate an illustration for "{field}".',
   'ai.modeText': 'Write & Refine Text',
   'ai.modeImage': 'Generate Artwork',
   'ai.promptHint': 'Ask AI to draft, rewrite, shorten, or describe an image...',
@@ -478,8 +453,7 @@ const Map<String, String> enStrings = {
   'ai.generatingImage': 'Generating artwork...',
   'ai.applyText': 'Apply to Field',
   'ai.insertImage': 'Upload & Insert Image',
-  'ai.emptyChatHint':
-      'Try: "Write a warm 2-paragraph bio" or switch to Generate Artwork to create an image directly into this field.',
+  'ai.emptyChatHint': 'Try: "Write a warm 2-paragraph bio" or switch to Generate Artwork to create an image directly into this field.',
   'ai.imageStyleLabel': 'Visual Style',
   'ai.imageStyleEditorial': 'Editorial Illustration',
   'ai.imageStyleMinimalist': 'Minimalist Architectural',
@@ -492,39 +466,32 @@ const Map<String, String> enStrings = {
   'ai.imagePreviewReady':
       'Artwork preview ready — click below to save & insert.',
   'ai.themeDialogTitle': 'Create New Theme with AI',
-  'ai.themeDialogSubtitle':
-      'Describe the visual style, colors, typography, and mood. Gemini will generate an Asan Studio Theme Contract v1 Hugo theme bundle.',
-  'ai.themePromptHint':
-      'e.g. Minimalist architectural portfolio in warm bone white, charcoal ink, terracotta accent, serif headings',
+  'ai.themeDialogSubtitle': 'Describe the visual style, colors, typography, and mood. Gemini will generate an Asan Studio Theme Contract v1 Hugo theme bundle.',
+  'ai.themePromptHint': 'e.g. Minimalist architectural portfolio in warm bone white, charcoal ink, terracotta accent, serif headings',
   'ai.themeGenerating': 'Designing and validating Hugo theme bundle...',
   'ai.themeSuccess': 'New AI theme "{name}" created and applied!',
   'ai.themeBackupTitle': 'Theme Created — Save Source & Data to GitHub',
-  'ai.themeBackupDesc':
-      'Your custom theme "{name}" is ready. Back up its theme source files and your site data to GitHub so your design and content are safely preserved.',
+  'ai.themeBackupDesc': 'Your custom theme "{name}" is ready. Back up its theme source files and your site data to GitHub so your design and content are safely preserved.',
   'ai.themeBackupToGitHub': 'Back up Theme & Data to GitHub',
   'ai.themeBackupConnecting':
       'Backing up theme source and site data to GitHub...',
   'ai.themeBackupSuccess':
       'Backed up theme source and site data to GitHub ({repo}).',
-  'ai.themeConnectGitHubPrompt':
-      'Enter your GitHub username to back up your custom theme source and site data automatically.',
+  'ai.themeConnectGitHubPrompt': 'Enter your GitHub username to back up your custom theme source and site data automatically.',
   'ai.themeConnectAndBackup': 'Connect GitHub & Back Up',
   'ai.themeDownloadSourceZip': 'Download Theme Source (.zip)',
   'ai.themeSourceZipReady': 'Theme source ZIP downloaded.',
   'ai.themeBackupDone': 'Done',
   'ai.pageDialogTitle': 'Create Page with AI',
-  'ai.pageDialogSubtitle':
-      'Describe the page topic and sections. Gemini will build a complete ContentV2 page with blocks.',
-  'ai.pagePromptHint':
-      'e.g. An About & Studio Process page with an introduction, visual story, and link to our portfolio collection',
+  'ai.pageDialogSubtitle': 'Describe the page topic and sections. Gemini will build a complete ContentV2 page with blocks.',
+  'ai.pagePromptHint': 'e.g. An About & Studio Process page with an introduction, visual story, and link to our portfolio collection',
   'ai.pageGenerateImages': 'Also generate AI illustrations for image sections',
   'ai.pageGenerating': 'Crafting page structure and blocks...',
   'ai.pageSuccess': 'Page "{title}" created!',
   'ai.collectionDialogTitle': 'Create or Import Collections with AI',
   'ai.collectionModeCreate': 'Describe New Collection(s)',
   'ai.collectionModeImport': 'Import Raw Data (JSON / CSV / Text)',
-  'ai.collectionPromptHint':
-      'e.g. Create an Exhibitions collection with 4 recent shows and a Press Articles collection with 3 reviews',
+  'ai.collectionPromptHint': 'e.g. Create an Exhibitions collection with 4 recent shows and a Press Articles collection with 3 reviews',
   'ai.collectionImportHint':
       'Paste JSON, CSV, Markdown list, or unstructured notes here...',
   'ai.collectionGenerateImages': 'Generate cover artwork for items',
@@ -533,8 +500,7 @@ const Map<String, String> enStrings = {
       'Added {collections} collection(s) and {items} item(s).',
   'ai.helpGlobalTooltip': 'Guide & AI Help',
   'ai.helpGlobalTitle': 'Asan Studio Guide & AI Assistant',
-  'ai.helpGlobalDescription':
-      'Read the complete step-by-step guide below or ask AI anything about building pages, collections, themes, previewing offline, or publishing.',
+  'ai.helpGlobalDescription': 'Read the complete step-by-step guide below or ask AI anything about building pages, collections, themes, previewing offline, or publishing.',
   'help.completeGuideTitle': 'Complete Asan Studio Guide',
   'ai.helpAskTitle': 'Ask AI Assistant',
   'ai.helpAskHint': 'Ask a question about Asan Studio...',
@@ -555,8 +521,7 @@ const Map<String, String> enStrings = {
   'val.galleryListUnsupported':
       'For image galleries, choose Grid or Masonry layout.',
   'val.collectionMissing': 'Collection for this item was not found.',
-  'val.itemSlugInvalid':
-      'Item slug may only contain lowercase English letters, digits, and hyphens.',
+  'val.itemSlugInvalid': 'Item slug may only contain lowercase English letters, digits, and hyphens.',
   'val.itemTitleRequired': 'Please enter a title for this item.',
   'val.galleryImageRequired':
       'Add at least one image before publishing a gallery item.',
@@ -571,40 +536,32 @@ const Map<String, String> enStrings = {
   'val.recordLangInvalid': 'Invalid language tag: {tag}.',
   'val.recordLangNotEnabled':
       'Language {language} is not an enabled content language.',
-  'val.itemCollectionLangMismatch':
-      'Item language {itemLanguage} does not match its collection language {collectionLanguage}.',
+  'val.itemCollectionLangMismatch': 'Item language {itemLanguage} does not match its collection language {collectionLanguage}.',
   'val.duplicateVariant':
       'Duplicate variant for translation group {group} in language {language}.',
   'val.slugCollidesLangPrefix':
       'Slug {slug} collides with a content language prefix.',
   'settings.contentLangsTitle': 'Content Languages',
-  'settings.contentLangsSubtitle':
-      'Choose the default language and the languages this site can contain. Existing content keeps its current addresses.',
+  'settings.contentLangsSubtitle': 'Choose the default language and the languages this site can contain. Existing content keeps its current addresses.',
   'settings.defaultContentLang': 'Default Content Language',
   'settings.enabledContentLangs': 'Enabled Content Languages',
   'settings.contentLangDisableBlockedDefault':
       'The default content language must stay enabled.',
-  'settings.contentLangDisableBlockedRecords':
-      'Cannot disable {language}: {count} content record(s) still use this language. Delete those records first.',
-  'settings.contentLangsHint':
-      'Only languages from the app registry can be selected here (v1). Custom language tags are not supported yet.',
+  'settings.contentLangDisableBlockedRecords': 'Cannot disable {language}: {count} content record(s) still use this language. Delete those records first.',
+  'settings.contentLangsHint': 'Only languages from the app registry can be selected here (v1). Custom language tags are not supported yet.',
   'contentLang.editingLabel': 'Editing Language',
   'contentLang.missingBadge': 'Missing translation: {language}',
   'contentLang.createTranslation': 'Create Translation',
   'migration.reviewButton': 'Review legacy translations ({count})',
-  'migration.reviewHint':
-      'Imported content from before language tagging may contain unlinked translated copies (such as Persian pages at /about-fa/). Review the proposed pairs to link them properly.',
+  'migration.reviewHint': 'Imported content from before language tagging may contain unlinked translated copies (such as Persian pages at /about-fa/). Review the proposed pairs to link them properly.',
   'migration.dialogTitle': 'Link legacy translations',
-  'migration.dialogDesc':
-      'Each pair below looks like two copies of the same content in different languages, imported before languages were tracked. Linking tags the suffixed copy with its language and joins it to the other copy. Linked records move to language-prefixed addresses (for example /about-fa/ becomes /fa/about/); old suffixed addresses will stop working and no redirects are created for them.',
+  'migration.dialogDesc': 'Each pair below looks like two copies of the same content in different languages, imported before languages were tracked. Linking tags the suffixed copy with its language and joins it to the other copy. Linked records move to language-prefixed addresses (for example /about-fa/ becomes /fa/about/); old suffixed addresses will stop working and no redirects are created for them.',
   'migration.ambiguousBadge': 'Needs review',
-  'migration.ambiguousHint':
-      'This pairing is not certain. Only check it if you are sure these records are translations of each other.',
+  'migration.ambiguousHint': 'This pairing is not certain. Only check it if you are sure these records are translations of each other.',
   'migration.applyButton': 'Link selected ({count})',
   'migration.applyFailed': 'Nothing was changed. {error}',
   'migration.appliedSuccess': 'Linked {count} legacy translation pair(s).',
-  'migration.collectionLangMismatch':
-      'A linked item has no collection in its language. Link the matching collection pair as well, then try again.',
+  'migration.collectionLangMismatch': 'A linked item has no collection in its language. Link the matching collection pair as well, then try again.',
   'migration.logApplied': 'Linked legacy translations ({count})',
   'msg.savedLocal': 'Changes saved to this device.',
   'msg.noExampleDataInRepo':
@@ -681,8 +638,7 @@ const Map<String, String> enStrings = {
   'pages.countSubtitle': '{count} pages in site structure',
   'pages.emptyTitle': 'No pages created yet',
   'pages.slugHelpTitle': 'URL Slug Guide',
-  'pages.slugHelpDesc':
-      'Use lowercase English letters, numbers, and hyphens to form the page URL (e.g. about-us).',
+  'pages.slugHelpDesc': 'Use lowercase English letters, numbers, and hyphens to form the page URL (e.g. about-us).',
   'pageEditor.editFallbackTitle': 'Edit Page',
   'pageEditor.notFoundDesc': 'This page may have been deleted or moved.',
   'pageEditor.detailsSubtitle':
@@ -690,8 +646,7 @@ const Map<String, String> enStrings = {
   'pageEditor.draftHint': 'When disabled, this page stays as a draft.',
   'pageEditor.urlSeoHeader': 'URL & SEO Settings',
   'pageEditor.metaDescHelpTitle': 'Meta Description',
-  'pageEditor.metaDescHelpDesc':
-      'Short summary for search engines and link previews; generated automatically if left blank.',
+  'pageEditor.metaDescHelpDesc': 'Short summary for search engines and link previews; generated automatically if left blank.',
   'pageEditor.addBlockBtn': 'Add Block',
   'pageEditor.emptyBlocksTitle': 'This page has no blocks yet',
   'pageEditor.emptyBlocksDesc':
@@ -707,11 +662,9 @@ const Map<String, String> enStrings = {
   'collections.createSubtitle':
       'Choose the collection type and how items are laid out on your site.',
   'collections.detailsTitle': 'Collection Details',
-  'collections.slugAutoHelp':
-      'If left blank, the URL slug is generated automatically from the collection name.',
+  'collections.slugAutoHelp': 'If left blank, the URL slug is generated automatically from the collection name.',
   'collections.kindHelpTitle': 'Collection Type Guide',
-  'collections.kindHelpDesc':
-      'Content collections fit articles, works, and notes with rich text and cover images. Gallery collections are optimized for photo grids or masonry layouts.',
+  'collections.kindHelpDesc': 'Content collections fit articles, works, and notes with rich text and cover images. Gallery collections are optimized for photo grids or masonry layouts.',
   'collections.notFoundDesc': 'This collection may have been deleted.',
   'collections.emptyItemsTitle': 'No items in "{name}" yet',
   'collections.emptyItemsDesc':
@@ -729,8 +682,7 @@ const Map<String, String> enStrings = {
   'collections.tagSuggestions': 'Suggestions from other collections:',
   'collections.fieldsSubtitle':
       'Fields filled out for each item in this collection.',
-  'collections.fieldsHelpDesc':
-      'Text (plain or rich), link, tag, and gallery fields define the item editor structure for this collection.',
+  'collections.fieldsHelpDesc': 'Text (plain or rich), link, tag, and gallery fields define the item editor structure for this collection.',
   'collections.noFieldsYet': 'No custom fields defined yet.',
   'collections.deleteField': 'Delete field',
   'collections.textFormatLabel': 'Text Format',
@@ -755,8 +707,7 @@ const Map<String, String> enStrings = {
   'settings.appearanceFooter':
       'Appearance preference is saved locally on this device.',
   'settings.langCodeHelpTitle': 'Language Code Guide',
-  'settings.langCodeHelpDesc':
-      'Two-letter standard HTML language code (e.g. en for English, fa for Persian) added to your exported website.',
+  'settings.langCodeHelpDesc': 'Two-letter standard HTML language code (e.g. en for English, fa for Persian) added to your exported website.',
   'preview.subtitleWithTheme':
       'Live Hugo output ({theme}); inspect pages and routes offline.',
   'preview.viewportDesktop': 'Desktop view',
@@ -772,17 +723,14 @@ const Map<String, String> enStrings = {
   'publish.cfProjectHint': 'my-site (lowercase letters, digits, hyphens)',
   'publish.cfTokenGuideTitle':
       'Cloudflare API Token Guide (domain-independent)',
-  'publish.cfTokenStep1':
-      '1. On the API Tokens page, click "Create Token" then "Create Custom Token".',
-  'publish.cfTokenStep2':
-      '2. Add two permissions: Account -> Cloudflare Pages -> Edit and Account -> Account Settings -> Read.',
+  'publish.cfTokenStep1': '1. On the API Tokens page, click "Create Token" then "Create Custom Token".',
+  'publish.cfTokenStep2': '2. Add two permissions: Account -> Cloudflare Pages -> Edit and Account -> Account Settings -> Read.',
   'publish.cfTokenStep3':
       '3. Copy the generated token and paste it in the field above.',
   'publish.cfCreateTokenLink': 'Create Token in Cloudflare',
   'publish.cfLiveUrlLabel': 'Live Site URL on Cloudflare Pages',
   'publish.cfPendingTitle': 'Project ready to create: {name}',
-  'publish.cfPendingDesc':
-      'On first publish, the Cloudflare project is created and its live URL appears right here.',
+  'publish.cfPendingDesc': 'On first publish, the Cloudflare project is created and its live URL appears right here.',
   'publish.cfTokenRequired': 'Please enter your Cloudflare API token.',
   'publish.cfTokenHint': 'Cloudflare API Token',
   'publish.advancedOptions': 'Advanced Options',
@@ -797,23 +745,19 @@ const Map<String, String> enStrings = {
   'publish.ghLiveUrlLabel': 'Live Site URL on GitHub Pages',
   'publish.ghPendingTitle':
       'Repository ready to create: {target} (branch: {branch})',
-  'publish.ghPendingDesc':
-      'On first publish, the repository and GitHub Pages are created automatically and the live URL appears here.',
-  'publish.arvanSubtitle':
-      'Incremental static upload to ArvanCloud Object Storage with static website hosting',
+  'publish.ghPendingDesc': 'On first publish, the repository and GitHub Pages are created automatically and the live URL appears here.',
+  'publish.arvanSubtitle': 'Incremental static upload to ArvanCloud Object Storage with static website hosting',
   'publish.arvanConnectedKey': 'Connected key: {key}',
   'publish.arvanKeysRequired':
       'ArvanCloud Access Key and Secret Key are required.',
   'publish.arvanGuideTitle': 'ArvanCloud Keys Guide',
   'publish.arvanStep1': '1. Open the ArvanCloud Object Storage dashboard.',
-  'publish.arvanStep2':
-      '2. Create an Access Key and Secret Key under Access Keys and enter them above.',
+  'publish.arvanStep2': '2. Create an Access Key and Secret Key under Access Keys and enter them above.',
   'publish.arvanPanelLink': 'Open ArvanCloud Panel',
   'publish.arvanCustomRegion': 'Custom Endpoint URL',
   'publish.arvanLiveUrlLabel': 'Live Site URL on ArvanCloud',
   'publish.arvanPendingTitle': 'Bucket ready to create: {bucket} ({endpoint})',
-  'publish.arvanPendingDesc':
-      'On first publish, the bucket and static web hosting are configured automatically.',
+  'publish.arvanPendingDesc': 'On first publish, the bucket and static web hosting are configured automatically.',
   'publish.ftpSubtitle':
       'Direct incremental sync with shared hosting or private servers',
   'publish.ftpConfiguredServer': 'Active server: {host}:{port} ({path})',
@@ -828,10 +772,8 @@ const Map<String, String> enStrings = {
   'publish.backupAfterPublishTitle': 'Private GitHub Backup',
   'publish.backupAfterPublishSuccess':
       'Project snapshot backed up to {repo} after publishing.',
-  'publish.backupAfterPublishUnchanged':
-      'Project snapshot unchanged since the last successful backup; no additional files were written.',
-  'publish.backupAfterPublishFailed':
-      'The site was published, but the private GitHub backup did not complete. Fix the problem below and retry only the backup — the site will not be published again.',
+  'publish.backupAfterPublishUnchanged': 'Project snapshot unchanged since the last successful backup; no additional files were written.',
+  'publish.backupAfterPublishFailed': 'The site was published, but the private GitHub backup did not complete. Fix the problem below and retry only the backup — the site will not be published again.',
   'publish.backupRetryBtn': 'Retry Backup Only',
   'publish.statTotal': 'Total files: {count}',
   'publish.statUploaded': 'Uploaded: {count}',
@@ -853,26 +795,20 @@ const Map<String, String> enStrings = {
   'publish.ghCreateRepoNameLabel': 'Repository Name',
   'publish.ghCreateRepoPrivateLabel': 'Private repository',
   'publish.ghCreateRepoSubmit': 'Create & Select',
-  'publish.ghOAuthNotConfiguredHint':
-      'To enable 1-click GitHub Sign-In on this server, set GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET with this Authorization callback URL:',
-  'publish.ghPublicUsernameReadOnlyNote':
-      'Connected with public username only — you can browse public repos. Sign in with GitHub or use an Access Token to access private repos and publish directly.',
+  'publish.ghOAuthNotConfiguredHint': 'To enable 1-click GitHub Sign-In on this server, set GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET with this Authorization callback URL:',
+  'publish.ghPublicUsernameReadOnlyNote': 'Connected with public username only — you can browse public repos. Sign in with GitHub or use an Access Token to access private repos and publish directly.',
 
   // AI Workflow Chat Intros & Actions
-  'ai.themeWorkflowIntro':
-      'Describe the visual style, colors, typography, and layout mood for your site theme. I will refine the spec with you before building.',
+  'ai.themeWorkflowIntro': 'Describe the visual style, colors, typography, and layout mood for your site theme. I will refine the spec with you before building.',
   'ai.buildThemeAction': 'Build & Apply Theme',
-  'ai.pageWorkflowIntro':
-      'Tell me the purpose of this page and what sections it needs. I will plan the layout and blocks with you.',
+  'ai.pageWorkflowIntro': 'Tell me the purpose of this page and what sections it needs. I will plan the layout and blocks with you.',
   'ai.buildPageAction': 'Create Page Now',
-  'ai.collectionWorkflowIntro':
-      'Describe the collections you want (e.g., Projects, Articles, Gallery) or paste raw JSON/CSV/notes when using Import mode.',
+  'ai.collectionWorkflowIntro': 'Describe the collections you want (e.g., Projects, Articles, Gallery) or paste raw JSON/CSV/notes when using Import mode.',
   'ai.buildCollectionAction': 'Create Collections',
 
   // AI-Studio-Style GitHub Connection & Push/Update/Pull Sync
   'github.syncSectionTitle': 'GitHub Source & Data Sync',
-  'github.syncSectionSubtitle':
-      'Push your theme source and site data to GitHub, commit updates, or pull remote changes anytime.',
+  'github.syncSectionSubtitle': 'Push your theme source and site data to GitHub, commit updates, or pull remote changes anytime.',
   'github.syncBranchLabel': 'Source Sync Branch',
   'github.commitMsgLabel': 'Commit Message (optional)',
   'github.commitMsgHint': 'Update theme source & site data via Asan Studio',
@@ -887,35 +823,30 @@ const Map<String, String> enStrings = {
   'github.lastCommitInfo': 'Latest commit on {branch}: {msg}',
   'github.createPrivateRepoOnPush': 'Create as private repository if new',
   'github.pullConfirmTitle': 'Pull Changes from GitHub?',
-  'github.pullConfirmDesc':
-      'This fetches the latest theme source and site content from {repo} ({branch}) and updates your local studio.',
+  'github.pullConfirmDesc': 'This fetches the latest theme source and site content from {repo} ({branch}) and updates your local studio.',
   'github.pullConfirmAction': 'Pull & Apply',
   'github.pullSuccess':
       'Pulled latest theme source & site data from {repo} ({branch}).',
-  'github.pullEmptyError':
-      'No Asan Studio theme or backup data found in the selected GitHub branch.',
+  'github.pullEmptyError': 'No Asan Studio theme or backup data found in the selected GitHub branch.',
   'github.createTokenLink': 'Create GitHub Token (pre-filled scopes)',
   'github.copyCallbackUrl': 'Copy Callback URL',
   'github.callbackCopied': 'Callback URL copied.',
   'github.openRepoLink': 'Open on GitHub',
-  'github.syncPushPullHint':
-      'Sign in with GitHub or connect an Access Token to push updates, pull changes, and publish private or public repositories.',
+  'github.syncPushPullHint': 'Sign in with GitHub or connect an Access Token to push updates, pull changes, and publish private or public repositories.',
   'github.includesBothHint':
       'Includes active theme ({theme}) + pages, collections & media.',
   'github.tabPush': 'Push / Update',
   'github.tabPull': 'Pull Changes',
   'github.panelTitle': 'GitHub sync',
   'github.signInHeading': 'Sign in to GitHub',
-  'github.signInBody':
-      'Signing in to GitHub gives you organized storage for your themes and site data, seamless syncing, and one-click publishing to GitHub Pages.',
+  'github.signInBody': 'Signing in to GitHub gives you organized storage for your themes and site data, seamless syncing, and one-click publishing to GitHub Pages.',
   'github.signInContinueBtn': 'Sign in to GitHub to continue',
   'github.grantAccessBtn': 'Grant access to repositories',
   'github.manageAccessBtn': 'Manage repository access',
   'github.accountLabel': 'GitHub account',
   'github.switchAccount': 'Switch account',
   'github.repositoriesLabel': 'Repository',
-  'github.backupDestinationHint':
-      'Choose a repository for backups. Backup requires a private repository where your account has write access.',
+  'github.backupDestinationHint': 'Choose a repository for backups. Backup requires a private repository where your account has write access.',
   'github.backupViaSettingsBtn': 'Configure private backup in Settings',
   'github.newRepoNameLabel': 'New repository name',
   'github.createRepoBtn': 'Create Repository',
@@ -923,8 +854,7 @@ const Map<String, String> enStrings = {
   'github.bidirectionalNote':
       'Changes from Asan Studio will be synced to GitHub, and vice versa.',
   'github.manualOAuthTitle': 'Complete GitHub Sign-In',
-  'github.manualOAuthDesc':
-      'If you approved GitHub access in your browser but did not return automatically, paste the callback link below:',
+  'github.manualOAuthDesc': 'If you approved GitHub access in your browser but did not return automatically, paste the callback link below:',
   'github.manualOAuthLabel': 'GitHub Callback Link',
   'github.manualOAuthBtn': 'Complete Sign-In',
   'github.deviceTitle': 'Connect GitHub',
@@ -933,8 +863,7 @@ const Map<String, String> enStrings = {
   'github.copyDeviceCode': 'Copy code',
   'github.deviceCodeCopied': 'GitHub verification code copied.',
   'github.openVerificationPage': 'Open GitHub',
-  'github.deviceLaunchFailed':
-      'Could not open GitHub. Copy the code and open the verification page manually.',
+  'github.deviceLaunchFailed': 'Could not open GitHub. Copy the code and open the verification page manually.',
   'github.repoCreatedMsg': 'Repository "{repo}" created and selected.',
   'githubSource.createTitle': 'Create new source',
   'githubSource.selectedSummary': 'Selected: {repo} · default branch {branch}',
@@ -943,20 +872,12 @@ const Map<String, String> enStrings = {
       'No private repository with write access found. Create one below.',
   'githubSource.createFailed': 'Failed to create repository.',
   'githubSource.themeSourceBadge': 'Theme source',
-  'githubSource.backupEmpty':
-      'No repositories found for this account. Create a private repository below to back up your site.',
-  'githubSource.backupRepoUnusable':
-      '"{repo}" cannot be used for backup. Choose a private repository where you have write access, or create one below.',
-  'githubSource.repoScopeWarning':
-      'The GitHub OAuth App did not receive the repo scope. Public repositories remain available, but private repositories may be missing. Reconnect and approve repository access.',
-  'githubSource.ssoWarning':
-      'GitHub reports organization SSO restrictions. Some organization repositories may be missing until SSO access is authorized.',
-  'githubSource.appPendingOrgApprovalWarning':
-      'If your organization requires approval, ask an owner to approve Asan Studio on GitHub. Then return and refresh the list.',
-  'githubSource.appNotInstalledWarning':
-      'On GitHub, choose your personal account or organization. Choose “All repositories” for all current and future repositories, or “Only select repositories” to pick specific ones. Approve the installation, then return and refresh the list. Organizations may require owner approval.',
-  'githubSource.appInstallationUnverifiedWarning':
-      'We couldn’t check repository access on GitHub. Check that Asan Studio is installed for the right account, then refresh the list.',
-  'githubSource.appRepositoryAccessWarning':
-      'Check access for the right account or organization on GitHub. Choose “All repositories” or pick the ones you need under “Only select repositories”. Save changes, then return and refresh the list.',
+  'githubSource.backupEmpty': 'No repositories found for this account. Create a private repository below to back up your site.',
+  'githubSource.backupRepoUnusable': '"{repo}" cannot be used for backup. Choose a private repository where you have write access, or create one below.',
+  'githubSource.repoScopeWarning': 'The GitHub OAuth App did not receive the repo scope. Public repositories remain available, but private repositories may be missing. Reconnect and approve repository access.',
+  'githubSource.ssoWarning': 'GitHub reports organization SSO restrictions. Some organization repositories may be missing until SSO access is authorized.',
+  'githubSource.appPendingOrgApprovalWarning': 'If your organization requires approval, ask an owner to approve Asan Studio on GitHub. Then return and refresh the list.',
+  'githubSource.appNotInstalledWarning': 'On GitHub, choose your personal account or organization. Choose “All repositories” for all current and future repositories, or “Only select repositories” to pick specific ones. Approve the installation, then return and refresh the list. Organizations may require owner approval.',
+  'githubSource.appInstallationUnverifiedWarning': 'We couldn’t check repository access on GitHub. Check that Asan Studio is installed for the right account, then refresh the list.',
+  'githubSource.appRepositoryAccessWarning': 'Check access for the right account or organization on GitHub. Choose “All repositories” or pick the ones you need under “Only select repositories”. Save changes, then return and refresh the list.',
 };

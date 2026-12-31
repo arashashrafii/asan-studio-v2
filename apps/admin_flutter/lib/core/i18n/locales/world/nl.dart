@@ -378,6 +378,10 @@ const Map<String, String> nlStrings = {
   'themeImport.starterDemoTitle': 'Laad ook de AsanStarter-demoinhoud?',
   'themeImport.starterDemoDesc':
       'Dit is het officiële AsanStarter-thema. U kunt alleen het thema importeren, of ook de demoinhoud laden (homepage-hero, pagina’s, Sample Projects en afbeeldingen) precies zoals op de openbare demosite. Het laden van demoinhoud vervangt uw huidige site-inhoud.',
+  'themeImport.repositoryContentOptIn':
+      'Ook repository-inhoud importeren (huidige site vervangen)',
+  'themeImport.repositoryContentTitle': 'Volledige repositorysite importeren?',
+  'themeImport.repositoryContentDesc': 'Gevalideerde inhoud en afbeeldingen van de gekozen versie vervangen pagina’s, collecties en instellingen. Lokale media blijven behouden; conflicten worden geweigerd.',
   'themeImport.themeOnlyBtn': 'Alleen thema importeren',
   'themeImport.withDemoBtn': 'Thema + demoinhoud importeren',
   'preview.title': 'Sitevoorbeeld',

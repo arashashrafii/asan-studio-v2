@@ -362,6 +362,10 @@ const Map<String, String> jaStrings = {
   'themeImport.starterDemoTitle': 'AsanStarter のデモ コンテンツも読み込みますか？',
   'themeImport.starterDemoDesc':
       'これは公式 AsanStarter テーマです。テーマのみをインポートすることも、公開デモサイトとまったく同じデモ コンテンツ（ホームのヒーロー、ページ、サンプル プロジェクト、画像）も読み込むこともできます。デモ コンテンツを読み込むと、現在のサイト コンテンツが置き換わります。',
+  'themeImport.repositoryContentOptIn': 'リポジトリのサイト内容もインポートする（現在のサイトを置換）',
+  'themeImport.repositoryContentTitle': 'リポジトリのサイト全体をインポートしますか？',
+  'themeImport.repositoryContentDesc':
+      '選択した版の検証済みコンテンツと画像でページ、コレクション、設定を置換します。ローカルメディアを保持し、競合は拒否します。',
   'themeImport.themeOnlyBtn': 'テーマのみをインポート',
   'themeImport.withDemoBtn': 'テーマ＋デモ コンテンツをインポート',
   // Preview & Hugo Diagnostics

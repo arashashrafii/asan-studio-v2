@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
+
 import '../core/interfaces/studio_interfaces.dart';
 import '../models/content_v2.dart';
 import 'bundled_sample_assets.dart';
+import 'offline_store.dart';
 
 class SavedOfflineMedia {
   final String src;
@@ -30,6 +33,7 @@ class OfflineMediaService extends ChangeNotifier {
   final OfflineMediaStorage _store;
   final Map<String, String> _dataUrlMap = {};
   final Map<String, Uint8List> _bytesCache = {};
+
   /// Theme-static assets (`/images/...`, `/favicon.svg`, ...) resolved from
   /// the selected theme's `static/` files, keyed by site src. These are not
   /// CMS user media (`/media/...`); they ship with the theme bundle.
@@ -44,9 +48,15 @@ class OfflineMediaService extends ChangeNotifier {
     _hydrated = true;
     final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
     _bundledAssets = manifest.listAssets().toSet();
-    unawaited(prepareBundledSampleAssets(
-      _bundledAssets.where((key) => key.startsWith('assets/sample') || key.startsWith('assets/themes/')),
-    ));
+    unawaited(
+      prepareBundledSampleAssets(
+        _bundledAssets.where(
+          (key) =>
+              key.startsWith('assets/sample') ||
+              key.startsWith('assets/themes/'),
+        ),
+      ),
+    );
     final loaded = await _store.readOfflineMediaMap();
     if (loaded.isNotEmpty) {
       _dataUrlMap.addAll(loaded);
@@ -57,7 +67,9 @@ class OfflineMediaService extends ChangeNotifier {
   String resolveSrc(String src, {String serverBaseUrl = ''}) {
     final cached = _dataUrlMap[src];
     if (cached != null) return cached;
-    if (src.startsWith('data:') || src.startsWith('http://') || src.startsWith('https://')) {
+    if (src.startsWith('data:') ||
+        src.startsWith('http://') ||
+        src.startsWith('https://')) {
       return src;
     }
     if (serverBaseUrl.trim().isNotEmpty && src.startsWith('/')) {
@@ -130,9 +142,7 @@ class OfflineMediaService extends ChangeNotifier {
   Future<SavedOfflineMedia> saveOfflineMedia(Uint8List rawBytes) async {
     final decoded = img.decodeImage(rawBytes);
     if (decoded == null) {
-      throw Exception(
-        'Only valid JPEG, PNG, or WebP images are supported.',
-      );
+      throw Exception('Only valid JPEG, PNG, or WebP images are supported.');
     }
 
     const maxDim = 2000;
@@ -163,14 +173,22 @@ class OfflineMediaService extends ChangeNotifier {
     final dataUrl = 'data:$mime;base64,${base64Encode(encodedBytes)}';
 
     final next = {..._dataUrlMap, src: dataUrl};
-    if (kIsWeb) {
+    if (_store is OfflineStore) {
+      final committed = await (_store as OfflineStore).mergeOfflineMediaMap({
+        src: dataUrl,
+      });
+      _dataUrlMap.addAll(committed);
+      _bytesCache[src] = encodedBytes;
+    } else if (kIsWeb) {
       await _store.writeOfflineMediaMap(next);
       _dataUrlMap[src] = dataUrl;
       _bytesCache[src] = encodedBytes;
     } else {
       _dataUrlMap[src] = dataUrl;
       _bytesCache[src] = encodedBytes;
-      try { await _store.writeOfflineMediaMap(_dataUrlMap); } catch (_) {}
+      try {
+        await _store.writeOfflineMediaMap(_dataUrlMap);
+      } catch (_) {}
     }
     notifyListeners();
 
@@ -194,25 +212,33 @@ class OfflineMediaService extends ChangeNotifier {
     notifyListeners();
   }
 
-
   Set<String> get bundledAssets => Set<String>.unmodifiable(_bundledAssets);
 
   Future<void> importMediaMap(Map<String, dynamic>? map) async {
     if (map == null || map.isEmpty) return;
-    var changed = false;
+    final additions = <String, String>{};
     map.forEach((key, value) {
       if (value is String &&
-          RegExp(r'^/media/[a-f0-9-]+\.(webp|png|jpe?g)$').hasMatch(key)) {
-        _dataUrlMap[key] = value;
-        _bytesCache.remove(key);
-        changed = true;
-      }
+          RegExp(r'^/media/[a-f0-9-]+\.(webp|png|jpe?g)$').hasMatch(key))
+        additions[key] = value;
     });
-    if (changed) {
-      try {
-        await _store.writeOfflineMediaMap(_dataUrlMap);
-      } catch (_) {}
-      notifyListeners();
+    if (additions.isEmpty) return;
+    if (_store is OfflineStore) {
+      final committed = await (_store as OfflineStore).mergeOfflineMediaMap(
+        additions,
+      );
+      _dataUrlMap.addAll(committed);
+      for (final key in additions.keys) {
+        _bytesCache.remove(key);
+      }
+    } else {
+      final next = {..._dataUrlMap, ...additions};
+      await _store.writeOfflineMediaMap(next);
+      _dataUrlMap.addAll(additions);
+      for (final key in additions.keys) {
+        _bytesCache.remove(key);
+      }
     }
+    notifyListeners();
   }
 }

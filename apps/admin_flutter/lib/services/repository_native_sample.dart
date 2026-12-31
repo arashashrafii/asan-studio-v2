@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:image/image.dart' as img;
+
 /// Source-specific native ContentV2 sample from the exact fetched repository
 /// snapshot. This does not change or substitute the canonical bundled Artist
 /// sample. It never reads the network or executes repository content.
@@ -157,7 +159,7 @@ class RepositoryNativeSample {
       final bytes = files[rel] ?? files['static/$rel'];
       if (bytes == null || bytes.isEmpty)
         throw const FormatException('Referenced sample media is missing.');
-      final mime = _mime(bytes);
+      final mime = validateImage(bytes);
       if (mime == null)
         throw const FormatException(
           'Referenced sample media is not a supported image.',
@@ -167,7 +169,32 @@ class RepositoryNativeSample {
     return RepositoryNativeSample(path, data, media);
   }
 
-  static String? _mime(Uint8List bytes) {
+  /// Decode the image fully instead of trusting magic headers. A malformed
+  /// payload must fail before any content or storage changes. Keep a finite
+  /// per-image pixel budget to avoid browser exhaustion on hostile inputs.
+  static String? validateImage(Uint8List bytes) {
+    final mime = _headerMime(bytes);
+    if (mime == null) return null;
+    try {
+      final decoder = img.findDecoderForData(bytes);
+      final info = decoder?.startDecode(bytes);
+      const maxPixels = 32 * 1024 * 1024;
+      if (info == null ||
+          info.width <= 0 ||
+          info.height <= 0 ||
+          info.width * info.height * (info.numFrames < 1 ? 1 : info.numFrames) >
+              maxPixels)
+        return null;
+      final decoded = decoder!.decode(bytes);
+      if (decoded == null || decoded.width <= 0 || decoded.height <= 0)
+        return null;
+      return mime;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static String? _headerMime(Uint8List bytes) {
     bool starts(List<int> prefix, [int offset = 0]) =>
         bytes.length >= offset + prefix.length &&
         List.generate(

@@ -364,6 +364,11 @@ const Map<String, String> thStrings = {
   'themeImport.starterDemoTitle': 'โหลดเนื้อหาสาธิต AsanStarter ด้วยหรือไม่?',
   'themeImport.starterDemoDesc':
       'นี่คือธีม AsanStarter อย่างเป็นทางการ คุณสามารถนำเข้าเฉพาะธีม หรือโหลดเนื้อหาสาธิตของมันด้วย (hero หน้าแรก หน้า Sample Projects และรูปภาพ) เหมือนกับเว็บไซต์สาธิตสาธารณะทุกประการ การโหลดเนื้อหาสาธิตจะแทนที่เนื้อหาเว็บไซต์ปัจจุบันของคุณ',
+  'themeImport.repositoryContentOptIn':
+      'นำเข้าเนื้อหาเว็บไซต์จากที่เก็บด้วย (แทนที่เว็บไซต์ปัจจุบัน)',
+  'themeImport.repositoryContentTitle':
+      'นำเข้าเว็บไซต์ทั้งหมดจากที่เก็บหรือไม่',
+  'themeImport.repositoryContentDesc': 'เนื้อหาและรูปภาพที่ตรวจสอบแล้วจากรุ่นที่เลือกจะแทนที่หน้า คอลเลกชัน และการตั้งค่า เก็บสื่อในเครื่องไว้และปฏิเสธข้อมูลที่ขัดแย้งกัน',
   'themeImport.themeOnlyBtn': 'นำเข้าเฉพาะธีม',
   'themeImport.withDemoBtn': 'นำเข้าธีม + เนื้อหาสาธิต',
   'preview.title': 'ตัวอย่างเว็บไซต์',

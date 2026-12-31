@@ -10,7 +10,10 @@ class MediaReferenceCollector {
   MediaReferenceCollector._();
 
   /// Collects all local asset source paths referenced across published content.
-  static Set<String> collectReferencedMedia(ContentV2 data) {
+  static Set<String> collectReferencedMedia(
+    ContentV2 data, {
+    bool includeUnpublished = false,
+  }) {
     final srcs = <String>{};
 
     void addSrc(String? src) {
@@ -45,7 +48,9 @@ class MediaReferenceCollector {
       }
     }
 
-    for (final page in data.pages.where((p) => p.published)) {
+    for (final page in data.pages.where(
+      (p) => includeUnpublished || p.published,
+    )) {
       addSrc(page.heroImage?.src);
       for (final block in page.blocks) {
         if (block is RichTextPageBlock) {
@@ -60,10 +65,13 @@ class MediaReferenceCollector {
       }
     }
 
-    for (final item in data.items.where((i) => i.published)) {
+    for (final item in data.items.where(
+      (i) => includeUnpublished || i.published,
+    )) {
       addSrc(item.coverImage?.src);
-      final collection =
-          data.collections.where((c) => c.id == item.collectionId).firstOrNull;
+      final collection = data.collections
+          .where((c) => c.id == item.collectionId)
+          .firstOrNull;
       if (collection == null) continue;
       for (final field in collection.fields) {
         final raw = item.values[field.id];

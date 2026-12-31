@@ -391,6 +391,10 @@ const Map<String, String> arStrings = {
   'themeImport.starterDemoTitle': 'تحميل محتوى AsanStarter التجريبي أيضاً؟',
   'themeImport.starterDemoDesc':
       'هذا هو قالب AsanStarter الرسمي. يمكنك استيراد القالب فقط، أو تحميل محتواه التجريبي أيضاً (الواجهة الرئيسية والصفحات والمشاريع التجريبية والصور) تماماً كما في الموقع التجريبي العام. سيؤدي تحميل المحتوى التجريبي إلى استبدال محتوى موقعك الحالي.',
+  'themeImport.repositoryContentOptIn':
+      'استيراد محتوى موقع المستودع أيضًا (استبدال الموقع الحالي)',
+  'themeImport.repositoryContentTitle': 'استيراد الموقع الكامل من المستودع؟',
+  'themeImport.repositoryContentDesc': 'سيتم استبدال الصفحات والمجموعات وإعدادات الموقع بالمحتوى والصور من الإصدار المحدد. تبقى الوسائط المحلية محفوظة، وترفض التعارضات.',
   'themeImport.themeOnlyBtn': 'استيراد القالب فقط',
   'themeImport.withDemoBtn': 'استيراد القالب + المحتوى التجريبي',
 

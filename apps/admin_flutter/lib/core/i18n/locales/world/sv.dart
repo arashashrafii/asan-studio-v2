@@ -377,6 +377,10 @@ const Map<String, String> svStrings = {
   'themeImport.starterDemoTitle': 'Ladda även AsanStarter-demoinnehållet?',
   'themeImport.starterDemoDesc':
       'Det här är det officiella AsanStarter-temat. Du kan importera endast temat, eller även ladda dess demoinnehåll (hem-hero, sidor, Sample Projects och bilder) precis som på den offentliga demosajten. Att ladda demoinnehåll ersätter ditt nuvarande webbplatsinnehåll.',
+  'themeImport.repositoryContentOptIn':
+      'Importera även innehållet från arkivet (ersätt nuvarande webbplats)',
+  'themeImport.repositoryContentTitle': 'Importera hela arkivets webbplats?',
+  'themeImport.repositoryContentDesc': 'Verifierat innehåll och bilder från vald version ersätter sidor, samlingar och inställningar. Lokala medier bevaras; konflikter avvisas.',
   'themeImport.themeOnlyBtn': 'Importera endast tema',
   'themeImport.withDemoBtn': 'Importera tema + demoinnehåll',
   'preview.title': 'Förhandsgranskning av webbplats',

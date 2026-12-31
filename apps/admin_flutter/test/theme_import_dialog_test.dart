@@ -74,19 +74,34 @@ String _b64(String content) => base64Encode(utf8.encode(content));
 
 /// Mocked GitHub API for a public theme repo: repo meta + tree + blobs.
 /// Records every request so tests can assert no auth header was sent.
-MockClient _publicRepoClient(List<http.Request> requests, {bool withSample = false}) {
+MockClient _publicRepoClient(
+  List<http.Request> requests, {
+  bool withSample = false,
+}) {
   final files = {
-    'theme.json':
-        '{"id":"public-theme","name":"Public Theme","version":"1.0.0","studioContractVersion":"1"}',
+    'theme.json': '{"id":"public-theme","name":"Public Theme","version":"1.0.0","studioContractVersion":"1"}',
     'hugo.toml': "baseURL = '/'\n",
     'layouts/index.html': '<html>Public Theme</html>',
-    if (withSample) 'data/fixture.json': jsonEncode({
-      'site': {'name': 'Synthetic repository', 'language': 'en'},
-      'pages': [{'id': 'a', 'slug': 'about', 'title': 'About fixture', 'published': true, 'blocks': []}],
-      'collections': [], 'items': [],
-    }),
+    if (withSample)
+      'data/fixture.json': jsonEncode({
+        'site': {'name': 'Synthetic repository', 'language': 'en'},
+        'pages': [
+          {
+            'id': 'a',
+            'slug': 'about',
+            'title': 'About fixture',
+            'published': true,
+            'blocks': [],
+          },
+        ],
+        'collections': [],
+        'items': [],
+      }),
   };
-  final shas = {for (final key in files.keys) key: 'sha-${files.keys.toList().indexOf(key)}'};
+  final shas = {
+    for (final key in files.keys)
+      key: 'sha-${files.keys.toList().indexOf(key)}',
+  };
   return MockClient((request) async {
     requests.add(request);
     final path = request.url.path;
@@ -97,7 +112,8 @@ MockClient _publicRepoClient(List<http.Request> requests, {bool withSample = fal
         headers: {'content-type': 'application/json'},
       );
     }
-    if (path == '/repos/public-owner/public-theme/git/trees/main' || path == '/repos/public-owner/public-theme/git/trees/exact-ref') {
+    if (path == '/repos/public-owner/public-theme/git/trees/main' ||
+        path == '/repos/public-owner/public-theme/git/trees/exact-ref') {
       return http.Response(
         jsonEncode({
           'tree': [
@@ -325,34 +341,62 @@ void main() {
     },
   );
 
-  testWidgets('nonstarter full-site import requires confirmation and uses the exact ref', (tester) async {
-    final requests = <http.Request>[];
-    final controller = await createController(oauthConfigured: false, gitHubClient: _publicRepoClient(requests, withSample: true));
-    await openImportDialog(tester, controller);
-    await tester.enterText(find.byKey(const ValueKey('github_import_repo_input')), 'public-owner/public-theme');
-    await tester.enterText(find.byKey(const ValueKey('github_import_branch_input')), 'exact-ref');
-    final optIn = find.byKey(const ValueKey('github_import_full_site_checkbox'));
-    expect(tester.widget<CheckboxListTile>(optIn).value, isFalse);
-    await tester.ensureVisible(optIn);
-    await tester.tap(optIn);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('github_import_submit_btn')));
-    await tester.pumpAndSettle();
-    expect(find.text('Import the full repository site?'), findsOneWidget);
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-    expect(controller.content!.site.name, 'Import Studio');
-    expect(requests.where((r) => r.url.path.contains('/git/trees/')), isEmpty);
-    await tester.tap(find.byKey(const ValueKey('github_import_submit_btn')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Import Theme + Demo Content'));
-    await tester.pumpAndSettle();
-    expect(controller.content!.site.name, 'Synthetic repository');
-    expect(controller.content!.pages.single.title, 'About fixture');
-    expect(controller.selectedTheme.bundleUrl, 'github://public-owner/public-theme@exact-ref');
-    expect(requests.where((r) => r.url.path.contains('/git/trees/')).map((r) => r.url.path), ['/repos/public-owner/public-theme/git/trees/exact-ref']);
-    expect((await controller.store.readOfflineContent())!.site.name, 'Synthetic repository');
-  });
+  testWidgets(
+    'nonstarter full-site import requires confirmation and uses the exact ref',
+    (tester) async {
+      final requests = <http.Request>[];
+      final controller = await createController(
+        oauthConfigured: false,
+        gitHubClient: _publicRepoClient(requests, withSample: true),
+      );
+      await openImportDialog(tester, controller);
+      await tester.enterText(
+        find.byKey(const ValueKey('github_import_repo_input')),
+        'public-owner/public-theme',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('github_import_branch_input')),
+        'exact-ref',
+      );
+      final optIn = find.byKey(
+        const ValueKey('github_import_full_site_checkbox'),
+      );
+      expect(tester.widget<CheckboxListTile>(optIn).value, isFalse);
+      await tester.ensureVisible(optIn);
+      await tester.tap(optIn);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('github_import_submit_btn')));
+      await tester.pumpAndSettle();
+      expect(find.text('Import the full repository site?'), findsOneWidget);
+      await tester.tap(find.text('Cancel').last);
+      await tester.pumpAndSettle();
+      expect(controller.content!.site.name, 'Import Studio');
+      expect(
+        requests.where((r) => r.url.path.contains('/git/trees/')),
+        isEmpty,
+      );
+      await tester.tap(find.byKey(const ValueKey('github_import_submit_btn')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Import Theme + Demo Content'));
+      await tester.pumpAndSettle();
+      expect(controller.content!.site.name, 'Synthetic repository');
+      expect(controller.content!.pages.single.title, 'About fixture');
+      expect(
+        controller.selectedTheme.bundleUrl,
+        'github://public-owner/public-theme@exact-ref',
+      );
+      expect(
+        requests
+            .where((r) => r.url.path.contains('/git/trees/'))
+            .map((r) => r.url.path),
+        ['/repos/public-owner/public-theme/git/trees/exact-ref'],
+      );
+      expect(
+        (await controller.store.readOfflineContent())!.site.name,
+        'Synthetic repository',
+      );
+    },
+  );
 
   testWidgets(
     'private repo without access shows localized actionable error, not raw API dump',

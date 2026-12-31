@@ -53,15 +53,19 @@ class IndexedDbLargeStringBackend implements LargeStringBackend {
   void _put(web.IDBObjectStore store, String key, String? value) {
     final prefix = _prefix(key);
     store.delete(web.IDBKeyRange.bound(prefix.toJS, '$prefix\uffff'.toJS));
+    final revision = web.window.crypto.randomUUID();
     if (value == null) {
       // Keep a small tombstone rather than exposing a stale legacy value.
-      store.put('deleted'.toJS, '${prefix}manifest'.toJS);
+      store.put('$revision|deleted'.toJS, '${prefix}manifest'.toJS);
       return;
     }
     final count = (value.length + chunkSize - 1) ~/ chunkSize;
     if (count > maximumChunks)
       throw StateError('Offline value exceeds the supported size.');
-    store.put('$count:${value.length}'.toJS, '${prefix}manifest'.toJS);
+    store.put(
+      '$revision|$count:${value.length}'.toJS,
+      '${prefix}manifest'.toJS,
+    );
     for (var index = 0; index < count; index++) {
       final start = index * chunkSize;
       final end = (start + chunkSize).clamp(start, value.length);
@@ -69,22 +73,23 @@ class IndexedDbLargeStringBackend implements LargeStringBackend {
     }
   }
 
-  Future<void> _change(
+  Future<bool> _change(
     Map<String, String?> values, {
-    String? ifAbsentKey,
+    Map<String, String?> expected = const {},
   }) async {
-    if (values.isEmpty) return;
+    if (values.isEmpty) return true;
     final db = await _open();
     try {
       final tx = db.transaction(storeName.toJS, 'readwrite');
-      final done = Completer<void>();
+      final done = Completer<bool>();
+      var applied = false;
       Object? failure;
       tx.oncomplete = (web.Event _) {
         if (done.isCompleted) return;
         if (failure != null) {
           done.completeError(failure!);
         } else {
-          done.complete();
+          done.complete(applied);
         }
       }.toJS;
       tx.onabort = (web.Event _) {
@@ -100,33 +105,58 @@ class IndexedDbLargeStringBackend implements LargeStringBackend {
       void putAll() {
         try {
           values.forEach((key, value) => _put(store, key, value));
+          applied = true;
         } catch (error) {
           failure = error;
           tx.abort();
         }
       }
 
-      if (ifAbsentKey == null) {
+      if (expected.isEmpty) {
         putAll();
       } else {
-        final existing = store.get('${_prefix(ifAbsentKey)}manifest'.toJS);
-        existing.onsuccess = (web.Event _) {
-          if (existing.result == null) putAll();
-        }.toJS;
+        var matched = true;
+        var remaining = expected.length;
+        for (final entry in expected.entries) {
+          final request = store.get('${_prefix(entry.key)}manifest'.toJS);
+          request.onsuccess = (web.Event _) {
+            try {
+              final actual = request.result == null
+                  ? null
+                  : (request.result as JSString).toDart;
+              if (actual != entry.value) matched = false;
+              remaining--;
+              if (remaining == 0 && matched) putAll();
+            } catch (error) {
+              failure = error;
+              tx.abort();
+            }
+          }.toJS;
+        }
       }
       // IndexedDB request errors abort by default. Do not consume the event or
       // report success until the transaction completes.
-      await done.future;
+      return await done.future;
     } finally {
       db.close();
     }
   }
 
   @override
-  Future<void> writeAll(Map<String, String?> values) => _change(values);
+  Future<void> writeAll(Map<String, String?> values) async {
+    await _change(values);
+  }
+
   @override
-  Future<void> migrateIfAbsent(String key, String value) =>
-      _change({key: value}, ifAbsentKey: key);
+  Future<void> migrateIfAbsent(String key, String value) async {
+    await _change({key: value}, expected: {key: null});
+  }
+
+  @override
+  Future<bool> compareAndWriteAll(
+    Map<String, String?> expectedRevisions,
+    Map<String, String?> values,
+  ) => _change(values, expected: expectedRevisions);
 
   @override
   Future<StoredString> read(String key) async {
@@ -157,11 +187,12 @@ class IndexedDbLargeStringBackend implements LargeStringBackend {
         if (manifest.result == null) return;
         try {
           final raw = (manifest.result as JSString).toDart;
-          if (raw == 'deleted') {
-            result = const StoredString.present(null);
+          final payload = raw.split('|').last;
+          if (payload == 'deleted') {
+            result = StoredString.present(null, revision: raw);
             return;
           }
-          final metadata = raw.split(':');
+          final metadata = payload.split(':');
           if (metadata.length != 2)
             throw const FormatException('Invalid offline data manifest');
           final count = int.parse(metadata[0]);
@@ -173,7 +204,7 @@ class IndexedDbLargeStringBackend implements LargeStringBackend {
             throw const FormatException('Invalid offline data manifest');
           }
           if (count == 0) {
-            result = const StoredString.present('');
+            result = StoredString.present('', revision: raw);
             return;
           }
           final parts = List<String?>.filled(count, null);
@@ -193,7 +224,8 @@ class IndexedDbLargeStringBackend implements LargeStringBackend {
                   );
                 parts[index] = part;
                 remaining--;
-                if (remaining == 0) result = StoredString.present(parts.join());
+                if (remaining == 0)
+                  result = StoredString.present(parts.join(), revision: raw);
               } catch (error) {
                 malformed = error;
               }
