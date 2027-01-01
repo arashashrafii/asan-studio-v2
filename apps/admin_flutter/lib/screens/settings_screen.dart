@@ -1,5 +1,6 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+
 import '../core/i18n/studio_localizations.dart';
 import '../core/theme/studio_theme.dart';
 import '../state/studio_controller.dart';
@@ -107,7 +108,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final defaultRepo =
         (activeTheme.repository != null && activeTheme.repository!.isNotEmpty)
         ? activeTheme.repository!
-        : 'arashashrafii/asan-starter-theme';
+        : (activeTheme.id == 'asan-starter'
+              ? 'arashashrafii/asan-starter-theme'
+              : '');
     final repoCtrl = TextEditingController(text: defaultRepo);
     String selectedLang = l10n.code == 'fa' ? 'fa' : 'en';
     bool useActiveRepo = true;
@@ -280,7 +283,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       );
       if (success) {
         controller.showMessage(l10n.t('settings.importThemeSampleSuccess'));
-      } else {
+      } else if (!controller.messageIsError) {
         controller.showMessage(
           l10n.t('settings.importThemeSampleFailed'),
           isError: true,

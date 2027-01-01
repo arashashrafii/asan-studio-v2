@@ -1004,6 +1004,7 @@ class GitHubPagesPublisher {
     String? subdirectory,
     bool requireAuth = false,
     String? accessToken,
+    void Function(String ref)? onResolvedRef,
   }) async {
     final token = (accessToken != null && accessToken.isNotEmpty)
         ? accessToken
@@ -1026,6 +1027,7 @@ class GitHubPagesPublisher {
               ? (repoMeta['default_branch'] as String).trim()
               : 'main');
 
+    onResolvedRef?.call(targetBranch);
     final treeJson = await _requestJson(
       'GET',
       '/repos/$normalizedRepo/git/trees/${Uri.encodeComponent(targetBranch)}?recursive=1',

@@ -376,6 +376,11 @@ const Map<String, String> plStrings = {
   'themeImport.starterDemoTitle': 'Wczytać też przykładową treść AsanStarter?',
   'themeImport.starterDemoDesc':
       'To oficjalny motyw AsanStarter. Możesz zaimportować tylko motyw albo wczytać dodatkowo jego przykładową treść (hero strony głównej, strony, Sample Projects i obrazy) dokładnie tak jak w publicznej witrynie demonstracyjnej. Wczytanie przykładowej treści zastąpi bieżącą treść witryny.',
+  'themeImport.repositoryContentOptIn':
+      'Importuj także zawartość repozytorium (zastąp bieżącą witrynę)',
+  'themeImport.repositoryContentTitle':
+      'Zaimportować całą witrynę repozytorium?',
+  'themeImport.repositoryContentDesc': 'Zweryfikowana treść i obrazy wybranej wersji zastąpią strony, kolekcje i ustawienia. Lokalne media zostaną zachowane; konflikty zostaną odrzucone.',
   'themeImport.themeOnlyBtn': 'Importuj tylko motyw',
   'themeImport.withDemoBtn': 'Importuj motyw + przykładową treść',
   'preview.title': 'Podgląd witryny',

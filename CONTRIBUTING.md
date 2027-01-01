@@ -17,6 +17,30 @@ On Settings reset, Asan Studio prunes non-bundled entries from its `asan-hugo-sa
 
 Preview, `.zip` export, and remote publishing consume the same in-memory/on-device static file map for the current content snapshot. Building, previewing, and exporting work completely offline; internet connectivity is used only when publishing to the user's chosen host.
 
+## Offline Web storage and full-site repository imports
+
+Web stores large theme bundles, custom theme metadata, editor content/drafts,
+active theme and media in an origin-local IndexedDB object store. The platform
+boundary uses bounded string chunks and transactional grouped writes. Legacy
+SharedPreferences values migrate on first read only if no newer record exists;
+legacy cleanup follows successful commit/readback, and tombstones prevent old
+values from reappearing after deletion. Compare-and-write revisions prevent concurrent tabs from overwriting merged theme metadata or media. Native storage remains SharedPreferences: writes are serialized within the application process and reported failures attempt rollback, but native storage does not guarantee crash-atomicity or cross-process transactions.
+Do not write credentials to this data store or log imported content.
+
+Theme-only remains the default. A nonstarter repository site import requires
+an explicit checkbox and replacement confirmation. Use the fetched repository
+snapshot (including the exact selected ref and subdirectory), validate the
+sample JSON, validate referenced media, run embedded Hugo, and atomically commit
+theme, site content, media and active theme. Repository-native samples keep the
+original recorded languages; the public AsanStarter bilingual demo still uses
+its paired files. Prefer an explicit relative `sample` file in `theme.json`;
+legacy repositories may resolve a unique valid native content file under
+`data/`. Ambiguous, missing, invalid or conflicting samples fail without
+substituting the private bundled Artist sample. Public catalog search does not
+remove an installed local theme: a missing/404 remote may be private or simply
+offline. The Web browser test uses generated data and never includes private
+bundled sample material in CI or in a published preview.
+
 ## Thin Web Host & Stateless Browser Relay
 
 There is no independent Go CMS database, server-side `content/content.json`, or `hugo` CLI backend.
@@ -124,3 +148,5 @@ Git. Use the Flutter CLI on the target platform to generate them in a new
 checkout before opening the native project directly.
 
 Keep product behavior in shared Flutter code behind clean interfaces (`StudioLocalStorage`, `StudioApiGateway`, `HostSecretStore`). When updating platform integrations or architecture rules, update implementation, tests (`go test ./...`, `flutter analyze --no-fatal-infos`, `flutter test`), and documentation together.
+
+Repository Web media validation uses bounded asynchronous native browser decoding for valid PNG/JPEG/WebP, with structural CRC/length/end-marker checks before pixel decoding and progress between batches. Native builds retain the full Dart decoder. Animated APNG/WebP are decoded frame-by-frame using WebCodecs where available, with an existing bounded Dart full-frame fallback only for unavailable APIs or formats. The existing per-entry ZIP limit (64 MiB) and total pixel budget are retained; it is not an image forensic validator: crafted incomplete JPEG entropy with a fabricated EOI can be accepted by ordinary decoders, including the previous Dart decoder. Do not claim stronger forensic guarantees.

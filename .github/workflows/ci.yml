@@ -6,9 +6,13 @@ on:
   pull_request:
     branches: [main, master]
 
+permissions:
+  contents: read
+
 jobs:
   verify-go:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -17,6 +21,7 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version: '1.25.5'
+          cache: false
 
       - name: Stage public theme inputs
         run: bash scripts/prepare-theme-assets.sh --public-ci
@@ -29,6 +34,7 @@ jobs:
 
   verify-flutter:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -43,12 +49,12 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version: '1.25.5'
-          cache-dependency-path: apps/server_go/engine/go.sum
+          cache: false
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: '24'
-          cache: npm
+          package-manager-cache: false
       - name: Stage public theme and build browser Hugo
         run: |
           bash scripts/prepare-theme-assets.sh --public-ci
@@ -60,14 +66,24 @@ jobs:
         run: dart run tool/configure_runners.dart web
 
       - name: Install Chrome for offline browser test
+        id: chrome
         uses: browser-actions/setup-chrome@v1
 
       - name: Analyze, test, and build Flutter Web
         working-directory: apps/admin_flutter
+        env:
+          CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}
         run: |
           flutter pub get
           flutter analyze --no-fatal-infos
           flutter test --dart-define=ASAN_PUBLIC_CI=true
+          mkdir -p build/storage-regression
+          dart compile js -O2 tool/storage_regression_fixture.dart -o build/storage-regression/fixture.js
+          mkdir -p build/media-regression
+          dart compile js -O2 tool/repository_image_validation_fixture.dart -o build/media-regression/fixture.js
           flutter build web --release --no-web-resources-cdn
           cd ../..
+          node scripts/test/large-storage-browser.mjs
+          node scripts/test/browser-repository-media-validation.mjs
           npm run test:web-offline
+          node --test --test-concurrency=1 scripts/test/web-bilingual-import.test.mjs scripts/test/web-repository-import.test.mjs

@@ -399,6 +399,10 @@ const Map<String, String> trStrings = {
   'themeImport.starterDemoTitle': 'AsanStarter demo içeriği de yüklensin mi?',
   'themeImport.starterDemoDesc':
       'Bu, resmi AsanStarter temasıdır. Yalnızca temayı içe aktarabilir veya herkese açık demo sitesindekiyle aynen demo içeriğini (ana sayfa kahramanı, sayfalar, örnek projeler ve görseller) de yükleyebilirsiniz. Demo içeriğini yüklemek mevcut site içeriğinizin yerini alır.',
+  'themeImport.repositoryContentOptIn':
+      'Depo site içeriğini de içe aktar (mevcut siteyi değiştir)',
+  'themeImport.repositoryContentTitle': 'Deponun tüm sitesi içe aktarılsın mı?',
+  'themeImport.repositoryContentDesc': 'Seçilen sürümün doğrulanmış içerik ve görselleri sayfaların, koleksiyonların ve ayarların yerini alır. Yerel medya korunur; çakışmalar reddedilir.',
   'themeImport.themeOnlyBtn': 'Yalnızca Temayı İçe Aktar',
   'themeImport.withDemoBtn': 'Tema + Demo İçeriğini İçe Aktar',
 

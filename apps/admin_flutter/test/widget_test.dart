@@ -30,6 +30,21 @@ import 'package:asan_studio/widgets/offline_preview_dialog.dart';
 import 'package:asan_studio/widgets/search_bar_widget.dart';
 import 'package:asan_studio/widgets/studio_ui.dart';
 
+class _DelayedDraftStore extends OfflineStore {
+  final started = Completer<void>();
+  final release = Completer<void>();
+  bool hold = true;
+  @override
+  Future<void> writeDraft(ContentV2? content) async {
+    if (hold && content != null) {
+      hold = false;
+      started.complete();
+      await release.future;
+    }
+    await super.writeDraft(content);
+  }
+}
+
 class _WidgetPublishingApi extends StudioApiClient {
   _WidgetPublishingApi()
       : super(
@@ -118,9 +133,10 @@ void main() {
     bool fresh = false,
     http.Client? httpClient,
     GitHubPagesPublisher? gitHubPublisher,
+    OfflineStore? overrideStore,
   }) async {
     SharedPreferences.setMockInitialValues({});
-    final store = OfflineStore();
+    final store = overrideStore ?? OfflineStore();
     final mediaService = OfflineMediaService(store);
     final api = StudioApiClient(
       httpClient: httpClient,
@@ -144,6 +160,30 @@ void main() {
     if (!fresh) await controller.initializeSite('new-site');
     return controller;
   }
+
+  test(
+    'discard waits for an in-flight draft and fences a queued stale draft',
+    () async {
+      final storage = _DelayedDraftStore();
+      final controller = await createTestController(overrideStore: storage);
+      final original = controller.content!.site.name;
+      controller.updateSiteConfig(
+        controller.content!.site.copyWith(name: 'first unsaved'),
+      );
+      final first = controller.flushDraft();
+      await storage.started.future;
+      controller.updateSiteConfig(
+        controller.content!.site.copyWith(name: 'second unsaved'),
+      );
+      final second = controller.flushDraft();
+      final discard = controller.discardChanges();
+      storage.release.complete();
+      await Future.wait([first, second, discard]);
+      expect(controller.content!.site.name, original);
+      expect(await storage.readDraft(), isNull);
+      expect(await OfflineStore().readDraft(), isNull);
+    },
+  );
 
   test('Start with Theme re-fetches consecutive and post-reset samples', () async {
     String sample(String title, String language) => jsonEncode({

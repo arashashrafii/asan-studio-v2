@@ -361,6 +361,10 @@ const Map<String, String> koStrings = {
   'themeImport.starterDemoTitle': 'AsanStarter 데모 콘텐츠도 불러올까요?',
   'themeImport.starterDemoDesc':
       '이것은 공식 AsanStarter 테마입니다. 테마만 가져오거나, 공개 데모 사이트와 정확히 같은 데모 콘텐츠(홈 히어로, 페이지, 샘플 프로젝트, 이미지)도 함께 불러올 수 있습니다. 데모 콘텐츠를 불러오면 현재 사이트 콘텐츠가 교체됩니다.',
+  'themeImport.repositoryContentOptIn': '저장소의 사이트 콘텐츠도 가져오기 (현재 사이트 교체)',
+  'themeImport.repositoryContentTitle': '저장소 사이트 전체를 가져올까요?',
+  'themeImport.repositoryContentDesc':
+      '선택한 버전의 검증된 콘텐츠와 이미지로 페이지, 컬렉션, 설정을 교체합니다. 로컬 미디어를 보존하며 충돌은 거부합니다.',
   'themeImport.themeOnlyBtn': '테마만 가져오기',
   'themeImport.withDemoBtn': '테마 + 데모 콘텐츠 가져오기',
   // Preview & Hugo Diagnostics

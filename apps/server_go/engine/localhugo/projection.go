@@ -304,6 +304,13 @@ func projectForLanguage(content ContentV2, tokens map[string]string, year int, c
 	if strings.TrimSpace(content.Site.Favicon) != "" {
 		siteMap["favicon"] = safeHref(content.Site.Favicon)
 	}
+	if len(content.Site.Links) > 0 {
+		links := make([]map[string]any, 0, len(content.Site.Links))
+		for _, link := range content.Site.Links {
+			links = append(links, map[string]any{"label": link.Label, "handle": link.Handle, "url": safeHref(link.URL), "icon": link.Icon})
+		}
+		siteMap["links"] = links
+	}
 
 	return &StudioProjection{
 		Data: map[string]any{

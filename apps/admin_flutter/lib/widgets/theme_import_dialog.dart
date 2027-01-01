@@ -57,8 +57,10 @@ class _CustomThemeImportDialog extends StatefulWidget {
 class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
   int _tab = 0; // 0 = GitHub, 1 = ZIP
   late bool _applyImmediately;
+  bool _loadRepositoryContent = false;
   bool _busy = false;
   String? _error;
+  String? _mediaProgress;
   List<GitHubRepoSummary> _repos = const [];
 
   final _repoCtrl = TextEditingController();
@@ -125,20 +127,31 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
   }
 
   /// Returns true to also load demo content, false for theme-only, and
-  /// null when the user cancels. Only the official AsanStarter repository
-  /// gets this prompt; demo content replaces current site content, so it
-  /// must never be loaded implicitly.
+  /// null when the user cancels. The official starter retains its prompt.
+  /// Other origins only opt in via the explicit content checkbox; in either
+  /// case the irreversible site-content replacement is confirmed.
   Future<bool?> _confirmStarterDemoImport(String repo) async {
-    if (!ThemeSampleService.isAsanStarterRepository(repo) ||
-        !_applyImmediately) {
+    final officialStarter = ThemeSampleService.isAsanStarterRepository(repo);
+    if (!_applyImmediately || (!officialStarter && !_loadRepositoryContent))
       return false;
-    }
     final l10n = context.l10n;
     return showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(l10n.t('themeImport.starterDemoTitle')),
-        content: Text(l10n.t('themeImport.starterDemoDesc')),
+        title: Text(
+          l10n.t(
+            officialStarter
+                ? 'themeImport.starterDemoTitle'
+                : 'themeImport.repositoryContentTitle',
+          ),
+        ),
+        content: Text(
+          l10n.t(
+            officialStarter
+                ? 'themeImport.starterDemoDesc'
+                : 'themeImport.repositoryContentDesc',
+          ),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
@@ -165,6 +178,7 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
     setState(() {
       _busy = true;
       _error = null;
+      _mediaProgress = null;
     });
     try {
       final imported = await controller.importThemeFromGitHub(
@@ -177,6 +191,10 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
             : _subdirCtrl.text.trim(),
         applyImmediately: _applyImmediately,
         loadExampleData: loadDemo,
+        onMediaProgress: (done, total) {
+          if (mounted && total > 0)
+            setState(() => _mediaProgress = '$done/$total');
+        },
       );
       if (mounted) {
         Navigator.of(context).pop(imported);
@@ -248,9 +266,8 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
             children: [
               Text(
                 l10n.t('themeImport.dialogSubtitle'),
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: scheme.onSurfaceVariant),
               ),
               const SizedBox(height: StudioSpacing.md),
               SegmentedButton<int>(
@@ -299,6 +316,7 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
                   key: const ValueKey('github_import_repo_input'),
                   controller: _repoCtrl,
                   enabled: !_busy,
+                  onChanged: (_) => setState(() {}),
                   textDirection: TextDirection.ltr,
                   decoration: InputDecoration(
                     labelText: l10n.t('themeImport.repoLabel'),
@@ -373,6 +391,22 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),
+              if (_tab == 0 &&
+                  _applyImmediately &&
+                  !ThemeSampleService.isAsanStarterRepository(
+                    _repoCtrl.text.trim(),
+                  ))
+                CheckboxListTile(
+                  key: const ValueKey('github_import_full_site_checkbox'),
+                  contentPadding: EdgeInsets.zero,
+                  value: _loadRepositoryContent,
+                  onChanged: _busy
+                      ? null
+                      : (value) => setState(
+                          () => _loadRepositoryContent = value ?? false,
+                        ),
+                  title: Text(l10n.t('themeImport.repositoryContentOptIn')),
+                ),
               if (_busy) ...[
                 const SizedBox(height: StudioSpacing.sm),
                 Row(
@@ -383,7 +417,13 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     ),
                     const SizedBox(width: StudioSpacing.sm),
-                    Expanded(child: Text(l10n.t('themeImport.importing'))),
+                    Expanded(
+                      child: Text(
+                        _mediaProgress == null
+                            ? l10n.t('themeImport.importing')
+                            : '${l10n.t('themeImport.importing')} ($_mediaProgress)',
+                      ),
+                    ),
                   ],
                 ),
               ],

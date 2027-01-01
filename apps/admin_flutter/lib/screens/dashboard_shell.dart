@@ -243,6 +243,7 @@ class _DashboardShellState extends State<DashboardShell> {
                             ? StudioTone.danger
                             : StudioTone.info,
                         message: controller.message!,
+                        announce: true,
                         onDismiss: controller.clearMessage,
                       ),
                     ),

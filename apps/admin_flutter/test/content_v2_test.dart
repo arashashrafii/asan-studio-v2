@@ -271,6 +271,19 @@ void main() {
       expect(roundtrip.items.first.title, 'اثر اول');
     });
 
+    test('site links survive model edits and reject unsafe URLs', () {
+      final doc = ContentV2(site: const SiteConfig(name: 'Test site', links: [
+        SiteLink(label: 'Contact', handle: 'sample', url: 'https://example.test/contact', icon: 'link'),
+      ]));
+      final edited = doc.copyWith(site: doc.site.copyWith(name: 'Edited'));
+      final roundtrip = ContentV2.fromJson(edited.toJson());
+      expect(roundtrip.site.links.single.handle, 'sample');
+      expect(roundtrip.site.links.single.url, 'https://example.test/contact');
+      expect(validateContentV2(roundtrip), isEmpty);
+      final unsafe = doc.copyWith(site: doc.site.copyWith(links: const [SiteLink(label: 'Unsafe', url: 'javascript:alert(1)')]));
+      expect(validateContentV2(unsafe).map((i) => i.path), contains('site.links.0.url'));
+    });
+
     test('validateContentV2 catches reserved slugs, duplicates, and unsafe links', () {
       const col = CollectionV2(
         id: 'c1',

@@ -412,6 +412,11 @@ const Map<String, String> deStrings = {
   'themeImport.starterDemoTitle': 'AsanStarter-Demo-Inhalte auch laden?',
   'themeImport.starterDemoDesc':
       'Dies ist das offizielle AsanStarter-Theme. Sie können nur das Theme importieren oder auch dessen Demo-Inhalte laden (Startbereich, Seiten, Beispielprojekte und Bilder) — genau wie auf der öffentlichen Demo-Website. Das Laden der Demo-Inhalte ersetzt die aktuellen Inhalte Ihrer Website.',
+  'themeImport.repositoryContentOptIn':
+      'Auch Repository-Inhalte importieren (aktuelle Website ersetzen)',
+  'themeImport.repositoryContentTitle':
+      'Gesamte Repository-Website importieren?',
+  'themeImport.repositoryContentDesc': 'Geprüfte Inhalte und Bilder der ausgewählten Version ersetzen Seiten, Sammlungen und Einstellungen. Lokale Medien bleiben erhalten; Konflikte werden abgelehnt.',
   'themeImport.themeOnlyBtn': 'Nur Theme importieren',
   'themeImport.withDemoBtn': 'Theme + Demo-Inhalte importieren',
 

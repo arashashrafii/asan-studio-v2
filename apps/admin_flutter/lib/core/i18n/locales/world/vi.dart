@@ -373,6 +373,10 @@ const Map<String, String> viStrings = {
   'themeImport.starterDemoTitle': 'Tải cả nội dung demo AsanStarter không?',
   'themeImport.starterDemoDesc':
       'Đây là giao diện AsanStarter chính thức. Bạn có thể chỉ nhập giao diện, hoặc cũng tải nội dung demo của nó (hero trang chủ, trang, Sample Projects và hình ảnh) đúng như trên trang demo công khai. Tải nội dung demo sẽ thay thế nội dung trang web hiện tại của bạn.',
+  'themeImport.repositoryContentOptIn':
+      'Nhập cả nội dung kho mã (thay thế trang web hiện tại)',
+  'themeImport.repositoryContentTitle': 'Nhập toàn bộ trang web của kho mã?',
+  'themeImport.repositoryContentDesc': 'Nội dung và hình ảnh đã xác thực của phiên bản đã chọn sẽ thay thế trang, bộ sưu tập và cài đặt. Giữ nguyên phương tiện cục bộ; từ chối xung đột.',
   'themeImport.themeOnlyBtn': 'Chỉ nhập giao diện',
   'themeImport.withDemoBtn': 'Nhập giao diện + nội dung demo',
   'preview.title': 'Xem trước trang web',

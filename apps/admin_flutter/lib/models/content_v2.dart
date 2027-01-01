@@ -1017,6 +1017,28 @@ class CollectionItemV2 {
       };
 }
 
+/// Optional contact/navigation link imported with a site snapshot.
+class SiteLink {
+  final String label;
+  final String handle;
+  final String url;
+  final String icon;
+  const SiteLink({required this.label, required this.url, this.handle = '', this.icon = ''});
+
+  factory SiteLink.fromJson(Map<String, dynamic> json) => SiteLink(
+    label: json['label'] as String? ?? '',
+    handle: json['handle'] as String? ?? '',
+    url: json['url'] as String? ?? '',
+    icon: json['icon'] as String? ?? '',
+  );
+  Map<String, dynamic> toJson() => {
+    'label': label, 'handle': handle, 'url': url, 'icon': icon,
+  };
+  static List<SiteLink> parse(Object? raw) => raw is List
+      ? raw.whereType<Map<String, dynamic>>().map(SiteLink.fromJson).toList()
+      : const [];
+}
+
 class SiteConfig {
   final String name;
   final String tagline;
@@ -1034,6 +1056,7 @@ class SiteConfig {
   final String logo;
   /// Optional favicon src (theme contract `site.favicon`, e.g. `/favicon.svg`).
   final String favicon;
+  final List<SiteLink> links;
 
   const SiteConfig({
     required this.name,
@@ -1045,6 +1068,7 @@ class SiteConfig {
     this.direction = 'ltr',
     this.logo = '',
     this.favicon = '',
+    this.links = const [],
   });
 
   /// The site's default content language, normalized (legacy `language`
@@ -1080,6 +1104,7 @@ class SiteConfig {
     String? direction,
     String? logo,
     String? favicon,
+    List<SiteLink>? links,
   }) =>
       SiteConfig(
         name: name ?? this.name,
@@ -1091,6 +1116,7 @@ class SiteConfig {
         direction: direction ?? this.direction,
         logo: logo ?? this.logo,
         favicon: favicon ?? this.favicon,
+        links: links ?? this.links,
       );
 
   factory SiteConfig.fromJson(Map<String, dynamic> json) {
@@ -1112,6 +1138,7 @@ class SiteConfig {
       direction: json['direction'] as String? ?? 'ltr',
       logo: (json['logo'] as String? ?? '').trim(),
       favicon: ((json['favicon'] as String?) ?? (json['icon'] as String?) ?? '').trim(),
+      links: SiteLink.parse(json['links']),
     );
   }
 
@@ -1129,6 +1156,7 @@ class SiteConfig {
         'direction': direction,
         if (logo.isNotEmpty) 'logo': logo,
         if (favicon.isNotEmpty) 'favicon': favicon,
+        if (links.isNotEmpty) 'links': links.map((link) => link.toJson()).toList(),
       };
 }
 
@@ -1370,6 +1398,14 @@ List<ContentValidationIssue> validateContentV2(ContentV2 content) {
   }
   if (content.site.email.isNotEmpty && !_emailRegExp.hasMatch(content.site.email)) {
     issues.add(ContentValidationIssue('site.email', l10n.t('val.emailInvalid')));
+  }
+
+  for (var i = 0; i < content.site.links.length; i++) {
+    final url = content.site.links[i].url.trim();
+    final isLocal = url.startsWith('/') && !url.startsWith('//') && !url.contains(r'\');
+    final uri = Uri.tryParse(url);
+    final safeScheme = uri != null && ['http', 'https', 'mailto', 'tel'].contains(uri.scheme.toLowerCase());
+    if (!isLocal && !safeScheme) issues.add(ContentValidationIssue('site.links.$i.url', l10n.t('val.linkInvalid')));
   }
 
   // --- Content languages (issue #26 P1, localized in P3) ---

@@ -331,13 +331,13 @@ void main() {
     );
 
     test(
-      'preserves last valid catalog cache on network errors and GitHub rate limits (403/429), and prunes 404 custom GitHub repos',
+      'preserves last valid catalog cache and installed private themes on 404/network/rate limits',
       () async {
         SharedPreferences.setMockInitialValues({});
         final store = OfflineStore();
         final sha = _validSha(_makeThemeZipBytes(id: 'editorial'));
 
-        // Seed a deleted custom GitHub theme repo to verify it gets pruned on 404.
+        // A remote 404 cannot distinguish a private repo from deletion. Installed bytes must remain.
         await store.writeCustomThemes([
           const InstalledTheme(
             id: 'deleted-repo-theme',
@@ -347,6 +347,13 @@ void main() {
             status: 'installed',
           ),
         ]);
+
+        final offlineBundle = base64Encode(_makeThemeZipBytes(id: 'deleted-repo-theme'));
+        await store.writeInstalledThemeBundle('deleted-repo-theme', offlineBundle);
+        await store.writeCustomThemeBundle(const InstalledTheme(
+          id: 'corporate', name: 'Imported Corporate', version: '1',
+          repository: 'test-owner/private-theme', status: 'installed',
+        ), base64Encode(_makeThemeZipBytes(id: 'corporate')));
 
         final onlineClient = MockClient((request) async {
           if (request.url.path == '/search/repositories') {
@@ -388,8 +395,12 @@ void main() {
         expect(initial.themes, hasLength(1));
         expect(
           (await store.readCustomThemes()).map((t) => t.id),
-          isNot(contains('deleted-repo-theme')),
+          containsAll(['deleted-repo-theme', 'corporate']),
         );
+        expect(await store.readInstalledThemeBundle('deleted-repo-theme'), offlineBundle);
+        final localApi = StudioApiClient(httpClient: onlineClient, store: store, localThemeLister: () async => const [bundledAsanStarterTheme]);
+        final localState = await localApi.getLocalAndCachedThemeState();
+        expect(localState.installedThemes.map((t) => t.id), containsAll(['corporate', 'deleted-repo-theme']));
 
         // 1. Network error fallback
         final offlineClient = MockClient(
