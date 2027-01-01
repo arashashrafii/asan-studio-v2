@@ -1,0 +1,29 @@
+{
+  "name": "Asan Studio private bounded preview",
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
+  "features": {
+    "ghcr.io/devcontainers/features/go:1": {
+      "version": "1.25.5"
+    },
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "24"
+    }
+  },
+  "forwardPorts": [
+    46219
+  ],
+  "portsAttributes": {
+    "46219": {
+      "label": "Asan Studio private preview",
+      "onAutoForward": "notify"
+    }
+  },
+  "otherPortsAttributes": {
+    "onAutoForward": "ignore"
+  },
+  "postCreateCommand": "bash .devcontainer/build-public-preview.sh",
+  "postStartCommand": "bash .devcontainer/start-private-preview.sh",
+  "remoteUser": "vscode"
+}
