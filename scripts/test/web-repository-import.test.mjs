@@ -88,6 +88,8 @@ test('Flutter Web repository UI imports large site, edits, reloads, previews and
   const context=await browser.newContext({viewport:{width:1440,height:1000},acceptDownloads:true});t.after(()=>context.close());
   await context.addInitScript(()=>{if(!localStorage.getItem('flutter.studio-locale-v1'))localStorage.setItem('flutter.studio-locale-v1',JSON.stringify('en'));});
   const requests=[];
+  // The official starter requests below are also routed to staged public files. Avoid unrelated network access in CI.
+
   await context.route('https://api.github.com/**',async route=>{
     const url=new URL(route.request().url());requests.push(url.pathname);
     assert.equal(route.request().headers().authorization,undefined,'synthetic public fixture must not send credentials');
@@ -104,8 +106,9 @@ test('Flutter Web repository UI imports large site, edits, reloads, previews and
     return route.fulfill({status:200,body:await readFile(path.join(starterRoot,name)),headers:{'access-control-allow-origin':'*','content-type':'application/json'}});
   });
   const page=await context.newPage();page.setDefaultTimeout(60_000);
-  const enableSemantics=async()=>{const placeholder=page.locator('flt-semantics-placeholder');if(await placeholder.count())await placeholder.evaluate(node=>node.click());};
+  const enableSemantics=async()=>{const placeholder=page.locator('flt-semantics-placeholder');await placeholder.waitFor({state:'attached'});await placeholder.evaluate(node=>node.click());};
   await page.goto(`http://127.0.0.1:${server.address().port}/`);await enableSemantics();
+  await page.getByRole('button',{name:'Start with Theme'}).waitFor({state:'attached'});
   await page.getByRole('img',{name:/AsanStarter/i}).first().click();await page.getByRole('button',{name:'Start with Theme'}).click();
   await page.getByText('Settings',{exact:true}).first().click();
   await page.getByRole('button',{name:'Import Theme (ZIP / GitHub)'}).click();

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createReadStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import test from 'node:test';
@@ -17,9 +17,10 @@ const mime = {
   '.wasm': 'application/wasm',
 };
 const repo = 'https://raw.githubusercontent.com/arashashrafii/asan-starter-theme/main/assets/';
+const starterRoot = fileURLToPath(new URL('../../apps/site/themes/asan-starter/assets/', import.meta.url));
 
 
-test('fresh Web setup imports both GitHub languages and survives reload', { timeout: 180_000 }, async (t) => {
+test('fresh Web setup imports both staged starter languages through GitHub request path and survives reload', { timeout: 180_000 }, async (t) => {
   const server = createServer(async (request, response) => {
     try {
       const { pathname } = new URL(request.url, 'http://localhost');
@@ -44,6 +45,15 @@ test('fresh Web setup imports both GitHub languages and survives reload', { time
       await t.test(language, async () => {
         const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
         try {
+          // Deterministic transport for CI: route the exact production URLs to
+          // the official starter files staged by the public-CI preparation.
+          // This exercises both requests and response handling, not external
+          // CDN availability. The runtime fallback has separate tests.
+          await context.route(repo+'**',async route=>{
+            const name=new URL(route.request().url()).pathname.split('/').at(-1);
+            if(!['studio.json','studio.fa.json'].includes(name))return route.fulfill({status:404});
+            return route.fulfill({status:200,body:await readFile(path.join(starterRoot,name)),headers:{'access-control-allow-origin':'*','content-type':'application/json'}});
+          });
           if (language === 'fa') {
             await context.addInitScript(() => {
               if (!localStorage.getItem('flutter.studio-locale-v1')) {
