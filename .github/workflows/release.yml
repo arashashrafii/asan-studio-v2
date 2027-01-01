@@ -253,7 +253,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y clang cmake ninja-build pkg-config \
-            libgtk-3-dev liblzma-dev g++ patchelf
+            libgtk-3-dev liblzma-dev g++ patchelf desktop-file-utils
 
       - name: Stage public theme assets
         run: bash scripts/prepare-theme-assets.sh --public-ci
@@ -424,7 +424,7 @@ jobs:
           test -f build/hugo/libasan_hugo.dylib
           mkdir -p "$APP/Contents/Frameworks"
           cp build/hugo/libasan_hugo.dylib "$APP/Contents/Frameworks/"
-          lipo -verify_arch arm64 "$APP/Contents/Frameworks/libasan_hugo.dylib"
+          lipo "$APP/Contents/Frameworks/libasan_hugo.dylib" -verify_arch arm64
           codesign --force --timestamp=none --sign - "$APP/Contents/Frameworks/libasan_hugo.dylib"
           codesign --force --timestamp=none --preserve-metadata=entitlements --sign - "$APP"
           codesign --verify --deep --strict "$APP"
