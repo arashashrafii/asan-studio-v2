@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:asan_studio/core/theme/studio_theme.dart';
 import 'package:asan_studio/widgets/studio_ui.dart';
@@ -9,7 +8,6 @@ void main() {
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
-    addTearDown(semantics.dispose);
     Future<void> show(String message, StudioTone tone) async {
       await tester.pumpWidget(
         MaterialApp(
@@ -40,15 +38,19 @@ void main() {
       expect(finder, findsOneWidget);
       final data = tester.getSemantics(finder).getSemanticsData();
       expect(data.label, message);
-      expect(data.hasFlag(SemanticsFlag.isLiveRegion), isTrue);
+      expect(data.flagsCollection.isLiveRegion, isTrue);
     }
 
-    const failed = 'The repository sample references a corrupt local image.';
-    const success = 'Theme example data has been loaded successfully.';
-    await show(failed, StudioTone.danger);
-    await check(failed);
-    await show(success, StudioTone.success);
-    await check(success);
-    expect(find.bySemanticsLabel(failed), findsNothing);
+    try {
+      const failed = 'The repository sample references a corrupt local image.';
+      const success = 'Theme example data has been loaded successfully.';
+      await show(failed, StudioTone.danger);
+      await check(failed);
+      await show(success, StudioTone.success);
+      await check(success);
+      expect(find.bySemanticsLabel(failed), findsNothing);
+    } finally {
+      semantics.dispose();
+    }
   });
 }
