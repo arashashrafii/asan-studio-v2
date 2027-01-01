@@ -44,11 +44,12 @@ function makeFixture() {
     const bytes=png(i); files.set(src.slice(1),bytes); images.push({src,alt:`Image ${i+1}`});
   }
   const native={
-    site:{name:'Synthetic large site',language:'en',direction:'ltr',links:[{label:'Example link',handle:'example',url:'https://example.test/contact',icon:'link'}]},
+    site:{name:'Synthetic large site',language:'en',direction:'ltr',logo:'/images/fixture-logo.png',links:[{label:'Example link',handle:'example',url:'https://example.test/contact',icon:'link'}]},
     pages:[0,1].map(i=>({id:`page-${i}`,slug:`page-${i}`,title:`Synthetic page ${i}`,published:true,description:{source:'manual',value:''},blocks:[{type:'gallery',placementId:`gallery-${i}`,layout:'grid',images:images.slice(i*8,(i+1)*8)}]})),
     collections:[{id:'projects',slug:'projects',routeBase:'projects',name:'Synthetic projects',kind:'content',listLayout:'grid',loading:'show-more',fields:[{id:'gallery',type:'gallery',label:'Gallery',maxItems:20}]}],
     items:Array.from({length:20},(_,i)=>({id:`item-${i}`,collectionId:'projects',slug:`item-${i}`,title:`Synthetic item ${i}`,published:true,description:{source:'manual',value:''},coverImage:images[16+i*11],values:{gallery:images.slice(17+i*11,27+i*11)}})),
   };
+  files.set('static/images/fixture-logo.png',png(300));
   files.set('theme.json',Buffer.from(JSON.stringify({id:'corporate',name:'Synthetic large theme',version:'1.0.0',studioContractVersion:'1',sample:'data/fixture.json'})));
   files.set('hugo.json',Buffer.from(JSON.stringify({baseURL:'/',disableKinds:['taxonomy','term','RSS','sitemap','404']})));
   files.set('data/fixture.json',Buffer.from(JSON.stringify(native)));
@@ -68,10 +69,15 @@ function readZip(bytes) {
   return files;
 }
 
-test('Flutter Web repository UI imports large site, edits, reloads, previews and exports', {timeout:300_000}, async t=>{
+test('Flutter Web repository UI imports large site, edits, reloads, previews and exports', {timeout:600_000}, async t=>{
   const fixture=makeFixture();
   const blobs=new Map();const tree=[];
-  for(const [name,bytes] of fixture.files){const sha=createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');blobs.set(sha,bytes);tree.push({path:name,type:'blob',sha,size:bytes.length});}
+  function updateFile(name,bytes) {
+    const prior=tree.findIndex(x=>x.path===name);if(prior>=0)tree.splice(prior,1);
+    if(bytes==null)return;
+    const sha=createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');blobs.set(sha,bytes);tree.push({path:name,type:'blob',sha,size:bytes.length});
+  }
+  for(const [name,bytes] of fixture.files)updateFile(name,bytes);
   const server=createServer(async(req,res)=>{
     const {pathname}=new URL(req.url,'http://localhost');
     const file=path.resolve(webRoot,'.'+(pathname==='/'?'/index.html':pathname));
@@ -121,6 +127,33 @@ test('Flutter Web repository UI imports large site, edits, reloads, previews and
   await page.getByText('Settings',{exact:true}).first().click();
   assert.deepEqual(await readOfflineContent(page),saved);
   assert.equal(await readOfflineString(page,'theme-bundle-v1-corporate'),bundle);
+  // Settings refresh is a full validated transaction, including static assets.
+  // First corrupt the refreshed static logo: existing content and ZIP must remain.
+  const samplePath='data/fixture.json', logoPath='static/images/fixture-logo.png';
+  const refresh={...fixture.native,site:{...fixture.native.site,name:'Refreshed synthetic site'}};
+  updateFile(samplePath,Buffer.from(JSON.stringify(refresh)));
+  updateFile(logoPath,Buffer.from([137,80,78,71,13,10,26,10]));
+  const importSettings=async()=>{
+    const buttons=page.getByRole('button',{name:'Import Theme Example Data',exact:true});
+    await buttons.first().click();
+    await buttons.last().click();
+  };
+  await importSettings();
+  await page.getByText('No example data was found for this theme.',{exact:false}).first().waitFor({timeout:90_000});
+  assert.deepEqual(await readOfflineContent(page),saved);
+  assert.equal(await readOfflineString(page,'theme-bundle-v1-corporate'),bundle);
+  // A valid refreshed snapshot must persist the replacement static asset.
+  const newLogo=png(301);updateFile(logoPath,newLogo);
+  await importSettings();
+  await page.getByText('Theme example data has been loaded successfully.',{exact:false}).first().waitFor({timeout:120_000});
+  assert.equal((await readOfflineContent(page)).site.name,refresh.site.name);
+  const refreshedBundle=await readOfflineString(page,'theme-bundle-v1-corporate');
+  assert.equal(sha256(readZip(Buffer.from(refreshedBundle,'base64')).get(logoPath)),sha256(newLogo));
+  await page.reload();await enableSemantics();
+  await page.getByText('Settings',{exact:true}).first().click();
+  assert.equal(await readOfflineString(page,'theme-bundle-v1-corporate'),refreshedBundle);
+  assert.equal((await readOfflineContent(page)).site.name,refresh.site.name);
+
   await page.getByRole('textbox',{name:'Site Name',exact:true}).fill('Edited synthetic site');
   await page.getByRole('button',{name:'Save Changes',exact:true}).click();
   await page.getByText('Saved locally',{exact:false}).first().waitFor();
@@ -134,5 +167,6 @@ test('Flutter Web repository UI imports large site, edits, reloads, previews and
   const zip=readZip(await readFile(await (await downloaded).path()));
   assert.match(zip.get('index.html').toString('utf8'),/Edited synthetic site/);
   assert.match(zip.get('index.html').toString('utf8'),/https:\/\/example.test\/contact/);
+  assert.equal(sha256(zip.get('images/fixture-logo.png')),sha256(newLogo));
   for(const [name,bytes] of fixture.files)if(name.startsWith('media/'))assert.equal(sha256(zip.get(name)),sha256(bytes));
 });

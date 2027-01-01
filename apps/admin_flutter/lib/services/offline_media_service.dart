@@ -174,7 +174,7 @@ class OfflineMediaService extends ChangeNotifier {
 
     final next = {..._dataUrlMap, src: dataUrl};
     if (_store is OfflineStore) {
-      final committed = await (_store as OfflineStore).mergeOfflineMediaMap({
+      final committed = await _store.mergeOfflineMediaMap({
         src: dataUrl,
       });
       _dataUrlMap.addAll(committed);
@@ -224,7 +224,7 @@ class OfflineMediaService extends ChangeNotifier {
     });
     if (additions.isEmpty) return;
     if (_store is OfflineStore) {
-      final committed = await (_store as OfflineStore).mergeOfflineMediaMap(
+      final committed = await _store.mergeOfflineMediaMap(
         additions,
       );
       _dataUrlMap.addAll(committed);
