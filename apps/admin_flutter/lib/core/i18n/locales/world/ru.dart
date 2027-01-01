@@ -951,6 +951,12 @@ const Map<String, String> ruStrings = {
       'Если вы одобрили доступ к GitHub в браузере, но не вернулись автоматически, вставьте обратную ссылку ниже:',
   'github.manualOAuthLabel': 'Обратная ссылка GitHub',
   'github.manualOAuthBtn': 'Завершить вход',
+  'github.repositoryDnsError': 'Не удалось определить адрес GitHub. Проверьте DNS или VPN и повторите попытку.',
+  'github.repositoryNetworkError': 'Не удалось подключиться к GitHub. Проверьте соединение или VPN и повторите попытку.',
+  'github.repositoryTimeoutError': 'Истекло время ожидания запроса GitHub. Проверьте соединение и повторите попытку.',
+  'github.repositoryRateLimitError': 'Достигнут лимит запросов GitHub. Подождите перед повторной попыткой.',
+  'github.repositoryHttpError': 'GitHub вернул HTTP {status}. Повторите попытку позже.',
+  'github.repositoryInvalidResponse': 'GitHub вернул неожиданный ответ. Проверьте репозиторий и повторите попытку.',
   'github.signInNetworkError': 'Не удалось подключиться к GitHub. Проверьте интернет-соединение или VPN и войдите снова.',
   'github.deviceTitle': 'Подключить GitHub',
   'github.deviceInstructions':

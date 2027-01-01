@@ -184,10 +184,17 @@ class GitHubAccountPill extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: StudioSpacing.sm),
-                Text(
-                  cleanUser,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w500,
+                Flexible(
+                  child: Tooltip(
+                    message: cleanUser,
+                    child: Text(
+                      cleanUser,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(width: StudioSpacing.xs),

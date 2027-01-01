@@ -16,7 +16,7 @@ dependencies:
   archive: ^4.7.1
   blake3_dart: 1.0.0
   crypto: ^3.0.8
-  http: ^1.2.2
+  http: ^1.6.0
   image: ^4.3.0
   image_picker: ^1.1.2
   ffi: ^2.1.3

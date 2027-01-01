@@ -918,6 +918,12 @@ const Map<String, String> nlStrings = {
       'Als u GitHub-toegang in uw browser hebt goedgekeurd maar niet automatisch bent teruggekeerd, plak dan hieronder de callback-link:',
   'github.manualOAuthLabel': 'GitHub-callbacklink',
   'github.manualOAuthBtn': 'Login voltooien',
+  'github.repositoryDnsError': 'Het GitHub-adres kon niet worden opgezocht. Controleer DNS of VPN en probeer opnieuw.',
+  'github.repositoryNetworkError': 'Kan geen verbinding maken met GitHub. Controleer je verbinding of VPN en probeer opnieuw.',
+  'github.repositoryTimeoutError': 'De GitHub-aanvraag is verlopen. Controleer je verbinding en probeer opnieuw.',
+  'github.repositoryRateLimitError': 'De GitHub-aanvraaglimiet is bereikt. Wacht voordat je het opnieuw probeert.',
+  'github.repositoryHttpError': 'GitHub geeft HTTP {status} terug. Probeer het later opnieuw.',
+  'github.repositoryInvalidResponse': 'GitHub gaf een onverwacht antwoord. Controleer de repository en probeer opnieuw.',
   'github.signInNetworkError': 'GitHub is niet bereikbaar. Controleer je internet- of VPN-verbinding en meld je opnieuw aan.',
   'github.deviceTitle': 'GitHub verbinden',
   'github.deviceInstructions':

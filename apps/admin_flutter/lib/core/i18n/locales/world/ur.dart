@@ -891,6 +891,12 @@ const Map<String, String> urStrings = {
       'اگر آپ نے اپنے براؤزر میں GitHub رسائی منظور کی لیکن خودکار طور پر واپس نہیں آئے، تو نیچے کال بیک لنک چسپاں کریں:',
   'github.manualOAuthLabel': 'GitHub کال بیک لنک',
   'github.manualOAuthBtn': 'سائن ان مکمل کریں',
+  'github.repositoryDnsError': 'GitHub کا پتا نہیں مل سکا۔ DNS یا VPN چیک کرکے دوبارہ کوشش کریں۔',
+  'github.repositoryNetworkError': 'GitHub سے رابطہ نہیں ہو سکا۔ کنکشن یا VPN چیک کرکے دوبارہ کوشش کریں۔',
+  'github.repositoryTimeoutError': 'GitHub درخواست کا وقت ختم ہوگیا۔ کنکشن چیک کرکے دوبارہ کوشش کریں۔',
+  'github.repositoryRateLimitError': 'GitHub کی درخواستوں کی حد پوری ہوگئی ہے۔ دوبارہ کوشش سے پہلے انتظار کریں۔',
+  'github.repositoryHttpError': 'GitHub نے HTTP {status} خرابی واپس کی۔ بعد میں دوبارہ کوشش کریں۔',
+  'github.repositoryInvalidResponse': 'GitHub نے غیر متوقع جواب دیا۔ ریپوزٹری چیک کرکے دوبارہ کوشش کریں۔',
   'github.signInNetworkError': 'GitHub سے رابطہ نہیں ہو سکا۔ انٹرنیٹ یا VPN کنکشن چیک کریں اور دوبارہ سائن ان کریں۔',
   'github.deviceTitle': 'GitHub منسلک کریں',
   'github.deviceInstructions':

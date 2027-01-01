@@ -901,6 +901,12 @@ const Map<String, String> bnStrings = {
       'আপনি যদি ব্রাউজারে GitHub অ্যাক্সেস অনুমোদন করেন কিন্তু স্বয়ংক্রিয়ভাবে ফিরে না আসেন, তাহলে নিচে কলব্যাক লিংক পেস্ট করুন:',
   'github.manualOAuthLabel': 'GitHub কলব্যাক লিংক',
   'github.manualOAuthBtn': 'সাইন-ইন সম্পন্ন করুন',
+  'github.repositoryDnsError': 'GitHub-এর ঠিকানা খুঁজে পাওয়া যায়নি। DNS বা VPN পরীক্ষা করে আবার চেষ্টা করুন।',
+  'github.repositoryNetworkError': 'GitHub-এর সঙ্গে সংযোগ করা যায়নি। সংযোগ বা VPN পরীক্ষা করে আবার চেষ্টা করুন।',
+  'github.repositoryTimeoutError': 'GitHub-এর অনুরোধের সময়সীমা শেষ হয়েছে। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।',
+  'github.repositoryRateLimitError': 'GitHub-এর অনুরোধের সীমা পূর্ণ হয়েছে। অপেক্ষা করে আবার চেষ্টা করুন।',
+  'github.repositoryHttpError': 'GitHub HTTP {status} ত্রুটি দিয়েছে। পরে আবার চেষ্টা করুন।',
+  'github.repositoryInvalidResponse': 'GitHub অপ্রত্যাশিত প্রতিক্রিয়া দিয়েছে। রিপোজিটরি পরীক্ষা করে আবার চেষ্টা করুন।',
   'github.signInNetworkError': 'GitHub-এ সংযোগ করা যায়নি। ইন্টারনেট বা VPN পরীক্ষা করে আবার সাইন ইন করুন।',
   'github.deviceTitle': 'GitHub সংযোগ করুন',
   'github.deviceInstructions':

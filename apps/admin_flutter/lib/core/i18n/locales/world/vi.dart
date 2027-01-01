@@ -906,6 +906,12 @@ const Map<String, String> viStrings = {
       'Nếu bạn đã phê duyệt quyền truy cập GitHub trong trình duyệt nhưng không quay lại tự động, hãy dán liên kết gọi lại bên dưới:',
   'github.manualOAuthLabel': 'Liên kết gọi lại GitHub',
   'github.manualOAuthBtn': 'Hoàn thành đăng nhập',
+  'github.repositoryDnsError': 'Không tìm được địa chỉ GitHub. Kiểm tra DNS hoặc VPN rồi thử lại.',
+  'github.repositoryNetworkError': 'Không thể kết nối với GitHub. Kiểm tra kết nối hoặc VPN rồi thử lại.',
+  'github.repositoryTimeoutError': 'Yêu cầu GitHub đã hết thời gian chờ. Kiểm tra kết nối rồi thử lại.',
+  'github.repositoryRateLimitError': 'Đã đạt giới hạn yêu cầu GitHub. Vui lòng chờ trước khi thử lại.',
+  'github.repositoryHttpError': 'GitHub trả về lỗi HTTP {status}. Hãy thử lại sau.',
+  'github.repositoryInvalidResponse': 'GitHub trả về phản hồi không mong đợi. Kiểm tra kho lưu trữ rồi thử lại.',
   'github.signInNetworkError': 'Không thể kết nối với GitHub. Kiểm tra kết nối Internet hoặc VPN rồi đăng nhập lại.',
   'github.deviceTitle': 'Kết nối GitHub',
   'github.deviceInstructions':

@@ -866,6 +866,12 @@ const Map<String, String> heStrings = {
       'אם אישרת גישת GitHub בדפדפן אך לא חזרת אוטומטית, הדבק את קישור ה-callback למטה:',
   'github.manualOAuthLabel': 'קישור callback של GitHub',
   'github.manualOAuthBtn': 'השלם כניסה',
+  'github.repositoryDnsError': 'לא ניתן לאתר את כתובת GitHub. בדקו DNS או VPN ונסו שוב.',
+  'github.repositoryNetworkError': 'לא ניתן להתחבר ל-GitHub. בדקו את החיבור או ה-VPN ונסו שוב.',
+  'github.repositoryTimeoutError': 'הזמן שהוקצב לבקשת GitHub הסתיים. בדקו את החיבור ונסו שוב.',
+  'github.repositoryRateLimitError': 'מגבלת הבקשות של GitHub הושגה. המתינו לפני ניסיון חוזר.',
+  'github.repositoryHttpError': 'GitHub החזיר שגיאת HTTP {status}. נסו שוב מאוחר יותר.',
+  'github.repositoryInvalidResponse': 'GitHub החזיר תגובה בלתי צפויה. בדקו את המאגר ונסו שוב.',
   'github.signInNetworkError': 'לא ניתן להתחבר ל-GitHub. בדקו את החיבור לאינטרנט או ל-VPN ונסו להיכנס שוב.',
   'github.deviceTitle': 'חבר GitHub',
   'github.deviceInstructions':

@@ -10,6 +10,7 @@ import '../services/github_pages_publisher.dart';
 import '../state/studio_controller.dart';
 import 'github_connection_controls.dart';
 import 'github_device_authorization_dialog.dart';
+import 'github_request_error_message.dart';
 import 'studio_ui.dart';
 
 /// Shared configuration of a "pick or create" [GitHubSourceSelector].
@@ -416,7 +417,10 @@ class _GitHubSourceSelectorState extends State<GitHubSourceSelector>
       if (!mounted || accountRevision != _accountRevision) return;
       setState(() {
         _loading = false;
-        _error = _friendlyError(e.toString());
+        _error = e is TypeError
+            ? context.l10n.t('github.repositoryInvalidResponse')
+            : githubRequestErrorMessage(context.l10n, e) ??
+                  _friendlyError(e.toString());
       });
     }
   }
@@ -533,7 +537,11 @@ class _GitHubSourceSelectorState extends State<GitHubSourceSelector>
   }
 
   String _friendlyError(String raw) {
-    if (raw == githubSignInNetworkError ||
+    // A post-token /user request can enter via controller.publishError.
+    if (raw == 'GitHub name lookup failed.' ||
+        raw == 'GitHub connection failed.' ||
+        raw == 'GitHub request timed out.' ||
+        raw == githubSignInNetworkError ||
         raw.contains('ClientException') ||
         raw.contains('SocketException')) {
       return context.l10n.t('github.signInNetworkError');
@@ -544,6 +552,10 @@ class _GitHubSourceSelectorState extends State<GitHubSourceSelector>
     }
     return text;
   }
+
+  bool _compactLayout(BuildContext context) =>
+      MediaQuery.sizeOf(context).width < 540 ||
+      MediaQuery.textScalerOf(context).scale(14) > 18;
 
   Widget _repoRow(
     BuildContext context,
@@ -563,6 +575,47 @@ class _GitHubSourceSelectorState extends State<GitHubSourceSelector>
     final badgeText = isPrivate
         ? scheme.onTertiaryContainer
         : scheme.onSurfaceVariant;
+    if (_compactLayout(context)) {
+      // The collapsed dropdown can be much narrower than the dialog.
+      // Keep the access/source badges identifiable without consuming the
+      // entire label width; the selected summary below displays the full
+      // repository name and branch.
+      return Row(
+        children: [
+          if (known)
+            Tooltip(
+              key: ValueKey('github_source_badge_${repo.fullName}'),
+              message: isPrivate
+                  ? l10n.t('themeImport.privateBadge')
+                  : l10n.t('publish.ghPublicBadge'),
+              child: Icon(
+                isPrivate ? Icons.lock_outline_rounded : Icons.public_rounded,
+                size: 14,
+                color: badgeText,
+              ),
+            ),
+          if (isThemeSource)
+            Tooltip(
+              key: const ValueKey('github_source_theme_source_badge'),
+              message: l10n.t('githubSource.themeSourceBadge'),
+              child: Icon(
+                Icons.palette_outlined,
+                size: 14,
+                color: scheme.onPrimaryContainer,
+              ),
+            ),
+          const SizedBox(width: StudioSpacing.xs),
+          Expanded(
+            child: Text(
+              repo.fullName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textDirection: TextDirection.ltr,
+            ),
+          ),
+        ],
+      );
+    }
     return Row(
       children: [
         if (known)
@@ -703,6 +756,30 @@ class _GitHubSourceSelectorState extends State<GitHubSourceSelector>
       defaultBranch: 'main',
     );
 
+    final compact = _compactLayout(context);
+    final repositoryNameInput = TextField(
+      key: _nameFieldKey,
+      controller: _newRepoController,
+      enabled: !_busy && !_creating,
+      textDirection: TextDirection.ltr,
+      decoration: InputDecoration(
+        labelText: l10n.t('github.newRepoNameLabel'),
+        isDense: true,
+      ),
+      onSubmitted: (_) => _createRepository(),
+    );
+    final createRepositoryButton = FilledButton.tonalIcon(
+      key: _createButtonKey,
+      onPressed: (_busy || _creating) ? null : _createRepository,
+      icon: _creating
+          ? const SizedBox(
+              width: 15,
+              height: 15,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.add_rounded, size: 18),
+      label: Text(l10n.t('github.createRepoBtn')),
+    );
     return Column(
       key: widget.widgetKey ?? const ValueKey('github_source_selector'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -943,35 +1020,21 @@ class _GitHubSourceSelectorState extends State<GitHubSourceSelector>
               style: theme.textTheme.labelLarge,
             ),
             const SizedBox(height: StudioSpacing.xs),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            Flex(
+              direction: compact ? Axis.vertical : Axis.horizontal,
+              crossAxisAlignment: compact
+                  ? CrossAxisAlignment.stretch
+                  : CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: TextField(
-                    key: _nameFieldKey,
-                    controller: _newRepoController,
-                    enabled: !_busy && !_creating,
-                    textDirection: TextDirection.ltr,
-                    decoration: InputDecoration(
-                      labelText: l10n.t('github.newRepoNameLabel'),
-                      isDense: true,
-                    ),
-                    onSubmitted: (_) => _createRepository(),
-                  ),
+                if (compact)
+                  repositoryNameInput
+                else
+                  Expanded(child: repositoryNameInput),
+                SizedBox(
+                  height: compact ? StudioSpacing.sm : 0,
+                  width: compact ? 0 : StudioSpacing.sm,
                 ),
-                const SizedBox(width: StudioSpacing.sm),
-                FilledButton.tonalIcon(
-                  key: _createButtonKey,
-                  onPressed: (_busy || _creating) ? null : _createRepository,
-                  icon: _creating
-                      ? const SizedBox(
-                          width: 15,
-                          height: 15,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.add_rounded, size: 18),
-                  label: Text(l10n.t('github.createRepoBtn')),
-                ),
+                createRepositoryButton,
               ],
             ),
             const SizedBox(height: StudioSpacing.xs),

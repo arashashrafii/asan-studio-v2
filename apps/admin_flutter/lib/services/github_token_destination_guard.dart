@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -62,13 +63,55 @@ class GitHubTokenDestinationGuard extends http.BaseClient {
     if (!isAllowedGitHubTokenDestination(request.url)) {
       request.headers.remove('authorization');
     }
+    final abortTrigger = request is http.Abortable
+        ? request.abortTrigger
+        : null;
+    var aborted = false;
+    if (abortTrigger != null) {
+      unawaited(
+        abortTrigger.then<void>((_) {
+          aborted = true;
+        }),
+      );
+    }
+    Future<void> discardBody(http.StreamedResponse response) async {
+      // Discard a redirect body without retaining buffers. If a caller
+      // cancels, stop even an injected client that ignores Abortable.
+      final done = Completer<void>();
+      final reader = response.stream.listen(
+        (_) {},
+        onError: (Object error, StackTrace trace) {
+          if (!done.isCompleted) done.completeError(error, trace);
+        },
+        onDone: () {
+          if (!done.isCompleted) done.complete();
+        },
+        cancelOnError: true,
+      );
+      if (abortTrigger != null) {
+        unawaited(
+          abortTrigger.then<void>((_) {
+            if (!done.isCompleted) {
+              unawaited(reader.cancel().catchError((Object _) {}));
+              done.complete();
+            }
+          }),
+        );
+      }
+      await done.future;
+    }
+
     if (kIsWeb) {
       final response = await _inner.send(request);
+      if (aborted) {
+        await response.stream.listen(null).cancel();
+        throw http.RequestAbortedException(request.url);
+      }
       if (response case http.BaseResponseWithUrl(:final url)) {
         final redirected = !_sameOrigin(url, request.url);
         if (redirected && !isAllowedGitHubRedirectDestination(url)) {
           try {
-            await response.stream.drain<void>();
+            await discardBody(response);
           } catch (_) {}
           throw ApiException(
             'GitHub redirected the request to an untrusted destination '
@@ -87,19 +130,34 @@ class GitHubTokenDestinationGuard extends http.BaseClient {
     var method = request.method;
     var headers = Map<String, String>.from(request.headers);
     for (var redirects = 0; ; redirects++) {
-      final current = http.Request(method, url)
-        ..headers.addAll(headers)
-        ..followRedirects = false;
+      if (aborted) throw http.RequestAbortedException(url);
+      // Preserve the caller's abort signal on every native redirect hop.
+      // Existing token stripping, trusted destinations and HTTP method/body
+      // handling below are unchanged.
+      final current =
+          (abortTrigger == null
+                ? http.Request(method, url)
+                : http.AbortableRequest(
+                    method,
+                    url,
+                    abortTrigger: abortTrigger,
+                  ))
+            ..headers.addAll(headers)
+            ..followRedirects = false;
       if (redirects > 0 || !isAllowedGitHubTokenDestination(url)) {
         current.headers.remove('authorization');
       }
       if (bodyBytes.isNotEmpty) current.bodyBytes = bodyBytes;
       final response = await _inner.send(current);
+      if (aborted) {
+        await response.stream.listen(null).cancel();
+        throw http.RequestAbortedException(url);
+      }
       if (response case http.BaseResponseWithUrl(url: final finalUrl)) {
         if (!_sameOrigin(finalUrl, url) &&
             !isAllowedGitHubRedirectDestination(finalUrl)) {
           try {
-            await response.stream.drain<void>();
+            await discardBody(response);
           } catch (_) {}
           throw ApiException(
             'GitHub redirected the request to an untrusted destination '
@@ -116,8 +174,9 @@ class GitHubTokenDestinationGuard extends http.BaseClient {
       }
       final target = url.resolve(location);
       try {
-        await response.stream.drain<void>();
+        await discardBody(response);
       } catch (_) {}
+      if (aborted) throw http.RequestAbortedException(url);
       if (!isAllowedGitHubRedirectDestination(target)) {
         throw ApiException(
           'GitHub redirected the request to an untrusted destination '

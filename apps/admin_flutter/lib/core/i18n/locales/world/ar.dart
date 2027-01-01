@@ -919,6 +919,12 @@ const Map<String, String> arStrings = {
       'إذا وافقت على وصول GitHub في متصفحك لكن لم تعد تلقائياً، الصق رابط الاستدعاء الراجع أدناه:',
   'github.manualOAuthLabel': 'رابط الاستدعاء الراجع لـ GitHub',
   'github.manualOAuthBtn': 'إكمال تسجيل الدخول',
+  'github.repositoryDnsError': 'تعذّر العثور على عنوان GitHub. تحقق من DNS أو VPN ثم أعد المحاولة.',
+  'github.repositoryNetworkError': 'تعذّر الاتصال بـ GitHub. تحقق من الاتصال أو VPN ثم أعد المحاولة.',
+  'github.repositoryTimeoutError': 'انتهت مهلة طلب GitHub. تحقق من الاتصال ثم أعد المحاولة.',
+  'github.repositoryRateLimitError': 'تم بلوغ حد طلبات GitHub. انتظر قبل إعادة المحاولة.',
+  'github.repositoryHttpError': 'أرجع GitHub خطأ HTTP {status}. حاول لاحقًا.',
+  'github.repositoryInvalidResponse': 'أرجع GitHub استجابة غير متوقعة. تحقق من المستودع وأعد المحاولة.',
   'github.signInNetworkError': 'تعذّر الاتصال بـ GitHub. تحقق من اتصال الإنترنت أو VPN ثم حاول تسجيل الدخول مجددًا.',
   'github.deviceTitle': 'ربط GitHub',
   'github.deviceInstructions':

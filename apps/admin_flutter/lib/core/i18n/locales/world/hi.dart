@@ -895,6 +895,12 @@ const Map<String, String> hiStrings = {
       'यदि आपने अपने ब्राउज़र में GitHub पहुँच स्वीकृत की लेकिन स्वचालित रूप से वापस नहीं आए, तो नीचे कॉलबैक लिंक चिपकाएं:',
   'github.manualOAuthLabel': 'GitHub कॉलबैक लिंक',
   'github.manualOAuthBtn': 'साइन-इन पूर्ण करें',
+  'github.repositoryDnsError': 'GitHub का पता नहीं मिला। DNS या VPN जाँचकर फिर प्रयास करें।',
+  'github.repositoryNetworkError': 'GitHub से कनेक्ट नहीं हो सका। कनेक्शन या VPN जाँचकर फिर प्रयास करें।',
+  'github.repositoryTimeoutError': 'GitHub अनुरोध का समय समाप्त हो गया। कनेक्शन जाँचकर फिर प्रयास करें।',
+  'github.repositoryRateLimitError': 'GitHub अनुरोधों की सीमा पूरी हो गई। दोबारा प्रयास करने से पहले प्रतीक्षा करें।',
+  'github.repositoryHttpError': 'GitHub ने HTTP {status} त्रुटि लौटाई। बाद में फिर प्रयास करें।',
+  'github.repositoryInvalidResponse': 'GitHub ने अप्रत्याशित प्रतिक्रिया दी। रिपॉज़िटरी जाँचकर फिर प्रयास करें।',
   'github.signInNetworkError': 'GitHub से संपर्क नहीं हो सका। इंटरनेट या VPN कनेक्शन जाँचें और फिर साइन इन करें।',
   'github.deviceTitle': 'GitHub कनेक्ट करें',
   'github.deviceInstructions':

@@ -920,6 +920,12 @@ const Map<String, String> ukStrings = {
       'Якщо ви схвалили доступ GitHub у браузері, але не повернулися автоматично, вставте посилання зворотного виклику нижче:',
   'github.manualOAuthLabel': 'Посилання зворотного виклику GitHub',
   'github.manualOAuthBtn': 'Завершити вхід',
+  'github.repositoryDnsError': 'Не вдалося визначити адресу GitHub. Перевірте DNS або VPN і повторіть спробу.',
+  'github.repositoryNetworkError': 'Не вдалося підключитися до GitHub. Перевірте з’єднання або VPN і повторіть спробу.',
+  'github.repositoryTimeoutError': 'Час очікування запиту GitHub минув. Перевірте з’єднання та повторіть спробу.',
+  'github.repositoryRateLimitError': 'Досягнуто ліміту запитів GitHub. Зачекайте перед повторною спробою.',
+  'github.repositoryHttpError': 'GitHub повернув HTTP {status}. Спробуйте пізніше.',
+  'github.repositoryInvalidResponse': 'GitHub повернув несподівану відповідь. Перевірте репозиторій і повторіть спробу.',
   'github.signInNetworkError': 'Не вдалося підключитися до GitHub. Перевірте інтернет-з’єднання або VPN і увійдіть знову.',
   'github.deviceTitle': 'Підключити GitHub',
   'github.deviceInstructions':

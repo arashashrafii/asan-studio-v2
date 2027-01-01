@@ -77,9 +77,12 @@ String _b64(String content) => base64Encode(utf8.encode(content));
 MockClient _publicRepoClient(
   List<http.Request> requests, {
   bool withSample = false,
+  Future<http.Response?> Function(http.Request)? intercept,
+  bool privateFixture = false,
 }) {
   final files = {
-    'theme.json': '{"id":"public-theme","name":"Public Theme","version":"1.0.0","studioContractVersion":"1"}',
+    'theme.json':
+        '{"id":"public-theme","name":"Public Theme","version":"1.0.0","studioContractVersion":"1"}',
     'hugo.toml': "baseURL = '/'\n",
     'layouts/index.html': '<html>Public Theme</html>',
     if (withSample)
@@ -104,10 +107,12 @@ MockClient _publicRepoClient(
   };
   return MockClient((request) async {
     requests.add(request);
+    final injected = await intercept?.call(request);
+    if (injected != null) return injected;
     final path = request.url.path;
     if (path == '/repos/public-owner/public-theme') {
       return http.Response(
-        jsonEncode({'default_branch': 'main', 'private': false}),
+        jsonEncode({'default_branch': 'main', 'private': privateFixture}),
         200,
         headers: {'content-type': 'application/json'},
       );
@@ -424,6 +429,396 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'private repository DNS failure after sign-in can retry at narrow large text',
+    (tester) async {
+      const token = 'ghu_synthetic-fixture-not-a-secret';
+      const raw = 'Failed host lookup: api.github.com synthetic-secret';
+      final requests = <http.Request>[];
+      var failed = false;
+      final controller = await createController(
+        oauthConfigured: true,
+        gitHubClient: _publicRepoClient(
+          requests,
+          privateFixture: true,
+          intercept: (request) async {
+            switch (request.url.path) {
+              case '/user':
+                return http.Response('{"login":"public-owner"}', 200);
+              case '/user/installations':
+                return http.Response('{"installations":[{"id":1}]}', 200);
+              case '/user/installations/1/repositories':
+                return http.Response(
+                  '{"repositories":[{"full_name":"public-owner/public-theme","name":"public-theme","private":true,"default_branch":"main"}]}',
+                  200,
+                );
+              case '/repos/public-owner/public-theme':
+                if (!failed) {
+                  failed = true;
+                  throw http.ClientException(raw, request.url);
+                }
+            }
+            return null;
+          },
+        ),
+      );
+      await controller.connectGitHub(token: token);
+      expect(controller.isGitHubConnected, isTrue);
+      await openImportDialog(tester, controller);
+      final input = find.byKey(const ValueKey('github_import_repo_input'));
+      await tester.enterText(input, 'public-owner/public-theme');
+      tester.view.physicalSize = const Size(320, 640);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+      final submit = find.byKey(const ValueKey('github_import_submit_btn'));
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      final errorText = find.text(
+        controller.l10n.t('github.repositoryDnsError'),
+      );
+      expect(errorText, findsOneWidget);
+      await tester.ensureVisible(errorText);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('synthetic-secret'), findsNothing);
+      expect(find.textContaining('ClientException'), findsNothing);
+      expect(find.textContaining('https://api.github.com'), findsNothing);
+      expect(find.textContaining(token), findsNothing);
+      expect(controller.selectedTheme.id, 'asan-starter');
+      expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
+      expect(
+        requests.where((r) => r.url.path == '/repos/public-owner/public-theme'),
+        hasLength(1),
+        reason: 'no hidden automated replay',
+      );
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('custom_theme_import_dialog')),
+        findsNothing,
+      );
+      expect(controller.selectedTheme.id, 'public-theme');
+      expect(controller.isGitHubConnected, isTrue);
+      final importRequests = requests.where(
+        (r) => r.url.path.startsWith('/repos/'),
+      );
+      expect(importRequests, isNotEmpty);
+      expect(
+        importRequests.every(
+          (r) =>
+              r.url.scheme == 'https' &&
+              r.url.host == 'api.github.com' &&
+              r.headers['authorization'] == 'Bearer $token',
+        ),
+        isTrue,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'repository timeout aborts and discards late response after cancel',
+    (tester) async {
+      final requests = <http.BaseRequest>[];
+      final response = Completer<http.StreamedResponse>();
+      var aborted = false;
+      var lateBodyCanceled = false;
+      final lateBody = StreamController<List<int>>(
+        onCancel: () => lateBodyCanceled = true,
+      );
+      final controller = await createController(
+        oauthConfigured: false,
+        gitHubClient: MockClient.streaming((request, requestBody) async {
+          requests.add(request);
+          expect(request, isA<http.Abortable>());
+          unawaited(
+            (request as http.Abortable).abortTrigger!.then(
+              (_) => aborted = true,
+            ),
+          );
+          await requestBody.drain<void>();
+          // Simulate an injected client that acknowledges the trigger but
+          // does not stop its pending send.
+          return response.future;
+        }),
+      );
+      await openImportDialog(tester, controller);
+      await tester.enterText(
+        find.byKey(const ValueKey('github_import_repo_input')),
+        'public-owner/public-theme',
+      );
+      final submit = find.byKey(const ValueKey('github_import_submit_btn'));
+      await tester.tap(submit);
+      await tester.pump();
+      expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+      await tester.pump(const Duration(minutes: 2, seconds: 1));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(controller.l10n.t('github.repositoryTimeoutError')),
+        findsOneWidget,
+      );
+      expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
+      expect(requests, hasLength(1));
+      expect(aborted, isTrue);
+      await tester.tap(find.text('Cancel').last);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('custom_theme_import_dialog')),
+        findsNothing,
+      );
+      // A late response is neither read nor allowed to resume the import.
+      response.complete(http.StreamedResponse(lateBody.stream, 200));
+      lateBody.add(utf8.encode('{"default_branch":"main"}'));
+      await tester.pumpAndSettle();
+      expect(lateBodyCanceled, isTrue);
+      unawaited(lateBody.close());
+      expect(controller.selectedTheme.id, 'asan-starter');
+      expect(controller.content!.site.name, 'Import Studio');
+      expect(requests, hasLength(1));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'stalled repository body cancels before explicit successful retry',
+    (tester) async {
+      var activeStalledBodies = 0;
+      var aborted = false;
+      var calls = 0;
+      final body = StreamController<List<int>>(
+        onListen: () => activeStalledBodies++,
+        onCancel: () => activeStalledBodies--,
+      );
+      final requests = <http.Request>[];
+      final fallback = _publicRepoClient(requests);
+      final controller = await createController(
+        oauthConfigured: false,
+        gitHubClient: MockClient.streaming((request, requestBody) async {
+          calls++;
+          await requestBody.drain<void>();
+          if (calls == 1) {
+            expect(request, isA<http.Abortable>());
+            unawaited(
+              (request as http.Abortable).abortTrigger!.then(
+                (_) => aborted = true,
+              ),
+            );
+            return http.StreamedResponse(body.stream, 200);
+          }
+          expect(
+            activeStalledBodies,
+            0,
+            reason: 'no prior active reader at retry',
+          );
+          final followup = http.Request(request.method, request.url)
+            ..headers.addAll(request.headers);
+          return fallback.send(followup);
+        }),
+      );
+      await openImportDialog(tester, controller);
+      await tester.enterText(
+        find.byKey(const ValueKey('github_import_repo_input')),
+        'public-owner/public-theme',
+      );
+      final submit = find.byKey(const ValueKey('github_import_submit_btn'));
+      await tester.tap(submit);
+      await tester.pump();
+      body.add(utf8.encode('{"default_branch":'));
+      await tester.pump();
+      expect(activeStalledBodies, 1);
+      await tester.pump(const Duration(minutes: 2, seconds: 1));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(controller.l10n.t('github.repositoryTimeoutError')),
+        findsOneWidget,
+      );
+      expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
+      expect(calls, 1);
+      expect(aborted, isTrue);
+      expect(activeStalledBodies, 0);
+      expect(controller.selectedTheme.id, 'asan-starter');
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('custom_theme_import_dialog')),
+        findsNothing,
+      );
+      expect(controller.selectedTheme.id, 'public-theme');
+      expect(calls, 6); // failed metadata + successful metadata/tree/3 blobs
+      body.add(utf8.encode('"main"}'));
+      unawaited(body.close());
+      await tester.pumpAndSettle();
+      expect(activeStalledBodies, 0);
+      expect(controller.selectedTheme.id, 'public-theme');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final (description, delayedHeaders, stalledRedirectBody) in [
+    ('abort follows trusted redirect with no bearer', false, false),
+    ('late redirect headers never initiate the target request', true, false),
+    ('abort cancels stalled redirect body and never follows', false, true),
+  ]) {
+    testWidgets(description, (tester) async {
+      final requests = <http.BaseRequest>[];
+      final triggers = <Future<void>>[];
+      var canceled = false;
+      var abortCount = 0;
+      final stalled = StreamController<List<int>>(
+        onCancel: () => canceled = true,
+      );
+      final late = Completer<http.StreamedResponse>();
+      final publisher = GitHubPagesPublisher(
+        secretStore: _MemorySecretStore(),
+        httpClient: MockClient.streaming((request, requestBody) async {
+          requests.add(request);
+          if (request is! http.Abortable) {
+            throw StateError('Abort signal lost on guarded redirect');
+          }
+          final trigger = request.abortTrigger!;
+          triggers.add(trigger);
+          unawaited(trigger.then((_) => abortCount++));
+          await requestBody.drain<void>();
+          if (request.url.host == 'api.github.com') {
+            final redirect = http.StreamedResponse(
+              delayedHeaders || stalledRedirectBody
+                  ? stalled.stream
+                  : const Stream<List<int>>.empty(),
+              302,
+              headers: {
+                'location': 'https://objects.githubusercontent.com/fixture',
+              },
+            );
+            if (delayedHeaders) return late.future;
+            return redirect;
+          }
+          return http.StreamedResponse(stalled.stream, 200);
+        }),
+      );
+      final pending = publisher.fetchRepoThemeFiles(
+        repoFullName: 'public-owner/public-theme',
+        accessToken: 'synthetic-fixture-not-a-secret',
+      );
+      Object? failure;
+      var succeeded = false;
+      final observed = pending.then<void>(
+        (_) => succeeded = true,
+        onError: (Object error, StackTrace _) => failure = error,
+      );
+      await tester.pump();
+      final expectedCalls = delayedHeaders || stalledRedirectBody ? 1 : 2;
+      expect(requests, hasLength(expectedCalls));
+      expect(
+        requests.first.headers['authorization'],
+        'Bearer synthetic-fixture-not-a-secret',
+      );
+      if (expectedCalls == 2) {
+        expect(requests.last.url.host, 'objects.githubusercontent.com');
+        expect(requests.last.headers['authorization'], isNull);
+        expect(identical(triggers.first, triggers.last), isTrue);
+      }
+      await tester.pump(const Duration(minutes: 2, seconds: 1));
+      await observed;
+      expect(succeeded, isFalse);
+      expect(
+        failure,
+        isA<GitHubRequestException>().having(
+          (error) => error.failure,
+          'failure',
+          GitHubRequestFailure.timeout,
+        ),
+      );
+      await tester.pumpAndSettle();
+      if (delayedHeaders) {
+        late.complete(
+          http.StreamedResponse(
+            stalled.stream,
+            302,
+            headers: {
+              'location': 'https://objects.githubusercontent.com/fixture',
+            },
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+      expect(abortCount, expectedCalls);
+      expect(canceled, isTrue);
+      expect(requests, hasLength(expectedCalls));
+      unawaited(stalled.close());
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final providerBody in ['synthetic-secret', '{"default_branch":true}']) {
+    testWidgets('invalid repository response hides decoder details', (
+      tester,
+    ) async {
+      final controller = await createController(
+        oauthConfigured: false,
+        gitHubClient: MockClient((_) async => http.Response(providerBody, 200)),
+      );
+      await openImportDialog(tester, controller);
+      await tester.enterText(
+        find.byKey(const ValueKey('github_import_repo_input')),
+        'public-owner/public-theme',
+      );
+      await tester.tap(find.byKey(const ValueKey('github_import_submit_btn')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(controller.l10n.t('github.repositoryInvalidResponse')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('synthetic-secret'), findsNothing);
+      expect(find.textContaining('FormatException'), findsNothing);
+      expect(find.textContaining('subtype of type'), findsNothing);
+      expect(controller.selectedTheme.id, 'asan-starter');
+    });
+  }
+
+  for (final (status, headers, expectedKey) in [
+    (
+      403,
+      <String, String>{'x-ratelimit-remaining': '0'},
+      'github.repositoryRateLimitError',
+    ),
+    (429, <String, String>{}, 'github.repositoryRateLimitError'),
+    (503, <String, String>{}, 'github.repositoryHttpError'),
+  ]) {
+    testWidgets('repository HTTP $status hides provider payload', (
+      tester,
+    ) async {
+      final controller = await createController(
+        oauthConfigured: false,
+        gitHubClient: MockClient(
+          (_) async => http.Response(
+            '{"message":"External synthetic-secret and GITHUB_OAUTH_CLIENT_ID"}',
+            status,
+            headers: headers,
+          ),
+        ),
+      );
+      await openImportDialog(tester, controller);
+      await tester.enterText(
+        find.byKey(const ValueKey('github_import_repo_input')),
+        'public-owner/public-theme',
+      );
+      await tester.tap(find.byKey(const ValueKey('github_import_submit_btn')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(controller.l10n.tf(expectedKey, {'status': status})),
+        findsOneWidget,
+      );
+      expect(find.textContaining('synthetic-secret'), findsNothing);
+      expect(find.textContaining('GITHUB_OAUTH_CLIENT_ID'), findsNothing);
+      expect(controller.selectedTheme.id, 'asan-starter');
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets(
     'private repo without access shows localized actionable error, not raw API dump',

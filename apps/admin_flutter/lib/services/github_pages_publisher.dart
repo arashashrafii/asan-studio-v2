@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -192,6 +193,22 @@ class GitHubPullResult {
     this.backupManifest,
     this.themeBundles = const {},
     this.pulledFileCount = 0,
+  });
+}
+
+/// The repository API can fail after authentication. Keep transport details
+/// (URLs, headers, socket messages) out of [ApiException.toString].
+enum GitHubRequestFailure { dns, connection, timeout, http }
+
+class GitHubRequestException extends ApiException {
+  final GitHubRequestFailure failure;
+  final bool rateLimited;
+
+  const GitHubRequestException(
+    this.failure,
+    super.message, {
+    super.statusCode,
+    this.rateLimited = false,
   });
 }
 
@@ -1003,6 +1020,30 @@ class GitHubPagesPublisher {
     String? branch,
     String? subdirectory,
     bool requireAuth = false,
+    String? accessToken,
+    void Function(String ref)? onResolvedRef,
+  }) async {
+    try {
+      return await _fetchRepoThemeFiles(
+        repoFullName: repoFullName,
+        branch: branch,
+        subdirectory: subdirectory,
+        requireAuth: requireAuth,
+        accessToken: accessToken,
+        onResolvedRef: onResolvedRef,
+      );
+    } on TypeError {
+      // A syntactically valid provider JSON response can still have an
+      // invalid field type. Keep decoder internals out of the import UI.
+      throw const ApiException('Invalid GitHub API response format.');
+    }
+  }
+
+  Future<Map<String, Uint8List>> _fetchRepoThemeFiles({
+    required String repoFullName,
+    String? branch,
+    String? subdirectory,
+    required bool requireAuth,
     String? accessToken,
     void Function(String ref)? onResolvedRef,
   }) async {
@@ -2241,8 +2282,12 @@ class GitHubPagesPublisher {
     Object? body,
   }) async {
     final response = await _send(method, path, token: token, body: body);
-    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
-    if (decoded is Map<String, dynamic>) return decoded;
+    try {
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      if (decoded is Map<String, dynamic>) return decoded;
+    } on FormatException {
+      // A decoder error includes untrusted response text.
+    }
     throw const ApiException('Invalid GitHub API response format.');
   }
 
@@ -2270,16 +2315,111 @@ class GitHubPagesPublisher {
     if (token != null && token.isNotEmpty) {
       headers['Authorization'] = 'Bearer $token';
     }
-    final request = http.Request(method, Uri.parse('$_apiRoot$path'))
-      ..headers.addAll(headers);
+    final abort = Completer<void>();
+    final request = http.AbortableRequest(
+      method,
+      Uri.parse('$_apiRoot$path'),
+      abortTrigger: abort.future,
+    )..headers.addAll(headers);
     if (body != null) {
       request.headers['Content-Type'] = 'application/json';
       request.body = jsonEncode(body);
     }
-    final streamed = await _http
-        .send(request)
-        .timeout(const Duration(minutes: 2));
-    final response = await http.Response.fromStream(streamed);
+    final http.Response response;
+    var timedOut = false;
+    StreamSubscription<List<int>>? reader;
+    Completer<Uint8List>? bodyResult;
+    Future<http.Response> readResponse() async {
+      final streamed = await _http.send(request);
+      if (timedOut) {
+        // An injected client (or a native connection still opening) can
+        // return headers after the deadline. Drop its unread body.
+        await streamed.stream.listen(null).cancel();
+        throw TimeoutException('GitHub request timed out.');
+      }
+      final result = Completer<Uint8List>();
+      bodyResult = result;
+      final bytes = BytesBuilder(copy: false);
+      reader = streamed.stream.listen(
+        bytes.add,
+        onError: (Object error, StackTrace trace) {
+          if (!result.isCompleted) result.completeError(error, trace);
+        },
+        onDone: () {
+          if (!result.isCompleted) result.complete(bytes.takeBytes());
+        },
+        cancelOnError: true,
+      );
+      try {
+        final data = await result.future;
+        if (timedOut) throw TimeoutException('GitHub request timed out.');
+        return http.Response.bytes(
+          data,
+          streamed.statusCode,
+          request: streamed.request,
+          headers: streamed.headers,
+          isRedirect: streamed.isRedirect,
+          persistentConnection: streamed.persistentConnection,
+          reasonPhrase: streamed.reasonPhrase,
+        );
+      } finally {
+        // Done/error already terminates the subscription. A timeout cancels
+        // it explicitly and completes the result below.
+        reader = null;
+        bodyResult = null;
+      }
+    }
+
+    try {
+      // The caller deadline covers headers and body. A timeout also signals
+      // Abortable-capable clients and cancels the response reader. Native
+      // DNS/openUrl can still be pending in the OS until openUrl returns.
+      // Never automatically replay an ambiguous failure.
+      response = await readResponse().timeout(
+        const Duration(minutes: 2),
+        onTimeout: () {
+          timedOut = true;
+          abort.complete();
+          final activeReader = reader;
+          if (activeReader != null) {
+            unawaited(activeReader.cancel().catchError((Object _) {}));
+          }
+          final activeBody = bodyResult;
+          if (activeBody != null && !activeBody.isCompleted) {
+            activeBody.completeError(
+              TimeoutException('GitHub request timed out.'),
+            );
+          }
+          throw TimeoutException('GitHub request timed out.');
+        },
+      );
+    } on TimeoutException {
+      throw const GitHubRequestException(
+        GitHubRequestFailure.timeout,
+        'GitHub request timed out.',
+      );
+    } on ApiException {
+      // Keep the token destination guard's refusal (never bypass it).
+      rethrow;
+    } on Exception catch (error) {
+      // Native IOClient normally wraps DNS failures in ClientException, but
+      // TLS/stream failures may use different platform exception classes.
+      final message =
+          (error is http.ClientException ? error.message : error.toString())
+              .toLowerCase();
+      final dns =
+          message.contains('failed host lookup') ||
+          message.contains('no address associated with hostname') ||
+          message.contains('temporary failure in name resolution');
+      throw GitHubRequestException(
+        dns ? GitHubRequestFailure.dns : GitHubRequestFailure.connection,
+        dns ? 'GitHub name lookup failed.' : 'GitHub connection failed.',
+      );
+    } finally {
+      // On normal completion the HTTP client has already consumed the body.
+      // Completing the trigger also releases its callbacks.
+      if (!abort.isCompleted) abort.complete();
+    }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       String? serverMsg;
       try {
@@ -2288,11 +2428,42 @@ class GitHubPagesPublisher {
           serverMsg = parsed['message'] as String;
         }
       } catch (_) {}
-      throw ApiException(
-        serverMsg != null
-            ? 'GitHub error (${response.statusCode}): $serverMsg'
-            : 'GitHub request failed (HTTP ${response.statusCode}).',
-        statusCode: response.statusCode,
+      // Publication mutations retain their established error semantics.
+      // The read-only repository requests below must not expose server text.
+      if (method != 'GET') {
+        throw ApiException(
+          serverMsg != null
+              ? 'GitHub error (${response.statusCode}): $serverMsg'
+              : 'GitHub request failed (HTTP ${response.statusCode}).',
+          statusCode: response.statusCode,
+        );
+      }
+      final lower = serverMsg?.toLowerCase() ?? '';
+      final status = response.statusCode;
+      final rateLimited =
+          status == 429 ||
+          (status == 403 &&
+              (lower.contains('rate limit') ||
+                  response.headers['x-ratelimit-remaining'] == '0' ||
+                  response.headers.containsKey('retry-after')));
+      // Preserve approval/rate-limit semantics used by repository access
+      // discovery, not arbitrary provider response text in the UI.
+      final pendingApproval =
+          status == 403 &&
+          (lower.contains('pending approval') ||
+              lower.contains('awaiting approval') ||
+              lower.contains('approval is required'));
+      throw GitHubRequestException(
+        GitHubRequestFailure.http,
+        rateLimited
+            ? 'GitHub rate limit reached.'
+            : pendingApproval
+            ? 'GitHub repository access is pending approval.'
+            : status == 403 && lower.contains('resource not accessible')
+            ? 'Resource not accessible on GitHub.'
+            : 'GitHub request failed (HTTP $status).',
+        statusCode: status,
+        rateLimited: rateLimited,
       );
     }
     return response;
