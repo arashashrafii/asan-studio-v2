@@ -85,6 +85,7 @@ jobs:
           flutter build web --release --no-web-resources-cdn \
             --build-name=${{ needs.prepare.outputs.build_name }} \
             --build-number=${{ needs.prepare.outputs.build_number }}
+          node ../../scripts/compress-web-assets.mjs build/web
           mkdir -p ../../release-artifacts
           tar -czf ../../release-artifacts/asan-studio-web-${{ needs.prepare.outputs.version }}.tar.gz -C build/web .
 

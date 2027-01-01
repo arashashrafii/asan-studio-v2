@@ -796,6 +796,7 @@ function buildFlutterWeb() {
       env,
     },
   );
+  run(process.execPath, [path.join(__dirname, "compress-web-assets.mjs"), FLUTTER_WEB_DIR]);
 }
 
 function ensureWebBuilt(force = false) {

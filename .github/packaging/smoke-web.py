@@ -1,5 +1,6 @@
 """Smoke the extracted Linux host, not merely the build directory."""
 import os
+import gzip
 from pathlib import Path
 import socket
 import subprocess
@@ -43,6 +44,29 @@ with subprocess.Popen(
         assert listeners == [f"0100007F:{port:04X}"], listeners
         with urllib.request.urlopen(url + "/hugo/engine.wasm", timeout=3) as response:
             assert response.status == 200 and response.read(4) == b"\x00asm"
+        # The extracted ZIP must contain exact, precompressed public assets.
+        dist = root / "apps/admin_flutter/build/web"
+        assets = [dist / "main.dart.js", *sorted((dist / "canvaskit").rglob("*.wasm"))]
+        assert len(assets) > 1, "Missing CanvasKit assets"
+        for asset in assets:
+            sidecar = asset.with_name(asset.name + ".gz")
+            assert gzip.decompress(sidecar.read_bytes()) == asset.read_bytes(), asset.name
+        for asset in (assets[0], assets[1]):
+            endpoint = url + "/" + asset.relative_to(dist).as_posix()
+            for encoding in ("gzip", "identity"):
+                req = urllib.request.Request(endpoint, headers={"Accept-Encoding": encoding})
+                with urllib.request.urlopen(req, timeout=3) as response:
+                    assert response.status == 200
+                    assert response.headers.get("Vary") == "Accept-Encoding"
+                    assert response.headers.get("Cache-Control") == "no-cache"
+                    content = response.read()
+                    if encoding == "gzip":
+                        assert response.headers.get("Content-Encoding") == "gzip"
+                        assert gzip.decompress(content) == asset.read_bytes()
+                    else:
+                        assert response.headers.get("Content-Encoding") is None
+                        assert content == asset.read_bytes()
+        print(f"Extracted Web host: {len(assets)} gzip sidecars byte-equal; JS and WASM negotiation PASS")
         req = urllib.request.Request(url + "/api/github-device/code", data=b"{}", method="POST")
         try:
             urllib.request.urlopen(req, timeout=3)
