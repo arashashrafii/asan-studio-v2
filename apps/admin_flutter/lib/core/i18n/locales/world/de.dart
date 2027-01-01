@@ -977,6 +977,7 @@ const Map<String, String> deStrings = {
       'Wenn Sie den GitHub-Zugriff in Ihrem Browser genehmigt haben, aber nicht automatisch zurückgekehrt sind, fügen Sie den Callback-Link unten ein:',
   'github.manualOAuthLabel': 'GitHub-Callback-Link',
   'github.manualOAuthBtn': 'Anmeldung abschließen',
+  'github.signInNetworkError': 'GitHub ist nicht erreichbar. Prüfe deine Internet- oder VPN-Verbindung und melde dich erneut an.',
   'github.deviceTitle': 'GitHub verbinden',
   'github.deviceInstructions':
       'Öffnen Sie GitHub und geben Sie diesen einmaligen Code ein, um Asan Studio zu autorisieren:',

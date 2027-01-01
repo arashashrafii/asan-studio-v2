@@ -977,6 +977,7 @@ const Map<String, String> frStrings = {
       'Si vous avez approuvé l’accès GitHub dans votre navigateur sans retour automatique, collez le lien de callback ci-dessous :',
   'github.manualOAuthLabel': 'Lien de callback GitHub',
   'github.manualOAuthBtn': 'Terminer la connexion',
+  'github.signInNetworkError': 'Impossible de joindre GitHub. Vérifiez votre connexion Internet ou VPN, puis reconnectez-vous.',
   'github.deviceTitle': 'Connecter GitHub',
   'github.deviceInstructions':
       'Ouvrez GitHub et saisissez ce code unique pour autoriser Asan Studio :',

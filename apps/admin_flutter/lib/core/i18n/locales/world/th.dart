@@ -878,6 +878,7 @@ const Map<String, String> thStrings = {
       'หากคุณอนุมัติการเข้าถึง GitHub ในเบราว์เซอร์ แต่ไม่กลับมาโดยอัตโนมัติ โปรดวางลิงก์คอลแบ็กด้านล่าง:',
   'github.manualOAuthLabel': 'ลิงก์คอลแบ็ก GitHub',
   'github.manualOAuthBtn': 'ดำเนินการลงชื่อเข้าใช้ให้เสร็จ',
+  'github.signInNetworkError': 'ไม่สามารถเชื่อมต่อ GitHub ได้ ตรวจสอบอินเทอร์เน็ตหรือ VPN แล้วลองเข้าสู่ระบบอีกครั้ง',
   'github.deviceTitle': 'เชื่อมต่อ GitHub',
   'github.deviceInstructions':
       'เปิด GitHub และป้อนรหัสใช้ครั้งเดียวนี้เพื่ออนุญาต Asan Studio:',

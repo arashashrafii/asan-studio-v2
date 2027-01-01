@@ -918,6 +918,7 @@ const Map<String, String> nlStrings = {
       'Als u GitHub-toegang in uw browser hebt goedgekeurd maar niet automatisch bent teruggekeerd, plak dan hieronder de callback-link:',
   'github.manualOAuthLabel': 'GitHub-callbacklink',
   'github.manualOAuthBtn': 'Login voltooien',
+  'github.signInNetworkError': 'GitHub is niet bereikbaar. Controleer je internet- of VPN-verbinding en meld je opnieuw aan.',
   'github.deviceTitle': 'GitHub verbinden',
   'github.deviceInstructions':
       'Open GitHub en voer deze eenmalige code in om Asan Studio te autoriseren:',

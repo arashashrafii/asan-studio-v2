@@ -919,6 +919,7 @@ const Map<String, String> arStrings = {
       'إذا وافقت على وصول GitHub في متصفحك لكن لم تعد تلقائياً، الصق رابط الاستدعاء الراجع أدناه:',
   'github.manualOAuthLabel': 'رابط الاستدعاء الراجع لـ GitHub',
   'github.manualOAuthBtn': 'إكمال تسجيل الدخول',
+  'github.signInNetworkError': 'تعذّر الاتصال بـ GitHub. تحقق من اتصال الإنترنت أو VPN ثم حاول تسجيل الدخول مجددًا.',
   'github.deviceTitle': 'ربط GitHub',
   'github.deviceInstructions':
       'افتح GitHub وأدخل هذا الرمز لمرة واحدة لتخويل Asan Studio:',

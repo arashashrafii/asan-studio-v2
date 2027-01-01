@@ -903,6 +903,7 @@ const Map<String, String> idStrings = {
       'Jika Anda menyetujui akses GitHub di browser tetapi tidak kembali secara otomatis, tempel tautan callback di bawah:',
   'github.manualOAuthLabel': 'Tautan Callback GitHub',
   'github.manualOAuthBtn': 'Selesaikan Masuk',
+  'github.signInNetworkError': 'Tidak dapat terhubung ke GitHub. Periksa koneksi internet atau VPN, lalu masuk kembali.',
   'github.deviceTitle': 'Hubungkan GitHub',
   'github.deviceInstructions':
       'Buka GitHub dan masukkan kode satu kali ini untuk mengotorisasi Asan Studio:',

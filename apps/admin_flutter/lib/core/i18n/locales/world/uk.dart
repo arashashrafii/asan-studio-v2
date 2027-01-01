@@ -920,6 +920,7 @@ const Map<String, String> ukStrings = {
       'Якщо ви схвалили доступ GitHub у браузері, але не повернулися автоматично, вставте посилання зворотного виклику нижче:',
   'github.manualOAuthLabel': 'Посилання зворотного виклику GitHub',
   'github.manualOAuthBtn': 'Завершити вхід',
+  'github.signInNetworkError': 'Не вдалося підключитися до GitHub. Перевірте інтернет-з’єднання або VPN і увійдіть знову.',
   'github.deviceTitle': 'Підключити GitHub',
   'github.deviceInstructions':
       'Відкрийте GitHub і введіть цей одноразовий код, щоб авторизувати Asan Studio:',
