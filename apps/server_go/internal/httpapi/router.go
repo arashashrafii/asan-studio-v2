@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -203,32 +204,148 @@ func isStaticAssetRequest(relPath string) bool {
 }
 
 func serveStaticAsset(w http.ResponseWriter, r *http.Request, candidate, relPath string) {
-	if strings.HasSuffix(relPath, ".wasm") && acceptsGzip(r) {
-		if gzFile, err := os.Open(candidate + ".gz"); err == nil {
-			defer gzFile.Close()
-			if gzInfo, statErr := gzFile.Stat(); statErr == nil && !gzInfo.IsDir() {
-				w.Header().Set("Content-Type", "application/wasm")
-				w.Header().Set("Content-Encoding", "gzip")
-				w.Header().Set("Vary", "Accept-Encoding")
-				w.Header().Set("Cache-Control", "no-cache")
-				http.ServeContent(w, r, filepath.Base(candidate), gzInfo.ModTime(), gzFile)
-				return
+	if strings.HasSuffix(relPath, ".wasm") || relPath == "main.dart.js" {
+		w.Header().Add("Vary", "Accept-Encoding")
+		w.Header().Set("Cache-Control", "no-cache")
+		gzipQ, identityQ, identityExplicit := encodingQualities(r)
+		if gzipQ > 0 && (!identityExplicit || gzipQ >= identityQ) {
+			if gzFile, err := os.Open(candidate + ".gz"); err == nil {
+				defer gzFile.Close()
+				if gzInfo, statErr := gzFile.Stat(); statErr == nil && !gzInfo.IsDir() && sidecarCurrent(candidate, relPath, gzInfo) {
+					if relPath == "main.dart.js" {
+						w.Header().Set("Content-Type", "application/javascript")
+					} else {
+						w.Header().Set("Content-Type", "application/wasm")
+					}
+					w.Header().Set("Content-Encoding", "gzip")
+					// ServeContent handles single byte ranges on the selected encoded
+					// representation. A multipart response is not itself gzip encoded,
+					// so ignore multi-range requests for gzip rather than mislabeling it.
+					if strings.Contains(r.Header.Get("Range"), ",") {
+						r = r.Clone(r.Context())
+						r.Header.Del("Range")
+					}
+					// Declare the full compressed length only after ServeContent has
+					// evaluated preconditions and selected the final status.
+					http.ServeContent(gzipStaticResponseWriter{ResponseWriter: w, size: gzInfo.Size()}, r, filepath.Base(candidate), gzInfo.ModTime(), gzFile)
+					return
+				}
 			}
 		}
+		if identityQ == 0 {
+			w.WriteHeader(http.StatusNotAcceptable)
+			return
+		}
+		if relPath == "main.dart.js" {
+			w.Header().Set("Content-Type", "application/javascript")
+		} else {
+			w.Header().Set("Content-Type", "application/wasm")
+		}
 	}
-	if relPath == "flutter_bootstrap.js" || relPath == "main.dart.js" {
+	if relPath == "flutter_bootstrap.js" {
 		w.Header().Set("Cache-Control", "no-cache")
 	}
 	http.ServeFile(w, r, candidate)
 }
 
-func acceptsGzip(r *http.Request) bool {
-	for _, part := range strings.Split(r.Header.Get("Accept-Encoding"), ",") {
-		if strings.EqualFold(strings.TrimSpace(strings.Split(part, ";")[0]), "gzip") {
-			return true
+// ServeContent omits Content-Length for an encoded full response but supplies
+// the correct range length for 206. Its 412 response has no body; announcing
+// the full asset length or gzip encoding on that response breaks HTTP framing.
+// Other ServeContent errors are plain text, not the encoded static asset.
+type gzipStaticResponseWriter struct {
+	http.ResponseWriter
+	size int64
+}
+
+func (w gzipStaticResponseWriter) WriteHeader(status int) {
+	switch {
+	case status == http.StatusOK:
+		w.Header().Set("Content-Length", strconv.FormatInt(w.size, 10))
+	case status == http.StatusPreconditionFailed:
+		w.Header().Del("Content-Encoding")
+		w.Header().Set("Content-Length", "0")
+	case status >= 400:
+		w.Header().Del("Content-Encoding")
+	}
+	w.ResponseWriter.WriteHeader(status)
+}
+
+// Generated main/CanvasKit sidecars may survive a manual Flutter rebuild.
+// Do not use an older sidecar for a newer source. Existing Hugo engine
+// packaging is independent and unchanged.
+func sidecarCurrent(candidate, relPath string, gzInfo os.FileInfo) bool {
+	if relPath != "main.dart.js" && !strings.HasPrefix(filepath.ToSlash(relPath), "canvaskit/") {
+		return true
+	}
+	rawInfo, err := os.Stat(candidate)
+	return err == nil && !gzInfo.ModTime().Before(rawInfo.ModTime())
+}
+
+// RFC 9110 §12.5.3: explicit codings override wildcard. An omitted or empty
+// field conservatively selects identity; implicit identity is a fallback, not
+// an explicit preference above a supported compression coding. Duplicate
+// entries use the lower quality so an explicit rejection cannot be lost.
+func encodingQualities(r *http.Request) (gzipQ, identityQ float64, identityExplicit bool) {
+	qualities := make(map[string]float64, 3)
+	for _, field := range r.Header.Values("Accept-Encoding") {
+		for _, part := range strings.Split(field, ",") {
+			segments := strings.Split(part, ";")
+			coding := strings.ToLower(strings.TrimSpace(segments[0]))
+			if coding == "x-gzip" {
+				coding = "gzip"
+			}
+			if coding != "gzip" && coding != "identity" && coding != "*" {
+				continue
+			}
+			quality := 1.0
+			if len(segments) > 1 {
+				key, value, ok := strings.Cut(segments[1], "=")
+				if len(segments) != 2 || !ok || !strings.EqualFold(strings.TrimSpace(key), "q") {
+					quality = 0
+				} else {
+					quality = parseEncodingQuality(strings.TrimSpace(value))
+				}
+			}
+			if previous, exists := qualities[coding]; !exists || quality < previous {
+				qualities[coding] = quality
+			}
 		}
 	}
-	return false
+	wildcard, hasWildcard := qualities["*"]
+	gzipQ, hasGzip := qualities["gzip"]
+	if !hasGzip && hasWildcard {
+		gzipQ = wildcard
+	}
+	identityQ, identityExplicit = qualities["identity"]
+	if !identityExplicit {
+		identityQ = 1
+		if hasWildcard && wildcard == 0 {
+			identityQ = 0
+		}
+	}
+	return
+}
+
+// qvalue is a decimal 0..1 with at most three fractional digits.
+func parseEncodingQuality(value string) float64 {
+	if value == "" || (value[0] != '0' && value[0] != '1') || len(value) > 5 {
+		return 0
+	}
+	if len(value) > 1 {
+		if value[1] != '.' {
+			return 0
+		}
+		for _, digit := range value[2:] {
+			if digit < '0' || digit > '9' || (value[0] == '1' && digit != '0') {
+				return 0
+			}
+		}
+	}
+	quality, err := strconv.ParseFloat(value, 64)
+	if err != nil {
+		return 0
+	}
+	return quality
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {

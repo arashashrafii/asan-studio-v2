@@ -82,7 +82,9 @@ jobs:
           mkdir -p build/media-regression
           dart compile js -O2 tool/repository_image_validation_fixture.dart -o build/media-regression/fixture.js
           flutter build web --release --no-web-resources-cdn
+          node ../../scripts/compress-web-assets.mjs build/web
           cd ../..
+          node --test scripts/test/compress-web-assets.test.mjs
           node scripts/test/large-storage-browser.mjs
           node scripts/test/browser-repository-media-validation.mjs
           npm run test:web-offline
