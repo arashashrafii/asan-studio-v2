@@ -1,0 +1,148 @@
+name: Owner Android Issue 46 (encrypted side-by-side test)
+on:
+  push:
+    branches: ['agent/android-owner-issue46-20270101-2015']
+    paths: ['.github/workflows/owner-android-issue46.yml']
+permissions:
+  contents: read
+concurrency:
+  group: owner-android-issue46-single
+  cancel-in-progress: false
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 7818e4de9064d054e60bc91704bd7afc09ca09bf
+          persist-credentials: false
+      - name: Verify source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 7818e4de9064d054e60bc91704bd7afc09ca09bf
+          test -z "$(git status --porcelain)"
+          test ! -e .env
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.5'
+          cache: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+      - name: Stage public starter (no private sample)
+        run: bash scripts/prepare-theme-assets.sh --public-ci
+      - name: Prepare Android SDK and embedded Hugo
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?}}"
+          export PATH="$PATH:$sdk/cmdline-tools/latest/bin:$sdk/platform-tools"
+          ndk="$sdk/ndk/28.2.13676358"
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools' 'ndk;28.2.13676358'
+          (cd apps/admin_flutter && flutter pub get && dart run tool/configure_runners.dart android)
+          ANDROID_NDK_HOME="$ndk" bash apps/admin_flutter/tool/build_hugo_engine.sh android
+          sudo apt-get update && sudo apt-get install -y librsvg2-bin
+          icon=apps/admin_flutter/assets/branding/asan_studio_icon.svg
+          res=apps/admin_flutter/android/app/src/main/res
+          for pair in mipmap-mdpi:48 mipmap-hdpi:72 mipmap-xhdpi:96 mipmap-xxhdpi:144 mipmap-xxxhdpi:192; do
+            folder=${pair%%:*}; size=${pair##*:}; mkdir -p "$res/$folder"
+            rsvg-convert -w "$size" -h "$size" "$icon" -o "$res/$folder/ic_launcher.png"
+          done
+      - name: Test and package split Android APKs
+        working-directory: apps/admin_flutter
+        run: |
+          set -euo pipefail
+          flutter test --dart-define=ASAN_PUBLIC_CI=true
+          # Isolate this test installation from the previous debug-signed APK.
+          # The tested Dart source is unchanged; never overwrite the old app/data.
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('android/app/build.gradle.kts')
+          s=p.read_text()
+          old='applicationId = "com.asanstudio.asan_studio"'
+          assert s.count(old)==1
+          p.write_text(s.replace(old, 'applicationId = "com.asanstudio.asan_studio.issue46"'))
+          p=Path('android/app/src/main/AndroidManifest.xml')
+          s=p.read_text()
+          assert s.count('android:label="Asan Studio"')==1
+          assert s.count('android:scheme="asanstudio"')==1
+          p.write_text(s.replace('android:label="Asan Studio"', 'android:label="Asan Studio Test 46"').replace('android:scheme="asanstudio"', 'android:scheme="asanstudio-test46"'))
+          PY
+          flutter build apk --release --target-platform android-arm64 --split-per-abi --no-pub --dart-define=ASAN_PUBLIC_CI=true
+      - name: Verify APK signature, ABI, native renderer, and privacy
+        working-directory: apps/admin_flutter
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?}}"
+          mkdir -p "$RUNNER_TEMP/owner-apks"
+          for abi in arm64-v8a; do
+            f="build/app/outputs/flutter-apk/app-$abi-release.apk"
+            test -s "$f"
+            "$sdk/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$f"
+            "$sdk/build-tools/36.0.0/aapt" dump badging "$f" | grep -E '^(package:|sdkVersion:|targetSdkVersion:|native-code:)'
+            "$sdk/build-tools/36.0.0/aapt" dump badging "$f" | grep -F "package: name='com.asanstudio.asan_studio.issue46'"
+            "$sdk/build-tools/36.0.0/aapt" dump badging "$f" | grep -F "application-label:'Asan Studio Test 46'"
+            python3 - "$f" "$abi" <<'PY'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              assert z.testzip() is None
+              entries = {i.filename: i.file_size for i in z.infolist()}
+              assert entries.get(f'lib/{sys.argv[2]}/libasan_hugo.so',0) > 1000000
+              assert entries.get(f'lib/{sys.argv[2]}/libflutter.so',0) > 1000000
+              assert entries.get(f'lib/{sys.argv[2]}/libapp.so',0) > 100000
+              assert not any('/assets/sample/' in n or '/assets/sample_media/' in n or 'sara_rahanjam' in n.lower() for n in entries)
+          PY
+            cp "$f" "$RUNNER_TEMP/owner-apks/Asan-Studio-Test-46-7818e4de-$abi.apk"
+          done
+          cd "$RUNNER_TEMP/owner-apks"
+          sha256sum ./*.apk | tee SHA256SUMS.txt
+          ls -lh ./*.apk
+      - name: Encrypt owner-only files before uploading
+        run: |
+          set -euo pipefail
+          umask 077
+          cat > "$RUNNER_TEMP/owner-recipient.pem" <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          MIIENTCCAp2gAwIBAgIUSiDx2qI+qDNPmVsoYtVx4tLCybgwDQYJKoZIhvcNAQEL
+          BQAwKjEoMCYGA1UEAwwfQXNhbiBTdHVkaW8gb3duZXIgdGVzdCBhcnRpZmFjdDAe
+          Fw0yNzAxMDExMzM2MzdaFw0yNzAxMDYxMzM2MzdaMCoxKDAmBgNVBAMMH0FzYW4g
+          U3R1ZGlvIG93bmVyIHRlc3QgYXJ0aWZhY3QwggGiMA0GCSqGSIb3DQEBAQUAA4IB
+          jwAwggGKAoIBgQDdyTu9Djq+dLm+DPv/3hrOAKoNB+9a0GfddXls66P2wRqsKzKX
+          4Xe0KYu9z4I86qsuHENcR3GjHkOB0cLcD4e6VAnVk8ZTasZ0XAbIoKWwFykGD0AU
+          v2KSMDW6ab555gi0I+iPhjer839iAve4QR/YiApQwvMWoO4dsNKgqucNQvRtA9kk
+          /Cz86cvGRgMZH3kiHPr90RuOratL6S9ESDvvl8xkzbBB8e1/GBi31quVYsw2/int
+          bO1YvquDktouSRbE05rDI5NbLBrcYd3N9Qqj/yy/7Dr1U5wxxeFeP/KJENrxZgvf
+          drulFNKR6X7cdqUzLa8JW9pu2NrXuis9zUIm1fgZ5aNNNUgG0FxJT1PivzhZUK84
+          vCo/KBKWr9KHb7DmsYr5KBdwtXSJ0v8yDxl0LIkEc1x9xhgbj2Gakazy6DVOT8lR
+          1DcOgexW2oY/fXU7tQw6YVSzLOuFEhmq56qCMhb4E6oOw85w0EmrTME8rTZrpu/U
+          L/yKXhEuoUQ7bxcCAwEAAaNTMFEwHQYDVR0OBBYEFAu0bA1wZgbAztTeYHGuUlio
+          ptKiMB8GA1UdIwQYMBaAFAu0bA1wZgbAztTeYHGuUlioptKiMA8GA1UdEwEB/wQF
+          MAMBAf8wDQYJKoZIhvcNAQELBQADggGBANAabpUS85RaWbqrNGNC+oq9BP+QFe28
+          PN328MBUChlGUB+unEhVHuZMzmC2P1mrzXajRoukdLPX0GyboQN3VOzSobM4YPdX
+          FRCJ2J4kqHTAXw8PS9DtctJDFYSnbdfNuBvBarN1NcAA3p2izZKXPL8qZ/EMb4T6
+          Gpzf3frN+ZvLGMABNksvYr+6CyWIuXWHDh+SWFkt46Mx6kRnC87aHodreiNuMpys
+          hW+AXrfLmmom3V+f1DXgnYIXfJiXA6Lh9GDY171zm3mKrTamBdsn5VVU+hWc3Ay1
+          HRTBJTgT0LIo2lBGDgwNG4yZLHMC0YwIHME8xhb1NxyxMQTTi8UJq8kFHlg2Od6L
+          JoItE+5AZ9sRDIKLpAlPhL/zK+Uee+Qb0W6TMyCY9rQHMMSQGrL/BOuwzSNFds2/
+          DH8B+oG+wy0dwXJtnGKz15YLg+GaZQ3YsMezQeb+8bsmqQgbDELqmCusyHhx7nTG
+          w3B7+AQw355wHaOjDqovtr3mNYNqNoI49A==
+          -----END CERTIFICATE-----
+          CERT
+          tar -cf "$RUNNER_TEMP/owner-apks.tar" -C "$RUNNER_TEMP/owner-apks" .
+          mkdir -p "$RUNNER_TEMP/encrypted-delivery"
+          openssl cms -encrypt -binary -aes-256-gcm -outform DER -in "$RUNNER_TEMP/owner-apks.tar" -out "$RUNNER_TEMP/encrypted-delivery/asan-owner-apks.cms" "$RUNNER_TEMP/owner-recipient.pem"
+          test -s "$RUNNER_TEMP/encrypted-delivery/asan-owner-apks.cms"
+          ls -lh "$RUNNER_TEMP/encrypted-delivery/asan-owner-apks.cms"
+      - name: Upload encrypted owner artifact only
+        uses: actions/upload-artifact@v4
+        with:
+          name: asan-owner-apks-7818e4de-encrypted
+          path: ${{ runner.temp }}/encrypted-delivery/asan-owner-apks.cms
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
