@@ -903,6 +903,12 @@ const Map<String, String> idStrings = {
       'Jika Anda menyetujui akses GitHub di browser tetapi tidak kembali secara otomatis, tempel tautan callback di bawah:',
   'github.manualOAuthLabel': 'Tautan Callback GitHub',
   'github.manualOAuthBtn': 'Selesaikan Masuk',
+  'github.repositoryDnsError': 'Alamat GitHub tidak dapat ditemukan. Periksa DNS atau VPN, lalu coba lagi.',
+  'github.repositoryNetworkError': 'Tidak dapat terhubung ke GitHub. Periksa koneksi atau VPN, lalu coba lagi.',
+  'github.repositoryTimeoutError': 'Permintaan GitHub kehabisan waktu. Periksa koneksi, lalu coba lagi.',
+  'github.repositoryRateLimitError': 'Batas permintaan GitHub tercapai. Tunggu sebelum mencoba lagi.',
+  'github.repositoryHttpError': 'GitHub mengembalikan HTTP {status}. Coba lagi nanti.',
+  'github.repositoryInvalidResponse': 'GitHub memberikan respons yang tidak terduga. Periksa repositori, lalu coba lagi.',
   'github.signInNetworkError': 'Tidak dapat terhubung ke GitHub. Periksa koneksi internet atau VPN, lalu masuk kembali.',
   'github.deviceTitle': 'Hubungkan GitHub',
   'github.deviceInstructions':

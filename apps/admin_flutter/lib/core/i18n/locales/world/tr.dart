@@ -943,6 +943,12 @@ const Map<String, String> trStrings = {
       'GitHub erişimini tarayıcınızda onayladınız ancak otomatik dönülmediyse aşağıdaki geri çağrı bağlantısını yapıştırın:',
   'github.manualOAuthLabel': 'GitHub Geri Çağrı Bağlantısı',
   'github.manualOAuthBtn': 'Girişi Tamamla',
+  'github.repositoryDnsError': 'GitHub adresi çözümlenemedi. DNS veya VPN ayarlarını kontrol edip yeniden dene.',
+  'github.repositoryNetworkError': 'GitHub bağlantısı kurulamadı. Bağlantını veya VPN’i kontrol edip yeniden dene.',
+  'github.repositoryTimeoutError': 'GitHub isteği zaman aşımına uğradı. Bağlantını kontrol edip yeniden dene.',
+  'github.repositoryRateLimitError': 'GitHub istek sınırına ulaşıldı. Yeniden denemeden önce bekle.',
+  'github.repositoryHttpError': 'GitHub HTTP {status} döndürdü. Daha sonra tekrar dene.',
+  'github.repositoryInvalidResponse': 'GitHub beklenmeyen bir yanıt döndürdü. Depoyu kontrol edip yeniden dene.',
   'github.signInNetworkError': 'GitHub’a ulaşılamadı. İnternet veya VPN bağlantısını kontrol edip tekrar giriş yapın.',
   'github.deviceTitle': 'GitHub’ı Bağla',
   'github.deviceInstructions':

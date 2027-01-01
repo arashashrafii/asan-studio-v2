@@ -9,6 +9,7 @@ import '../services/github_pages_publisher.dart';
 import '../services/theme_sample_service.dart';
 import '../state/studio_controller.dart';
 import 'github_connection_controls.dart';
+import 'github_request_error_message.dart';
 import 'github_source_selector.dart';
 import 'github_sync_panel.dart';
 import 'studio_ui.dart';
@@ -93,6 +94,8 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
 
   String _friendlyImportError(Object error) {
     final l10n = context.l10n;
+    final requestMessage = githubRequestErrorMessage(l10n, error);
+    if (requestMessage != null) return requestMessage;
     if (_isNotConfiguredError(error)) {
       return l10n.t('themeImport.signInUnavailableHint');
     }

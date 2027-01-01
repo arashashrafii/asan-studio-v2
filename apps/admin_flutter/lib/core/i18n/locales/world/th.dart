@@ -878,6 +878,12 @@ const Map<String, String> thStrings = {
       'หากคุณอนุมัติการเข้าถึง GitHub ในเบราว์เซอร์ แต่ไม่กลับมาโดยอัตโนมัติ โปรดวางลิงก์คอลแบ็กด้านล่าง:',
   'github.manualOAuthLabel': 'ลิงก์คอลแบ็ก GitHub',
   'github.manualOAuthBtn': 'ดำเนินการลงชื่อเข้าใช้ให้เสร็จ',
+  'github.repositoryDnsError': 'ไม่สามารถค้นหาที่อยู่ GitHub ได้ ตรวจสอบ DNS หรือ VPN แล้วลองใหม่',
+  'github.repositoryNetworkError': 'ไม่สามารถเชื่อมต่อ GitHub ได้ ตรวจสอบการเชื่อมต่อหรือ VPN แล้วลองใหม่',
+  'github.repositoryTimeoutError': 'คำขอ GitHub หมดเวลา ตรวจสอบการเชื่อมต่อแล้วลองใหม่',
+  'github.repositoryRateLimitError': 'ถึงขีดจำกัดคำขอ GitHub แล้ว โปรดรอก่อนลองใหม่',
+  'github.repositoryHttpError': 'GitHub ส่งข้อผิดพลาด HTTP {status} กลับมา โปรดลองใหม่ภายหลัง',
+  'github.repositoryInvalidResponse': 'GitHub ส่งการตอบกลับที่ไม่คาดคิด ตรวจสอบที่เก็บข้อมูลแล้วลองใหม่',
   'github.signInNetworkError': 'ไม่สามารถเชื่อมต่อ GitHub ได้ ตรวจสอบอินเทอร์เน็ตหรือ VPN แล้วลองเข้าสู่ระบบอีกครั้ง',
   'github.deviceTitle': 'เชื่อมต่อ GitHub',
   'github.deviceInstructions':

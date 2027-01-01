@@ -857,6 +857,12 @@ const Map<String, String> enStrings = {
   'github.manualOAuthDesc': 'If you approved GitHub access in your browser but did not return automatically, paste the callback link below:',
   'github.manualOAuthLabel': 'GitHub Callback Link',
   'github.manualOAuthBtn': 'Complete Sign-In',
+  'github.repositoryDnsError': 'GitHub name lookup failed. Check your DNS or VPN, then retry.',
+  'github.repositoryNetworkError': 'Could not connect to GitHub. Check your connection or VPN, then retry.',
+  'github.repositoryTimeoutError': 'The GitHub request timed out. Check your connection, then retry.',
+  'github.repositoryRateLimitError': 'GitHub rate limit reached. Wait before retrying.',
+  'github.repositoryHttpError': 'GitHub returned HTTP {status}. Try again later.',
+  'github.repositoryInvalidResponse': 'GitHub returned an unexpected response. Check the repository and try again.',
   'github.signInNetworkError': 'Could not reach GitHub. Check your connection or VPN, then try signing in again.',
   'github.deviceTitle': 'Connect GitHub',
   'github.deviceInstructions':

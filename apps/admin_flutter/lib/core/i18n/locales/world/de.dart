@@ -977,6 +977,12 @@ const Map<String, String> deStrings = {
       'Wenn Sie den GitHub-Zugriff in Ihrem Browser genehmigt haben, aber nicht automatisch zurückgekehrt sind, fügen Sie den Callback-Link unten ein:',
   'github.manualOAuthLabel': 'GitHub-Callback-Link',
   'github.manualOAuthBtn': 'Anmeldung abschließen',
+  'github.repositoryDnsError': 'Die GitHub-Adresse konnte nicht aufgelöst werden. Prüfe DNS oder VPN und versuche es erneut.',
+  'github.repositoryNetworkError': 'Keine Verbindung zu GitHub. Prüfe deine Verbindung oder dein VPN und versuche es erneut.',
+  'github.repositoryTimeoutError': 'Zeitüberschreitung bei der GitHub-Anfrage. Prüfe die Verbindung und versuche es erneut.',
+  'github.repositoryRateLimitError': 'Das GitHub-Anfragelimit ist erreicht. Warte, bevor du es erneut versuchst.',
+  'github.repositoryHttpError': 'GitHub meldet HTTP {status}. Versuche es später erneut.',
+  'github.repositoryInvalidResponse': 'GitHub hat unerwartet geantwortet. Prüfe das Repository und versuche es erneut.',
   'github.signInNetworkError': 'GitHub ist nicht erreichbar. Prüfe deine Internet- oder VPN-Verbindung und melde dich erneut an.',
   'github.deviceTitle': 'GitHub verbinden',
   'github.deviceInstructions':

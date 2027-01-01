@@ -955,6 +955,12 @@ const Map<String, String> ptStrings = {
       'Se você aprovou o acesso ao GitHub no navegador, mas não retornou automaticamente, cole o link de callback abaixo:',
   'github.manualOAuthLabel': 'Link de callback do GitHub',
   'github.manualOAuthBtn': 'Concluir login',
+  'github.repositoryDnsError': 'Não foi possível resolver o endereço do GitHub. Verifique o DNS ou VPN e tente novamente.',
+  'github.repositoryNetworkError': 'Não foi possível conectar ao GitHub. Verifique a conexão ou VPN e tente novamente.',
+  'github.repositoryTimeoutError': 'A solicitação ao GitHub excedeu o tempo limite. Verifique a conexão e tente novamente.',
+  'github.repositoryRateLimitError': 'O limite de solicitações do GitHub foi atingido. Aguarde antes de tentar novamente.',
+  'github.repositoryHttpError': 'O GitHub retornou HTTP {status}. Tente novamente mais tarde.',
+  'github.repositoryInvalidResponse': 'O GitHub retornou uma resposta inesperada. Verifique o repositório e tente novamente.',
   'github.signInNetworkError': 'Não foi possível acessar o GitHub. Verifique a conexão à Internet ou VPN e entre novamente.',
   'github.deviceTitle': 'Conectar GitHub',
   'github.deviceInstructions':

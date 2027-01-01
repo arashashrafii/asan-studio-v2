@@ -92,6 +92,7 @@ class _FakeGitHubApi {
     },
   ];
   bool failList = false;
+  bool failDnsList = false;
   int listFailureStatus = 500;
   int listCalls = 0;
   final List<Map<String, dynamic>> created = [];
@@ -142,6 +143,12 @@ class _FakeGitHubApi {
       }
       if (method == 'GET' && path == '/user/repos') {
         listCalls++;
+        if (failDnsList) {
+          throw http.ClientException(
+            'Failed host lookup: api.github.com synthetic-secret',
+            req.url,
+          );
+        }
         if (failList) {
           return http.Response(
             jsonEncode({
@@ -610,7 +617,11 @@ void main() {
     final controller = await createController(server);
     await pumpSelector(tester, controller);
 
-    expect(find.textContaining('Server exploded'), findsOneWidget);
+    final message = controller.l10n.tf('github.repositoryHttpError', {
+      'status': 500,
+    });
+    expect(find.text(message), findsOneWidget);
+    expect(find.textContaining('Server exploded'), findsNothing);
     expect(
       find.byKey(const ValueKey('github_source_retry_btn')),
       findsOneWidget,
@@ -619,11 +630,34 @@ void main() {
     server.failList = false;
     await tester.tap(find.byKey(const ValueKey('github_source_retry_btn')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Server exploded'), findsNothing);
+    expect(find.text(message), findsNothing);
     await tester.tap(find.byKey(const ValueKey('github_source_dropdown')));
     await tester.pumpAndSettle();
     expect(find.text('arash/private-theme'), findsWidgets);
   });
+
+  testWidgets(
+    'repository listing DNS failure keeps sign-in and retries safely',
+    (tester) async {
+      final server = _FakeGitHubApi();
+      final controller = await createController(server);
+      server.failDnsList = true;
+      await pumpSelector(tester, controller);
+      final message = controller.l10n.t('github.repositoryDnsError');
+      expect(find.text(message), findsOneWidget);
+      expect(find.textContaining('synthetic-secret'), findsNothing);
+      expect(find.textContaining('ClientException'), findsNothing);
+      expect(controller.isGitHubConnected, isTrue);
+      server.failDnsList = false;
+      await tester.tap(find.byKey(const ValueKey('github_source_retry_btn')));
+      await tester.pumpAndSettle();
+      expect(find.text(message), findsNothing);
+      expect(controller.isGitHubConnected, isTrue);
+      await tester.tap(find.byKey(const ValueKey('github_source_dropdown')));
+      await tester.pumpAndSettle();
+      expect(find.text('arash/private-theme'), findsWidgets);
+    },
+  );
 
   testWidgets(
     'private-only mode filters the dropdown for backup destinations',

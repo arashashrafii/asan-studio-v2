@@ -920,6 +920,12 @@ const Map<String, String> plStrings = {
       'Jeśli zatwierdziłeś dostęp GitHub w przeglądarce, ale nie wróciłeś automatycznie, wklej poniżej link wywołania zwrotnego:',
   'github.manualOAuthLabel': 'Link wywołania zwrotnego GitHub',
   'github.manualOAuthBtn': 'Dokończ logowanie',
+  'github.repositoryDnsError': 'Nie udało się odnaleźć adresu GitHub. Sprawdź DNS lub VPN i spróbuj ponownie.',
+  'github.repositoryNetworkError': 'Nie można połączyć się z GitHub. Sprawdź połączenie lub VPN i spróbuj ponownie.',
+  'github.repositoryTimeoutError': 'Upłynął limit czasu żądania GitHub. Sprawdź połączenie i spróbuj ponownie.',
+  'github.repositoryRateLimitError': 'Osiągnięto limit żądań GitHub. Odczekaj przed ponowną próbą.',
+  'github.repositoryHttpError': 'GitHub zwrócił HTTP {status}. Spróbuj ponownie później.',
+  'github.repositoryInvalidResponse': 'GitHub zwrócił nieoczekiwaną odpowiedź. Sprawdź repozytorium i spróbuj ponownie.',
   'github.signInNetworkError': 'Nie można połączyć się z GitHubem. Sprawdź połączenie internetowe lub VPN i zaloguj się ponownie.',
   'github.deviceTitle': 'Połącz z GitHub',
   'github.deviceInstructions':

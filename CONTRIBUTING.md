@@ -161,3 +161,17 @@ localized message and a manual sign-in retry. No token, device code, or raw
 transport exception is shown. Persistent device DNS issues still require checking
 the device network/VPN. The narrow Import Theme dialog stacks its source tabs
 vertically; the device verification content scrolls.
+
+The subsequent repository read (metadata, tree and blobs) is a separate failure
+boundary. Each request has a two-minute caller deadline covering headers and body;
+the deadline signals the AbortableRequest (http 1.6) and cancels any active
+or late response reader. The native redirect guard preserves the abort signal
+on trusted hops and stops before following a late redirect. Native DNS/openUrl
+may still be pending in the OS until it returns. DNS, connection, timeout,
+rate-limit and HTTP errors use localized messages without provider payloads
+in the theme importer and repository selector.
+An unsuccessful fetch leaves the current theme and site data unchanged.
+The importer resets its busy state so the existing Import and Cancel controls
+can be used; it does not automatically replay a failed request, force a new
+sign-in, or bypass normal TLS or the existing token destination guard.
+This cannot repair persistent device DNS or a VPN configuration that excludes the app.

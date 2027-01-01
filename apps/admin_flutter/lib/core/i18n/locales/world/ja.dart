@@ -844,6 +844,12 @@ const Map<String, String> jaStrings = {
       'ブラウザで GitHub アクセスを承認したのに自動で戻らなかった場合は、下にコールバックリンクを貼り付けてください：',
   'github.manualOAuthLabel': 'GitHub コールバックリンク',
   'github.manualOAuthBtn': 'ログインを完了',
+  'github.repositoryDnsError': 'GitHub の名前解決に失敗しました。DNS または VPN を確認して再試行してください。',
+  'github.repositoryNetworkError': 'GitHub に接続できませんでした。接続または VPN を確認して再試行してください。',
+  'github.repositoryTimeoutError': 'GitHub へのリクエストがタイムアウトしました。接続を確認して再試行してください。',
+  'github.repositoryRateLimitError': 'GitHub のリクエスト上限に達しました。しばらく待って再試行してください。',
+  'github.repositoryHttpError': 'GitHub が HTTP {status} を返しました。後でもう一度お試しください。',
+  'github.repositoryInvalidResponse': 'GitHub から予期しない応答が返されました。リポジトリを確認して再試行してください。',
   'github.signInNetworkError': 'GitHub に接続できませんでした。インターネットまたは VPN 接続を確認し、再度サインインしてください。',
   'github.deviceTitle': 'GitHub に接続',
   'github.deviceInstructions':

@@ -471,7 +471,7 @@ void main() {
     },
   );
 
-  test('repository-list refresh preserves GitHub API errors', () async {
+  test('repository-list refresh preserves status and safe permission category', () async {
     var failList = false;
     final publisher = GitHubPagesPublisher(
       httpClient: MockClient((request) async {
@@ -481,7 +481,7 @@ void main() {
         if (request.url.path == '/user/repos') {
           if (!failList) return _json(<Object>[]);
           return http.Response(
-            jsonEncode({'message': 'Resource not accessible by integration'}),
+            jsonEncode({'message': 'Resource not accessible by integration synthetic-secret'}),
             403,
             headers: {'content-type': 'application/json'},
           );
@@ -502,7 +502,7 @@ void main() {
             .having(
               (error) => error.message,
               'message',
-              contains('Resource not accessible'),
+              'Resource not accessible on GitHub.',
             ),
       ),
     );
