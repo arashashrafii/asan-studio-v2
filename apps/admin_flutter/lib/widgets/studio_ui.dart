@@ -307,6 +307,7 @@ class StudioAlertBanner extends StatelessWidget {
   final String message;
   final IconData? icon;
   final bool loading;
+  final bool announce;
   final List<Widget> actions;
   final VoidCallback? onDismiss;
 
@@ -317,6 +318,7 @@ class StudioAlertBanner extends StatelessWidget {
     required this.message,
     this.icon,
     this.loading = false,
+    this.announce = false,
     this.actions = const [],
     this.onDismiss,
   });
@@ -335,6 +337,12 @@ class StudioAlertBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final palette = _resolveTone(context, tone);
+    final messageText = Text(
+      message,
+      style: theme.textTheme.bodyMedium?.copyWith(
+        color: palette.foreground,
+      ),
+    );
 
     return Container(
       padding: const EdgeInsets.all(StudioSpacing.md + 2),
@@ -378,12 +386,15 @@ class StudioAlertBanner extends StatelessWidget {
                   ),
                   const SizedBox(height: StudioSpacing.xxs),
                 ],
-                Text(
-                  message,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: palette.foreground,
-                  ),
-                ),
+                if (announce)
+                  Semantics(
+                    container: true,
+                    liveRegion: true,
+                    label: message,
+                    child: ExcludeSemantics(child: messageText),
+                  )
+                else
+                  messageText,
                 if (actions.isNotEmpty) ...[
                   const SizedBox(height: StudioSpacing.sm),
                   Wrap(

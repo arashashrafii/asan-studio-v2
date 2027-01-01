@@ -129,7 +129,7 @@ test('Flutter Web repository UI imports large site, edits, reloads, previews and
   await page.getByRole('button',{name:'Import from GitHub'}).click();
   await page.getByRole('button',{name:'Import Theme + Demo Content'}).click();
   try {
-    await page.getByText('Custom theme "Synthetic large theme" imported and verified!',{exact:false}).first().waitFor({timeout:120_000});
+    await page.getByLabel('Custom theme "Synthetic large theme" imported and verified!',{exact:true}).first().waitFor({timeout:120_000});
   } catch(error) {
     console.log('Synthetic API diagnostics',JSON.stringify({requestCount:requests.length,...apiDiagnostics}));
     console.log('Synthetic app error labels',await page.locator('flt-semantics[aria-label]').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label')).filter(s=>s&&/error|failed|unavailable|invalid|not found|missing/i.test(s)).slice(0,12)));
@@ -159,18 +159,18 @@ test('Flutter Web repository UI imports large site, edits, reloads, previews and
     await buttons.last().click();
   };
   await importSettings();
-  await page.getByText(/corrupt local image/i).first().waitFor({timeout:90_000});
+  await page.getByLabel(/corrupt local image/i).first().waitFor({timeout:90_000});
   assert.deepEqual(await readOfflineContent(page),saved);
   assert.equal(await readOfflineString(page,'theme-bundle-v1-corporate'),bundle);
   updateFile(logoPath,null);
   await importSettings();
-  await page.getByText(/missing local asset/i).first().waitFor({timeout:90_000});
+  await page.getByLabel(/missing local asset/i).first().waitFor({timeout:90_000});
   assert.deepEqual(await readOfflineContent(page),saved);
   assert.equal(await readOfflineString(page,'theme-bundle-v1-corporate'),bundle);
   // A valid refreshed snapshot must persist the replacement static asset.
   const newLogo=png(301);updateFile(logoPath,newLogo);
   await importSettings();
-  await page.getByText('Theme example data has been loaded successfully.',{exact:false}).first().waitFor({timeout:120_000});
+  await page.getByLabel('Theme example data has been loaded successfully.',{exact:true}).first().waitFor({timeout:120_000});
   assert.equal((await readOfflineContent(page)).site.name,refresh.site.name);
   const refreshedBundle=await readOfflineString(page,'theme-bundle-v1-corporate');
   assert.equal(sha256(readZip(Buffer.from(refreshedBundle,'base64')).get(logoPath)),sha256(newLogo));
