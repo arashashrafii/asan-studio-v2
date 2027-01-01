@@ -14,7 +14,6 @@ env:
   FLUTTER_VERSION: '3.50.1'
   GO_VERSION: '1.25.5'
   NODE_VERSION: '24'
-  GITHUB_OAUTH_CLIENT_ID: ${{ vars.GITHUB_OAUTH_CLIENT_ID }}
 
 jobs:
   prepare:
@@ -85,8 +84,7 @@ jobs:
           flutter test --dart-define=ASAN_PUBLIC_CI=true
           flutter build web --release --no-web-resources-cdn \
             --build-name=${{ needs.prepare.outputs.build_name }} \
-            --build-number=${{ needs.prepare.outputs.build_number }} \
-            --dart-define="GITHUB_OAUTH_CLIENT_ID=$GITHUB_OAUTH_CLIENT_ID"
+            --build-number=${{ needs.prepare.outputs.build_number }}
           mkdir -p ../../release-artifacts
           tar -czf ../../release-artifacts/asan-studio-web-${{ needs.prepare.outputs.version }}.tar.gz -C build/web .
 
@@ -191,14 +189,11 @@ jobs:
           flutter test --dart-define=ASAN_PUBLIC_CI=true
           # Maven Central occasionally rate-limits shared runner IPs (HTTP
           # 429); one retry reuses the warm Gradle cache and usually passes.
-          flutter build apk --release --split-per-abi \
+          flutter build apk --release --target-platform android-arm64 --split-per-abi \
             --build-name=${{ needs.prepare.outputs.build_name }} \
-            --build-number=${{ needs.prepare.outputs.build_number }} \
-            --dart-define="GITHUB_OAUTH_CLIENT_ID=$GITHUB_OAUTH_CLIENT_ID" \
-          || { sleep 30; flutter build apk --release --split-per-abi \
+            --build-number=${{ needs.prepare.outputs.build_number }} || { sleep 30; flutter build apk --release --target-platform android-arm64 --split-per-abi \
             --build-name=${{ needs.prepare.outputs.build_name }} \
-            --build-number=${{ needs.prepare.outputs.build_number }} \
-            --dart-define="GITHUB_OAUTH_CLIENT_ID=$GITHUB_OAUTH_CLIENT_ID"; }
+            --build-number=${{ needs.prepare.outputs.build_number }}; }
           apk="build/app/outputs/flutter-apk/app-arm64-v8a-release.apk"
           python3 - "$apk" <<'PYTHON'
           import sys
@@ -274,8 +269,7 @@ jobs:
           flutter pub get
           flutter build linux --release \
             --build-name=${{ needs.prepare.outputs.build_name }} \
-            --build-number=${{ needs.prepare.outputs.build_number }} \
-            --dart-define="GITHUB_OAUTH_CLIENT_ID=$GITHUB_OAUTH_CLIENT_ID"
+            --build-number=${{ needs.prepare.outputs.build_number }}
           test -f build/hugo/libasan_hugo.so
           mkdir -p build/linux/x64/release/bundle/lib
           cp build/hugo/libasan_hugo.so build/linux/x64/release/bundle/lib/
@@ -349,8 +343,7 @@ jobs:
           flutter pub get
           flutter build windows --release `
             --build-name=${{ needs.prepare.outputs.build_name }} `
-            --build-number=${{ needs.prepare.outputs.build_number }} `
-            --dart-define="GITHUB_OAUTH_CLIENT_ID=$env:GITHUB_OAUTH_CLIENT_ID"
+            --build-number=${{ needs.prepare.outputs.build_number }}
           if (!(Test-Path 'build/windows/x64/runner/Release/asan_studio.exe')) { throw 'Windows build output missing' }
           Copy-Item 'build/hugo/asan_hugo.dll' 'build/windows/x64/runner/Release/asan_hugo.dll' -Force
           if (!(Test-Path 'build/windows/x64/runner/Release/asan_hugo.dll')) { throw 'Embedded Hugo DLL missing beside asan_studio.exe' }
@@ -424,8 +417,7 @@ jobs:
           flutter pub get
           flutter build macos --release \
             --build-name=${{ needs.prepare.outputs.build_name }} \
-            --build-number=${{ needs.prepare.outputs.build_number }} \
-            --dart-define="GITHUB_OAUTH_CLIENT_ID=$GITHUB_OAUTH_CLIENT_ID"
+            --build-number=${{ needs.prepare.outputs.build_number }}
           test "$(uname -m)" = arm64
           APP="build/macos/Build/Products/Release/asan_studio.app"
           test -d "$APP"

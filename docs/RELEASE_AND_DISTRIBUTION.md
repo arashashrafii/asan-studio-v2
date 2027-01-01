@@ -51,7 +51,10 @@ cp build/hugo/libasan_hugo.dylib \
 Cloudflare uses a scoped API token; no fixed-domain OAuth callback is needed.
 See [Publishing](PUBLISHING.md) and [the Cloudflare connection decision](ISSUE_CLOUDFLARE_AUTH_NO_FIXED_DOMAIN.md).
 GitHub sign-in on Web requires the local Go relay at a loopback origin; native
-clients connect directly.
+clients connect directly. Official preview builds use the project-owned public
+client ID bundled in source. For a deliberately custom app, provide a nonempty
+client ID with the documented Dart build define; do not override it with an
+empty value.
 
 Android and Linux use `com.asanstudio.asan_studio`; iOS uses
 `com.asanstudio.asanStudio`. The internal build version is in Flutter's
