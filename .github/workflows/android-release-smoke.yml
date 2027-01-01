@@ -1,0 +1,419 @@
+name: ARM64 exit and native x86_64 Android comparison (public synthetic only)
+on:
+  push:
+    branches: ['agent/android-release-native-comparison-20270102']
+    paths: ['.github/workflows/android-release-smoke.yml']
+permissions:
+  contents: read
+concurrency:
+  group: android-release-smoke-20270102-single
+  cancel-in-progress: false
+jobs:
+  actual-apk:
+    if: github.repository == 'arashashrafii/asan-studio-v2' && github.event.repository.private == false && github.event.before == 'b71eec554cf1587656a54d0f36692089fd8c85f3' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      PKG: com.asanstudio.asan_studio
+      RELEASE_SRC_SHA: 07da37b7fe544eb35d0a46e68b3dd25ea09d3192
+      APK_SHA: 4e2a5666fb7a78c9953c0ddb70ac57009f6632a90dc52945db18f7af866d4a78
+      SIGNER_SHA: 6cd609f05c4d530ffeac10d5636ab428d731c1358c16c089504888034e85f311
+    steps:
+      - name: Verify released package (no source checkout, secrets, or private fixtures)
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fLsS --max-time 180 https://github.com/arashashrafii/asan-studio-v2/releases/download/preview-53191795914-1/Asan-Studio-Android-arm64.apk -o exact-release.apk
+          printf '%s  exact-release.apk\n' "$APK_SHA" | sha256sum -c -
+          SDK=${ANDROID_HOME:?Android SDK missing}
+          tools=$(find "$SDK/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          test -x "$tools/apksigner" && test -x "$tools/aapt"
+          signer=$("$tools/apksigner" verify --print-certs exact-release.apk | awk '/certificate SHA-256 digest/{print $NF}')
+          test "$signer" = "$SIGNER_SHA"
+          "$tools/aapt" dump badging exact-release.apk | grep -E '^package:|^native-code:|^sdkVersion:|^uses-permission: name=.android.permission.INTERNET'
+          "$tools/aapt" dump badging exact-release.apk | grep -F "versionCode='2031' versionName='1.0.0'"
+          echo 'APK signature verified; source SHA 07da37b7fe544eb35d0a46e68b3dd25ea09d3192'
+          # Throwaway certificate for installer behavior only, not an owner key.
+          keytool -genkeypair -keystore "$RUNNER_TEMP/disposable.jks" -storepass temporary-test-only -keypass temporary-test-only -alias synthetic -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=Disposable Synthetic Installer Test' >/dev/null 2>&1
+          "$tools/apksigner" sign --ks "$RUNNER_TEMP/disposable.jks" --ks-pass pass:temporary-test-only --ks-key-alias synthetic --out differently-signed.apk exact-release.apk
+          test "$("$tools/apksigner" verify --print-certs differently-signed.apk | awk '/certificate SHA-256 digest/{print $NF}')" != "$SIGNER_SHA"
+      - name: Launch bounded official KVM emulator with ARM64 translation
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          sudo chown "$(id -u):$(id -g)" /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/asan-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          sdkmanager_bin="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$sdkmanager_bin" ]; then
+            sdkmanager_bin=$(find -L "$ANDROID_HOME/cmdline-tools" -mindepth 3 -maxdepth 3 -type f -name sdkmanager | sort -V | tail -1)
+          fi
+          case "$sdkmanager_bin" in "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager) ;; *) exit 17 ;; esac
+          avdmanager_bin="${sdkmanager_bin%/*}/avdmanager"
+          test -x "$sdkmanager_bin" && test -x "$avdmanager_bin"
+          "$sdkmanager_bin" --version
+          printf 'Using installed SDK manager: %s\n' "$sdkmanager_bin"
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          printf '%s\n' "$ANDROID_HOME/platform-tools" "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          yes | "$sdkmanager_bin" --sdk_root="$ANDROID_HOME" --licenses >/dev/null 2>&1 || true
+          packages=('system-images;android-30;google_apis;x86_64')
+          if [ ! -x "$ANDROID_HOME/emulator/emulator" ]; then packages+=('emulator'); fi
+          "$sdkmanager_bin" --sdk_root="$ANDROID_HOME" --install "${packages[@]}" >/dev/null
+          test -x "$ANDROID_HOME/emulator/emulator" && test -x "$ANDROID_HOME/platform-tools/adb"
+          for f in "$ANDROID_HOME/emulator/source.properties" "$ANDROID_HOME/platform-tools/source.properties" "$ANDROID_HOME/system-images/android-30/google_apis/x86_64/source.properties"; do
+            test -f "$f"; printf "SDK component %s\n" "$f"; grep -E "^(Pkg.Revision|AndroidVersion.ApiLevel|SystemImage.Abi)=" "$f";
+          done
+          echo no | "$avdmanager_bin" create avd -n asan-smoke -k 'system-images;android-30;google_apis;x86_64' -d pixel_2 --force
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          "$ANDROID_HOME/emulator/emulator" -avd asan-smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -cores 2 -memory 2048 -no-metrics > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 300 adb wait-for-device
+          for i in $(seq 1 100); do
+            [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break
+            sleep 3
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell getprop ro.product.cpu.abilist | grep -F arm64-v8a
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+      - name: Prove installer mismatch (synthetic) and install exact published APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          adb install differently-signed.apk | grep -F Success
+          set +e
+          result=$(adb install -r exact-release.apk 2>&1)
+          rc=$?
+          set -e
+          test "$rc" -ne 0
+          grep -F INSTALL_FAILED_UPDATE_INCOMPATIBLE <<< "$result"
+          echo 'Synthetic APK signer mismatch correctly rejected; existing owner private APK was NOT provided to this runner.'
+          adb uninstall "$PKG" | grep -F Success
+          adb install exact-release.apk | grep -F Success
+          adb shell dumpsys package "$PKG" > "$RUNNER_TEMP/public-smoke-package.txt"
+          grep -F 'versionCode=2031' "$RUNNER_TEMP/public-smoke-package.txt"
+          path=$(adb shell pm path "$PKG" | tr -d '\r' | sed -n 's/^package://p')
+          test -n "$path"
+          adb pull "$path" installed-base.apk >/dev/null
+          printf '%s  installed-base.apk\n' "$APK_SHA" | sha256sum -c -
+          echo 'Exact published APK installed on disposable Android.'
+      - name: Collect exact ARM64 package exit evidence before native comparison
+        shell: bash
+        run: |
+          set -euo pipefail
+          adb shell settings put global private_dns_mode opportunistic
+          adb shell cmd connectivity airplane-mode disable
+          adb shell svc wifi enable
+          adb shell svc data enable
+          cat > "$RUNNER_TEMP/asan-package-start.py" <<'PY'
+          import re, subprocess, time, sys
+          mode=sys.argv[1]
+          assert mode in ('ARM64 exact','native x86_64')
+          pkg='com.asanstudio.asan_studio'
+          def cmd(*args):
+              return subprocess.run(['adb',*args],capture_output=True,text=True,timeout=15)
+          def sample():
+              pids=[p for p in cmd('shell','pidof',pkg).stdout.split() if p.isdigit()]
+              x=cmd('shell','dumpsys','activity','activities').stdout
+              resumed=any(pkg+'/' in line for line in x.splitlines()
+                          if 'mResumedActivity:' in line or 'topResumedActivity=' in line)
+              return len(pids), resumed
+          def exit_info():
+              # Package-scoped API; never print raw dumpsys, descriptions, PIDs or trace files.
+              r=cmd('shell','dumpsys','activity','exit-info',pkg)
+              if r.returncode or 'Unknown command' in r.stdout or 'not found' in r.stdout.lower(): return {'state':'unavailable','entries':[]}
+              entries=re.split(r'ApplicationExitInfo',r.stdout)
+              out=[]
+              for entry in entries[1:]:
+                  reason=re.search(r'\breason\s*[=:]\s*(-?\d+)',entry)
+                  status=re.search(r'\bstatus\s*[=:]\s*(-?\d+)',entry)
+                  importance=re.search(r'\bimportance\s*[=:]\s*(-?\d+)',entry)
+                  if reason and status and importance:
+                      out.append(tuple(int(x.group(1)) for x in (reason,status,importance)))
+              state='parsed' if out else ('no_history' if ('No historical' in r.stdout or 'No exit' in r.stdout) else 'empty_or_unknown_format')
+              return {'state':state,'entries':out[:5]}
+          online=cmd('shell','ping','-c','1','-W','1','github.com')
+          assert re.search(r'ping github\.com \([0-9a-f:.]+\)',(online.stdout+online.stderr).lower()), 'ARM startup online baseline unavailable'
+          print(mode,'app-exit-info before (reason,status,importance)',exit_info())
+          first=time.monotonic()
+          launch_ok=False
+          with subprocess.Popen(['adb','shell','am','start','-W','-n',pkg+'/.MainActivity'],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True) as launch:
+              try:
+                  for target in (0,1,3,5,10,30):
+                      time.sleep(max(0,first+target-time.monotonic()))
+                      print(mode,'startup sample seconds',round(time.monotonic()-first,2),'process_count,resumed',sample())
+                  try:
+                      out,_=launch.communicate(timeout=10)
+                      launch_ok=launch.returncode==0 and 'Status: ok' in out
+                      print(mode,'launch command success',launch_ok)
+                  except subprocess.TimeoutExpired:
+                      launch.kill(); launch.communicate(); print(mode,'launch command timed out')
+              finally:
+                  if launch.poll() is None: launch.kill(); launch.communicate()
+          print(mode,'app-exit-info after (reason,status,importance)',exit_info())
+          if mode=='native x86_64': assert launch_ok, 'Native launch command did not succeed'
+          PY
+          python3 "$RUNNER_TEMP/asan-package-start.py" 'ARM64 exact'
+          # Do not mix signatures/data on the disposable emulator.
+          adb uninstall "$PKG" | grep -F Success
+      - name: Checkout exact public release source (read only, no persistent credentials)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 release run pin
+        with:
+          ref: '07da37b7fe544eb35d0a46e68b3dd25ea09d3192'
+          path: release-source
+          persist-credentials: false
+      - name: Setup Java 21 for the exact release configuration
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4 release run pin
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+      - name: Setup Go for exact public embedded Hugo
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5 release run pin
+        with:
+          go-version: '1.25.5'
+          cache: false
+      - name: Setup exact Flutter version
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2 release run pin
+        with:
+          flutter-version: '3.50.1'
+          channel: 'stable'
+          cache: false
+      - name: Build native x86_64 diagnostic APK with same public source and theme bytes
+        working-directory: release-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$RELEASE_SRC_SHA"
+          printf '%s  %s\n' 399242a1d5c34c0221126e5c07ad1a29fb370691795896574e1fcc8365295631 apps/admin_flutter/pubspec.lock | sha256sum -c -
+          # Fail closed if the public starter bundle differs from exact ARM64 release.
+          bash scripts/prepare-theme-assets.sh --public-ci
+          printf '%s  %s\n' 02bd875d8709c4cd8186094475771fe182562d332b7fdfc88bf8dc3163ba137d apps/admin_flutter/assets/themes/asan-starter-1.0.0.zip | sha256sum -c -
+          SDK=${ANDROID_HOME:?Android SDK missing}
+          manager="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$manager" ]; then manager=$(find -L "$SDK/cmdline-tools" -mindepth 3 -maxdepth 3 -type f -name sdkmanager | sort -V | tail -1); fi
+          case "$manager" in "$SDK"/cmdline-tools/*/bin/sdkmanager) ;; *) exit 17 ;; esac
+          test -x "$manager"
+          ndk_version=28.2.13676358
+          yes | "$manager" --sdk_root="$SDK" --licenses >/dev/null 2>&1 || true
+          "$manager" --sdk_root="$SDK" "platforms;android-36" "build-tools;36.0.0" "platform-tools" "ndk;$ndk_version" >/dev/null
+          (cd apps/admin_flutter && dart run tool/configure_runners.dart android)
+          ANDROID_NDK_HOME="$SDK/ndk/$ndk_version" bash apps/admin_flutter/tool/build_hugo_engine.sh android
+          # This diagnostic is never distributed; reuse generated repository launcher icon.
+          (cd apps/admin_flutter && flutter pub get --enforce-lockfile && flutter build apk --release --target-platform android-x64 --split-per-abi --build-name=1.0.0 --build-number=31)
+          git diff --exit-code -- apps/admin_flutter/pubspec.lock apps/server_go/engine/go.sum
+          apk=apps/admin_flutter/build/app/outputs/flutter-apk/app-x86_64-release.apk
+          python3 - "$apk" <<'PY'
+          import sys,zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              files={f.filename for f in z.infolist() if f.file_size>0}
+              assert {f.split('/')[1] for f in files if f.startswith('lib/')}=={'x86_64'}
+              assert {'lib/x86_64/libapp.so','lib/x86_64/libflutter.so','lib/x86_64/libasan_hugo.so'}<=files
+          print('Native x86_64 diagnostic ABI and exact embedded Hugo verified')
+          PY
+          "$SDK/build-tools/36.0.0/apksigner" verify "$apk"
+          "$SDK/build-tools/36.0.0/aapt" dump badging "$apk" | grep -E '^package:|^native-code:'
+          cp "$apk" "$GITHUB_WORKSPACE/native-diagnostic.apk"
+      - name: Install native x86_64 diagnostic (not the released ARM64)
+        shell: bash
+        run: |
+          set -euo pipefail
+          adb install native-diagnostic.apk | grep -F Success
+          adb shell dumpsys package "$PKG" > "$RUNNER_TEMP/native-package.txt"
+          grep -F 'primaryCpuAbi=x86_64' "$RUNNER_TEMP/native-package.txt"
+          path=$(adb shell pm path "$PKG" | tr -d '\r' | sed -n 's/^package://p')
+          test -n "$path"
+          adb pull "$path" installed-native.apk >/dev/null
+          test "$(sha256sum native-diagnostic.apk | cut -d' ' -f1)" = "$(sha256sum installed-native.apk | cut -d' ' -f1)"
+          echo 'Native x86_64 test build installed and exact local bytes verified; this is NOT Android ARM64 release acceptance.'
+          adb logcat -c
+          python3 "$RUNNER_TEMP/asan-package-start.py" 'native x86_64'
+      - name: Diagnose native x86_64 online startup then verify layout, DNS error and public import
+        shell: bash
+        run: |
+          set -euo pipefail
+          # No account sign-in, token, device-code authorization, private data,
+          # screenshot upload, logcat dump, or full accessibility dump in logs.
+          # Sign-in is clicked only after all default network routes are
+          # verified disabled; DNS failure is an independent probe.
+          adb shell cmd connectivity airplane-mode disable
+          adb shell svc wifi enable
+          adb shell svc data enable
+          adb shell settings put global private_dns_mode opportunistic
+          python3 - <<'PY'
+          import re, subprocess, time, shutil, tempfile, pathlib, xml.etree.ElementTree as ET
+          def adb(*args):
+              return subprocess.run(['adb', *args], check=True, capture_output=True, text=True, timeout=35).stdout
+          def observe():
+              try:
+                  adb('shell','uiautomator','dump','/sdcard/asan-ui.xml')
+                  return list(ET.fromstring(adb('exec-out','cat','/sdcard/asan-ui.xml')).iter('node'))
+              except (subprocess.SubprocessError, ET.ParseError):
+                  return []
+          def label(n):
+              values=[' '.join(n.get(k,'').split()) for k in ('text','content-desc')]
+              return ' '.join(dict.fromkeys(v for v in values if v))
+          def node(nodes, text, exact=True):
+              target=text.casefold()
+              return next((n for n in nodes if (label(n).casefold()==target if exact else target in label(n).casefold()) and n.get('bounds')),None)
+          def bounds(n):
+              b=tuple(map(int,re.findall(r'\d+',n.get('bounds',''))))
+              assert len(b)==4 and 0<=b[0]<b[2]<=480 and 0<=b[1]<b[3]<=960, 'control outside narrow viewport or zero-sized'
+              return b
+          def wait(text, seconds=90, exact=True):
+              until=time.monotonic()+seconds
+              while time.monotonic()<until:
+                  n=node(observe(),text,exact)
+                  if n is not None: return n
+                  time.sleep(2)
+              raise AssertionError('Expected control absent: '+text)
+          def tap(n):
+              x1,y1,x2,y2=bounds(n); adb('shell','input','tap',str((x1+x2)//2),str((y1+y2)//2))
+          def reach(text, exact=True):
+              for start,end in [(330,730)]*5+[(730,330)]*10:
+                  n=node(observe(),text,exact)
+                  if n is not None:
+                      try: bounds(n); return n
+                      except AssertionError: pass
+                  adb('shell','input','swipe','240',str(start),'240',str(end),'350'); time.sleep(1)
+              raise AssertionError('Scrollable control absent: '+text)
+          def default_network():
+              # Parse exactly the Android ConnectivityService default-network line.
+              # Never print the full dump or classify an absent key as disconnected.
+              m=re.search(r'^\s*Active default network:\s*(\S+)',adb('shell','dumpsys','connectivity'),re.M|re.I)
+              if m is None: raise AssertionError('ConnectivityService default-network state unavailable')
+              value=m.group(1).lower()
+              return None if value in ('none','null','-1') else value
+          def wait_default(active, seconds=40):
+              until=time.monotonic()+seconds
+              while time.monotonic()<until:
+                  n=default_network()
+                  if (n is not None)==active: return
+                  time.sleep(2)
+              raise AssertionError('Android default connectivity did not reach requested state')
+          def dns_probe():
+              # ICMP itself need not succeed. Only parse name-resolution evidence.
+              r=subprocess.run(['adb','shell','ping','-c','1','-W','1','github.com'],capture_output=True,text=True,timeout=25)
+              v=(r.stdout+' '+r.stderr).lower()
+              return ('resolved' if re.search(r'ping github\.com \([0-9a-f:.]+\)', v) else
+                      'failed' if 'unknown host' in v or 'bad address' in v or 'name resolution' in v else 'unknown')
+          def diagnostic(stage):
+              # No raw logcat, screenshots, accessibility XML or text leaves the runner.
+              # Count only fixed known public UI strings and error classes.
+              ns=observe()
+              labels=' '.join(label(n) for n in ns).casefold()
+              known=('Set Up Asan Studio','Build your website offline','Loading studio',
+                     'Choose Website Theme','Website Name','Import Theme (ZIP / GitHub)')
+              r=subprocess.run(['adb','shell','pidof','com.asanstudio.asan_studio'],capture_output=True,text=True,timeout=10)
+              pids=[x for x in r.stdout.split() if x.isdigit()]
+              activities=adb('shell','dumpsys','activity','activities')
+              top=any('com.asanstudio.asan_studio/' in x for x in activities.splitlines()
+                      if 'mResumedActivity:' in x or 'topResumedActivity=' in x)
+              logs=adb('logcat','-d','-t','2500','-v','brief')
+              rules={'android_runtime_fatal':r'FATAL EXCEPTION',
+                     'linker_failure':r'CANNOT LINK EXECUTABLE|dlopen failed|UnsatisfiedLinkError',
+                     'native_crash':r'Fatal signal [0-9]+',
+                     'flutter_exception':r'Unhandled Exception|FlutterError|Exception caught by widgets library',
+                     'anr':r'ANR in com\.asanstudio\.asan_studio'}
+              counts={k:len(re.findall(v,logs,re.I)) for k,v in rules.items()}
+              ocr={}
+              if shutil.which('tesseract'):
+                  try:
+                      with tempfile.TemporaryDirectory() as t:
+                          path=pathlib.Path(t)/'frame.png'
+                          r=subprocess.run(['adb','exec-out','screencap','-p'],capture_output=True,timeout=15,check=True)
+                          path.write_bytes(r.stdout)
+                          observed=subprocess.run(['tesseract',str(path),'stdout'],capture_output=True,text=True,timeout=20).stdout.casefold()
+                          ocr={k:int(k.casefold() in ' '.join(observed.split())) for k in known}
+                  except (OSError,subprocess.SubprocessError): pass
+              print('STARTUP_DIAGNOSTIC',stage,'app_process_count',len(pids),'app_resumed',top,
+                    'accessibility_node_count',len(ns),'known_ui',{k:int(k.casefold() in labels) for k in known},
+                    'log_error_class_counts_all_processes',counts,'known_ocr_ui',ocr)
+              return bool(pids) and top
+          time.sleep(10)
+          wait_default(True)
+          baseline=dns_probe()
+          assert baseline=='resolved', 'Online startup baseline cannot resolve GitHub'
+          # Native launch already sampled with the same script as exact ARM64.
+          try:
+              wait('Set Up Asan Studio',180,False)
+          except AssertionError:
+              diagnostic('online-default-viewport')
+              raise
+          assert diagnostic('online-default-viewport'), 'Expected APK process and resumed activity absent despite setup label'
+          print('PASS: initial online setup screen visible in installed native x86_64 test build (not released ARM64)')
+          adb('shell','wm','size','480x960')
+          adb('shell','wm','density','240')
+          adb('shell','settings','put','system','font_scale','1.4')
+          try:
+              wait('Set Up Asan Studio',120,False)
+              tap(reach('Import Theme (ZIP / GitHub)',False))
+              wait('Import Theme',60)
+          except AssertionError:
+              diagnostic('online-narrow-large-font')
+              raise
+          ns=observe()
+          gh=node(ns,'GitHub Repository'); ziptab=node(ns,'Local .zip File')
+          assert gh is not None and ziptab is not None, 'Both theme source tabs must be visible'
+          a,b=bounds(gh),bounds(ziptab)
+          assert a[3]<=b[1] or b[3]<=a[1], 'Narrow/large-font tabs overlap instead of stacking'
+          print('PASS: narrow 320dp / 1.4x font: both labels reachable and separate vertical bounds',a,b)
+          adb('shell','settings','put','global','private_dns_specifier','resolver.invalid')
+          adb('shell','settings','put','global','private_dns_mode','hostname')
+          time.sleep(15)
+          dns_fault=baseline=='resolved' and dns_probe()=='failed' and default_network() is not None
+          if dns_fault:
+              print('PASS: baseline DNS resolved GitHub, strict .invalid resolver then failed lookup (probe only)')
+          else:
+              print('NOTE: isolated DNS resolution change not proven')
+          # Fail closed: regardless of DNS probe result, remove all active
+          # default routes before clicking sign-in; no genuine device code.
+          adb('shell','cmd','connectivity','airplane-mode','enable')
+          adb('shell','svc','wifi','disable'); adb('shell','svc','data','disable')
+          assert adb('shell','settings','get','global','airplane_mode_on').strip()=='1'
+          assert adb('shell','settings','get','global','wifi_on').strip()=='0'
+          assert adb('shell','settings','get','global','mobile_data').strip()=='0'
+          wait_default(False)
+          assert default_network() is None, 'No active default route required before offline sign-in UI test'
+          tap(reach('Sign in to GitHub to continue',False))
+          time.sleep(20)
+          reach('Could not reach GitHub.',False)
+          text=' '.join(label(n) for n in observe())
+          assert 'SocketException' not in text and 'ClientException' not in text and 'Failed host lookup' not in text
+          assert 'one-time code' not in text and 'Connect GitHub' not in text
+          print('PASS: network-disabled sign-in returns actionable sanitized error without OAuth code')
+          # Restore ordinary connectivity; do not press sign-in on a live network.
+          adb('shell','settings','put','global','private_dns_mode','opportunistic')
+          adb('shell','settings','delete','global','private_dns_specifier')
+          adb('shell','cmd','connectivity','airplane-mode','disable')
+          adb('shell','svc','wifi','enable'); adb('shell','svc','data','enable')
+          time.sleep(15)
+          wait_default(True)
+          assert dns_probe()=='resolved', 'Network was not demonstrably restored'
+          # Public theme's v1.0.0 tag contains 18 blobs (within anonymous GitHub API
+          # primary limit; live shared-runner quota may still rate-limit). No account.
+          field=reach('GitHub Repository (owner/repo or URL)',False)
+          tap(field); adb('shell','input','text','arashashrafii/asan-starter-theme'); adb('shell','input','keyevent','4')
+          branch=reach('Branch (optional)',False)
+          tap(branch); adb('shell','input','text','v1.0.0'); adb('shell','input','keyevent','4')
+          tap(reach('Import from GitHub',False))
+          # Fetch must succeed positively: _finalizeImportedTheme emits the
+          # success banner persisted on SetupScreen. A closed modal alone fails.
+          until=time.monotonic()+150
+          while time.monotonic()<until:
+              if node(observe(),'Import Theme',True) is None: break
+              time.sleep(3)
+          else: raise AssertionError('Public tag import did not return to setup; anonymous quota or app failure possible')
+          reach('Custom theme "Atelier" imported and verified!',False)
+          reached=reach('Set Up Asan Studio',False)
+          assert node(observe(),'Import Theme',True) is None, 'Import modal unexpectedly visible'
+          reach('Atelier',False)
+          print('PASS: positive Atelier import success banner, closed modal, and setup/theme readback (theme only)')
+          PY
+      - name: Dispose emulator and test-only signing material
+        if: always()
+        shell: bash
+        run: |
+          adb emu kill >/dev/null 2>&1 || true
+          rm -f "$RUNNER_TEMP/disposable.jks" differently-signed.apk installed-base.apk exact-release.apk native-diagnostic.apk installed-native.apk
