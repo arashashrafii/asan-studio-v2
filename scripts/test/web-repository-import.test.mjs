@@ -65,7 +65,7 @@ test('Flutter Web repository UI imports large site, edits, reloads, previews and
   });
   await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>server.close());
   const browser=await chromium.launch(process.env.CHROME_BIN?{executablePath:process.env.CHROME_BIN}:{channel:'chrome'});t.after(()=>browser.close());
-  const context=await browser.newContext({viewport:{width:1440,height:1000},acceptDownloads:true});t.after(()=>context.close());
+  const context=await browser.newContext({viewport:{width:1440,height:1000},colorScheme:'light',acceptDownloads:true});t.after(()=>context.close());
   await context.addInitScript(()=>{if(!localStorage.getItem('flutter.studio-locale-v1'))localStorage.setItem('flutter.studio-locale-v1',JSON.stringify('en'));});
   await context.route('https://fonts.gstatic.com/**',r=>r.fulfill({status:404}));
   const requests=[];
@@ -90,14 +90,89 @@ test('Flutter Web repository UI imports large site, edits, reloads, previews and
     return route.fulfill({status:200,body:await readFile(path.join(starterRoot,name)),headers:{'access-control-allow-origin':'*','content-type':'application/json'}});
   });
   const apiDiagnostics={failed:0,networkErrors:[],status:{}};
+  const completedResponses=[];
   const page=await context.newPage();page.setDefaultTimeout(60_000);
   page.on('requestfailed',r=>{if(r.url().startsWith('https://api.github.com/')){apiDiagnostics.failed++;apiDiagnostics.networkErrors.push(r.failure()?.errorText);}});
-  page.on('response',r=>{if(r.url().startsWith('https://api.github.com/'))apiDiagnostics.status[r.status()]=(apiDiagnostics.status[r.status()]||0)+1;});
+  page.on('response',r=>{
+    if(!r.url().startsWith('https://api.github.com/'))return;
+    apiDiagnostics.status[r.status()]=(apiDiagnostics.status[r.status()]||0)+1;
+    const pathname=new URL(r.url()).pathname,status=r.status();
+    void r.finished().then(
+      error=>completedResponses.push({pathname,status,complete:!error}),
+      ()=>completedResponses.push({pathname,status,complete:false})
+    );
+  });
+  function completedSnapshot(before) {
+    const fresh=completedResponses.slice(before);
+    const expectedBlobs=tree.map(entry=>`${mockRepo}/git/blobs/${entry.sha}`).sort();
+    const actualBlobs=fresh.filter(r=>r.pathname.startsWith(`${mockRepo}/git/blobs/`)).map(r=>r.pathname).sort();
+    const actualTrees=fresh.filter(r=>r.pathname.startsWith(`${mockRepo}/git/trees/`)).map(r=>r.pathname);
+    const allSucceeded=fresh.every(r=>r.status===200&&r.complete);
+    return {fresh,expectedBlobs,actualBlobs,actualTrees,allSucceeded,
+      complete:allSucceeded&&actualBlobs.length===expectedBlobs.length&&
+        actualBlobs.every((path,i)=>path===expectedBlobs[i])&&
+        actualTrees.length===1&&actualTrees[0]===`${mockRepo}/git/trees/${exactRef}`};
+  }
+  async function assertCompletedSnapshot(before) {
+    const deadline=Date.now()+15000;
+    let snapshot;
+    do {
+      snapshot=completedSnapshot(before);
+      if(snapshot.complete)break;
+      await page.waitForTimeout(100);
+    }while(Date.now()<deadline);
+    assert.ok(snapshot.allSucceeded,'every operation API response must finish with HTTP200');
+    assert.deepEqual(snapshot.actualTrees,[`${mockRepo}/git/trees/${exactRef}`]);
+    assert.deepEqual(snapshot.actualBlobs,snapshot.expectedBlobs,'each exact expected blob SHA must complete with HTTP200');
+  }
   const enableSemantics=async()=>{const placeholder=page.locator('flt-semantics-placeholder');await placeholder.waitFor({state:'attached'});await placeholder.evaluate(node=>node.click());};
   await page.goto(`http://127.0.0.1:${server.address().port}/`);await enableSemantics();
   await page.getByRole('button',{name:'Start with Theme'}).waitFor({state:'attached'});
   await page.getByRole('img',{name:/AsanStarter/i}).first().click();await page.getByRole('button',{name:'Start with Theme'}).click();
   await page.getByText('Settings',{exact:true}).first().click();
+  const alertClose=()=>page.getByRole('button',{name:'Close',exact:true}).first();
+  async function dismissAlert() {
+    const close=alertClose();
+    if(await close.count()&&await close.isVisible()) {
+      await close.click();
+      await close.waitFor({state:'hidden',timeout:10000});
+    }
+  }
+  async function assertFreshAlertTone(tone) {
+    // Flutter renders the alert text on CanvasKit; in Web it is not a
+    // dependable DOM text selector even when visually present. The widget
+    // semantics regression separately verifies exact announced text.
+    // Here a newly visible dismissable banner and its actual rendered
+    // danger/info tone distinguish failure from success, in addition to the
+    // exact completed requests and durable before/after state below.
+    const close=alertClose();
+    await close.waitFor({state:'visible',timeout:20000});
+    const box=await close.boundingBox();
+    assert.ok(box,'fresh visible alert must have bounds');
+    const screenshot=await page.screenshot();
+    const colors=await page.evaluate(async({png,box})=>{
+      const bytes=Uint8Array.from(atob(png),c=>c.charCodeAt(0));
+      const bitmap=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
+      try {
+        const canvas=document.createElement('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;
+        const ctx=canvas.getContext('2d');ctx.drawImage(bitmap,0,0);
+        const sx=bitmap.width/window.innerWidth,sy=bitmap.height/window.innerHeight;
+        return [40,65,90].map(dx=>Array.from(ctx.getImageData(Math.round((box.x-dx)*sx),Math.round((box.y+box.height/2)*sy),1,1).data).slice(0,3));
+      } finally {bitmap.close();}
+    },{png:screenshot.toString('base64'),box});
+    const matches=colors.filter(([r,g,b])=>tone==='danger'?(r-g>=6&&r-b>=6):(b-r>=6&&b-g>=3));
+    assert.ok(matches.length>=2,`fresh visible alert must have the expected ${tone} tone`);
+  }
+  async function waitForDurableSiteName(expected,timeoutMs=120000) {
+    const deadline=Date.now()+timeoutMs;
+    do {
+      const state=await readOfflineContent(page);
+      if(state?.site?.name===expected)return;
+      await page.waitForTimeout(500);
+    } while(Date.now()<deadline);
+    assert.fail('Actual repository site did not commit the expected durable content');
+  }
+  await dismissAlert();
   await page.getByRole('button',{name:'Import Theme (ZIP / GitHub)'}).click();
   const repositoryLabel='GitHub Repository (owner/repo or URL)', branchLabel='Branch (optional)';
   const repoValue='test-owner/synthetic-large-theme';
@@ -126,13 +201,15 @@ test('Flutter Web repository UI imports large site, edits, reloads, previews and
   // Wait for the actual state instead of Playwright's immediate DOM check.
   await page.waitForFunction(label=>Array.from(document.querySelectorAll('[role="checkbox"]')).some(node=>node.getAttribute('aria-label')===label&&node.getAttribute('aria-checked')==='true'),fullSiteLabel,{timeout:10000});
   assert.equal(await fullSite.getAttribute('aria-checked'),'true');
+  const initialResponseStart=completedResponses.length;
   await page.getByRole('button',{name:'Import from GitHub'}).click();
   await page.getByRole('button',{name:'Import Theme + Demo Content'}).click();
   try {
-    await page.getByLabel('Custom theme "Synthetic large theme" imported and verified!',{exact:true}).first().waitFor({timeout:120_000});
+    await waitForDurableSiteName(fixture.native.site.name);
+    await assertCompletedSnapshot(initialResponseStart);
+    await assertFreshAlertTone('info');
   } catch(error) {
     console.log('Synthetic API diagnostics',JSON.stringify({requestCount:requests.length,...apiDiagnostics}));
-    console.log('Synthetic app error labels',await page.locator('flt-semantics[aria-label]').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label')).filter(s=>s&&/error|failed|unavailable|invalid|not found|missing/i.test(s)).slice(0,12)));
     throw error;
   }
   const saved=await readOfflineContent(page);
@@ -153,24 +230,47 @@ test('Flutter Web repository UI imports large site, edits, reloads, previews and
   const refresh={...fixture.native,site:{...fixture.native.site,name:'Refreshed synthetic site'}};
   updateFile(samplePath,Buffer.from(JSON.stringify(refresh)));
   updateFile(logoPath,Buffer.from([137,80,78,71,13,10,26,10]));
-  const importSettings=async()=>{
+  async function importSettings(tone) {
+    await dismissAlert();
+    const before=requests.length;
+    const beforeResponses=completedResponses.length;
+    const failedBefore=apiDiagnostics.failed;
     const buttons=page.getByRole('button',{name:'Import Theme Example Data',exact:true});
     await buttons.first().click();
     await buttons.last().click();
-  };
-  await importSettings();
-  await page.getByLabel(/corrupt local image/i).first().waitFor({timeout:90_000});
+    const deadline=Date.now()+120000;
+    let completed=false;
+    do {
+      const fresh=requests.slice(before);
+      if(fresh.filter(p=>p.startsWith(`${mockRepo}/git/blobs/`)).length===tree.length &&
+          fresh.includes(`${mockRepo}/git/trees/${exactRef}`) &&
+          completedSnapshot(beforeResponses).complete &&
+          await buttons.first().isEnabled() &&
+          await alertClose().count() && await alertClose().isVisible()) {
+        completed=true;
+        break;
+      }
+      await page.waitForTimeout(500);
+    } while(Date.now()<deadline);
+    assert.ok(completed,'Settings refresh must finish the actual exact-ref request set and show a new alert');
+    const fresh=requests.slice(before);
+    assert.equal(fresh.filter(p=>p.startsWith(`${mockRepo}/git/blobs/`)).length,tree.length);
+    assert.ok(fresh.includes(`${mockRepo}/git/trees/${exactRef}`));
+    assert.ok(!fresh.some(p=>p.endsWith('/wrong-ref')));
+    assert.equal(apiDiagnostics.failed,failedBefore);
+    await assertCompletedSnapshot(beforeResponses);
+    await assertFreshAlertTone(tone);
+  }
+  await importSettings('danger');
   assert.deepEqual(await readOfflineContent(page),saved);
   assert.equal(await readOfflineString(page,'theme-bundle-v1-corporate'),bundle);
   updateFile(logoPath,null);
-  await importSettings();
-  await page.getByLabel(/missing local asset/i).first().waitFor({timeout:90_000});
+  await importSettings('danger');
   assert.deepEqual(await readOfflineContent(page),saved);
   assert.equal(await readOfflineString(page,'theme-bundle-v1-corporate'),bundle);
   // A valid refreshed snapshot must persist the replacement static asset.
   const newLogo=png(301);updateFile(logoPath,newLogo);
-  await importSettings();
-  await page.getByLabel('Theme example data has been loaded successfully.',{exact:true}).first().waitFor({timeout:120_000});
+  await importSettings('info');
   assert.equal((await readOfflineContent(page)).site.name,refresh.site.name);
   const refreshedBundle=await readOfflineString(page,'theme-bundle-v1-corporate');
   assert.equal(sha256(readZip(Buffer.from(refreshedBundle,'base64')).get(logoPath)),sha256(newLogo));
@@ -179,9 +279,11 @@ test('Flutter Web repository UI imports large site, edits, reloads, previews and
   assert.equal(await readOfflineString(page,'theme-bundle-v1-corporate'),refreshedBundle);
   assert.equal((await readOfflineContent(page)).site.name,refresh.site.name);
 
+  await dismissAlert();
   await page.getByRole('textbox',{name:'Site Name',exact:true}).fill('Edited synthetic site');
   await page.getByRole('button',{name:'Save Changes',exact:true}).click();
-  await page.getByText('Saved locally',{exact:false}).first().waitFor();
+  await waitForDurableSiteName('Edited synthetic site');
+  await assertFreshAlertTone('info');
   await page.reload();await enableSemantics();await page.getByRole('button',{name:'Open live site preview',exact:true}).first().waitFor();
   assert.equal((await readOfflineContent(page)).site.name,'Edited synthetic site');
   await page.getByRole('button',{name:'Open live site preview',exact:true}).first().click();
