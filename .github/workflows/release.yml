@@ -1,28 +1,19 @@
-name: Asan Studio Build & Release (Android/Linux/Windows/macOS/Web, Embedded Hugo)
+name: Asan Studio — Build preview candidate
 
 on:
-  push:
-    tags:
-      - 'v*'
   workflow_dispatch:
-    inputs:
-      release_tag:
-        description: 'Release version tag (e.g. v1.0.0)'
-        required: false
-        default: ''
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: release-${{ github.ref_name }}
+  group: release-preview-${{ github.repository }}
   cancel-in-progress: false
 
 env:
   FLUTTER_VERSION: '3.50.1'
   GO_VERSION: '1.25.5'
   NODE_VERSION: '24'
-  CLOUDFLARE_OAUTH_REDIRECT_HOST: ${{ vars.CLOUDFLARE_OAUTH_REDIRECT_HOST || 'asan-studio.raynab.ir' }}
   GITHUB_OAUTH_CLIENT_ID: ${{ vars.GITHUB_OAUTH_CLIENT_ID }}
 
 jobs:
@@ -38,28 +29,20 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Verify preview asset contract
+        run: python3 .github/packaging/test-preview-assets.py
+
       - name: Resolve release version
         id: meta
         run: |
-          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
-            TAG="${{ github.ref_name }}"
-          elif [[ -n "${{ inputs.release_tag }}" ]]; then
-            TAG="${{ inputs.release_tag }}"
-          else
-            PUBSPEC_VER=$(grep -E '^version:' apps/admin_flutter/pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
-            TAG="v${PUBSPEC_VER:-1.0.0}"
-          fi
-          VERSION="${TAG#v}"
-          PUBSPEC_CORE=$(grep -E '^version:' apps/admin_flutter/pubspec.yaml | awk '{print $2}' | cut -d'+' -f1 | cut -d'-' -f1)
-          if [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            BUILD_NAME="$VERSION"
-          else
-            BUILD_NAME="${PUBSPEC_CORE:-1.0.0}"
-          fi
+          set -euo pipefail
+          VERSION=$(sed -nE 's/^version: ([0-9]+\.[0-9]+\.[0-9]+).*$/\1/p' apps/admin_flutter/pubspec.yaml)
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          TAG="preview-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "build_name=$BUILD_NAME" >> "$GITHUB_OUTPUT"
-          echo "build_number=${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          echo "build_name=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "build_number=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
 
   # ── Flutter Web bundle (also feeds the Web host packages below) ────────────
   build-flutter-web:
@@ -112,81 +95,32 @@ jobs:
         with:
           name: web-bundle
           path: release-artifacts/*.tar.gz
+          if-no-files-found: error
+          retention-days: 1
 
-  # ── Go Web host packages (Web bundle + loopback relay host, per OS/arch) ───
+  # One Web archive, one shared Flutter bundle, five thin local-host binaries.
   build-web-host:
     needs: [prepare, build-flutter-web]
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: linux
-            arch: amd64
-            asset: linux-amd64
-            ext: ''
-          - os: linux
-            arch: arm64
-            asset: linux-arm64
-            ext: ''
-          - os: darwin
-            arch: arm64
-            asset: macos-arm64
-            ext: ''
-          - os: darwin
-            arch: amd64
-            asset: macos-amd64
-            ext: ''
-          - os: windows
-            arch: amd64
-            asset: windows-amd64
-            ext: '.exe'
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Go
-        uses: actions/setup-go@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: false
-
-      - name: Download Web bundle
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           name: web-bundle
           path: web-bundle-download
-
-      - name: Package Web host (${{ matrix.asset }})
-        env:
-          MATRIX_OS: ${{ matrix.os }}
-          MATRIX_ARCH: ${{ matrix.arch }}
-          MATRIX_ASSET: ${{ matrix.asset }}
-          MATRIX_EXT: ${{ matrix.ext }}
-          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
-        run: |
-          set -euo pipefail
-          STAGE="release-artifacts/web-host-$MATRIX_ASSET-$RELEASE_VERSION"
-          mkdir -p "$STAGE/apps/admin_flutter/build/web" \
-                   "$STAGE/apps/admin_flutter/assets/branding"
-          cp apps/admin_flutter/pubspec.yaml "$STAGE/apps/admin_flutter/pubspec.yaml"
-          cp -R apps/admin_flutter/assets/branding/. "$STAGE/apps/admin_flutter/assets/branding/"
-          tar -xzf web-bundle-download/*.tar.gz -C "$STAGE/apps/admin_flutter/build/web"
-          (cd apps/server_go && CGO_ENABLED=0 GOOS="$MATRIX_OS" GOARCH="$MATRIX_ARCH" \
-            go build -trimpath -ldflags '-s -w' \
-            -o "$GITHUB_WORKSPACE/$STAGE/asan-studio$MATRIX_EXT" ./cmd/studio)
-          chmod +x "$STAGE/asan-studio$MATRIX_EXT"
-          tar -czf "release-artifacts/asan-studio-web-host-$MATRIX_ASSET-$RELEASE_VERSION.tar.gz" \
-            -C release-artifacts "web-host-$MATRIX_ASSET-$RELEASE_VERSION"
-          rm -rf "$STAGE"
-          ls -lh release-artifacts
-
-      - name: Upload Web host artifact
-        uses: actions/upload-artifact@v4
+      - name: Package and smoke-test the portable Web ZIP
+        run: bash .github/packaging/package-web.sh web-bundle-download/*.tar.gz release-artifacts
+      - uses: actions/upload-artifact@v4
         with:
-          name: web-host-${{ matrix.asset }}
-          path: release-artifacts/*.tar.gz
+          name: release-web
+          path: release-artifacts/Asan-Studio-Web.zip
+          if-no-files-found: error
+          retention-days: 1
 
   # ── Android APK (no AAB: maintainer adds Play Store builds later) ───────────
   build-flutter-android-apk:
@@ -257,15 +191,15 @@ jobs:
           flutter test --dart-define=ASAN_PUBLIC_CI=true
           # Maven Central occasionally rate-limits shared runner IPs (HTTP
           # 429); one retry reuses the warm Gradle cache and usually passes.
-          flutter build apk --release \
+          flutter build apk --release --split-per-abi \
             --build-name=${{ needs.prepare.outputs.build_name }} \
             --build-number=${{ needs.prepare.outputs.build_number }} \
             --dart-define="GITHUB_OAUTH_CLIENT_ID=$GITHUB_OAUTH_CLIENT_ID" \
-          || { sleep 30; flutter build apk --release \
+          || { sleep 30; flutter build apk --release --split-per-abi \
             --build-name=${{ needs.prepare.outputs.build_name }} \
             --build-number=${{ needs.prepare.outputs.build_number }} \
             --dart-define="GITHUB_OAUTH_CLIENT_ID=$GITHUB_OAUTH_CLIENT_ID"; }
-          apk="build/app/outputs/flutter-apk/app-release.apk"
+          apk="build/app/outputs/flutter-apk/app-arm64-v8a-release.apk"
           python3 - "$apk" <<'PYTHON'
           import sys
           import zipfile
@@ -274,21 +208,27 @@ jobs:
               files = {info.filename for info in apk.infolist() if info.file_size > 0}
               expected = {
                   f"lib/{abi}/libasan_hugo.so"
-                  for abi in ("arm64-v8a", "armeabi-v7a", "x86_64")
+                  for abi in ("arm64-v8a",)
               }
               missing = sorted(expected - files)
+              abis = {f.split("/")[1] for f in files if f.startswith("lib/")}
+              if abis != {"arm64-v8a"}:
+                  sys.exit("Unexpected Android ABI set: " + ", ".join(sorted(abis)))
               if missing:
                   sys.exit("Android APK is missing embedded Hugo: " + ", ".join(missing))
           PYTHON
+          "${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Android SDK is required}}/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$apk"
           mkdir -p ../../release-artifacts
-          cp "$apk" ../../release-artifacts/asan-studio-android-${{ needs.prepare.outputs.version }}.apk
+          cp "$apk" ../../release-artifacts/Asan-Studio-Android-arm64.apk
           ls -lh ../../release-artifacts/
 
       - name: Upload Android artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: android-apk
-          path: release-artifacts/*.apk
+          name: release-android
+          path: release-artifacts/Asan-Studio-Android-arm64.apk
+          if-no-files-found: error
+          retention-days: 1
 
   # No iOS job: the maintainer builds/submits iOS themselves later.
   # ── Linux desktop bundle ────────────────────────────────────────────────────
@@ -352,10 +292,12 @@ jobs:
       - name: Upload Linux artifact
         uses: actions/upload-artifact@v4
         with:
-          name: linux-bundle
+          name: release-linux
           path: |
             release-artifacts/*.deb
             release-artifacts/*.AppImage
+          if-no-files-found: error
+          retention-days: 1
 
   # ── Windows desktop bundle ──────────────────────────────────────────────────
   build-flutter-windows:
@@ -430,11 +372,25 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
           Get-ChildItem 'release-artifacts'
 
+      - name: Smoke-test Windows installer layout
+        shell: pwsh
+        run: |
+          $setup = Get-Item 'release-artifacts/Asan-Studio-Setup-${{ needs.prepare.outputs.version }}-x64.exe'
+          $dest = Join-Path $env:RUNNER_TEMP 'asan-preview-installed'
+          $args = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$dest`""
+          $result = Start-Process -FilePath $setup.FullName -ArgumentList $args -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw "Installer failed: $($result.ExitCode)" }
+          foreach ($file in @('asan_studio.exe', 'asan_hugo.dll', 'flutter_windows.dll', 'data/flutter_assets')) {
+            if (!(Test-Path (Join-Path $dest $file))) { throw "Installed file missing: $file" }
+          }
+
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
-          name: windows-bundle
+          name: release-windows
           path: release-artifacts/*.exe
+          if-no-files-found: error
+          retention-days: 1
 
   # ── macOS desktop app (Apple Silicon, ad-hoc signed) ────────────────────────
   build-flutter-macos:
@@ -470,13 +426,16 @@ jobs:
             --build-name=${{ needs.prepare.outputs.build_name }} \
             --build-number=${{ needs.prepare.outputs.build_number }} \
             --dart-define="GITHUB_OAUTH_CLIENT_ID=$GITHUB_OAUTH_CLIENT_ID"
+          test "$(uname -m)" = arm64
           APP="build/macos/Build/Products/Release/asan_studio.app"
           test -d "$APP"
           test -f build/hugo/libasan_hugo.dylib
           mkdir -p "$APP/Contents/Frameworks"
           cp build/hugo/libasan_hugo.dylib "$APP/Contents/Frameworks/"
-          codesign --force --timestamp=none --sign - "$APP/Contents/Frameworks/libasan_hugo.dylib" || true
-          codesign --force --timestamp=none --sign - "$APP" || true
+          lipo -verify_arch arm64 "$APP/Contents/Frameworks/libasan_hugo.dylib"
+          codesign --force --timestamp=none --sign - "$APP/Contents/Frameworks/libasan_hugo.dylib"
+          codesign --force --timestamp=none --preserve-metadata=entitlements --sign - "$APP"
+          codesign --verify --deep --strict "$APP"
           mkdir -p ../../release-artifacts
           bash ../../.github/packaging/package-macos.sh "$APP" \
             "${{ needs.prepare.outputs.version }}" \
@@ -486,62 +445,46 @@ jobs:
       - name: Upload macOS artifact
         uses: actions/upload-artifact@v4
         with:
-          name: macos-app
+          name: release-macos
           path: release-artifacts/*.dmg
+          if-no-files-found: error
+          retention-days: 1
 
-  # ── Publish the GitHub Release ──────────────────────────────────────────────
-  publish-github-release:
+  # Build a draft candidate only. Publication and retirement are separate
+  # maintainer decisions; there is no automatic stable release or deletion.
+  prepare-preview-release:
     needs: [prepare, build-flutter-web, build-web-host, build-flutter-android-apk, build-flutter-linux, build-flutter-windows, build-flutter-macos]
-    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: write
     steps:
-      - name: Download all build artifacts
-        uses: actions/download-artifact@v4
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
         with:
+          pattern: release-*
           path: all-artifacts
           merge-multiple: true
-
-      - name: Generate SHA256 checksums
-        run: |
-          mkdir -p all-artifacts
-          cd all-artifacts
-          shopt -s nullglob
-          files=(*)
-          if (( ${#files[@]} > 0 )); then
-            sha256sum "${files[@]}" > SHA256SUMS.txt
-          fi
-          ls -lh
-
-      - name: Publish GitHub Release
+      - name: Enforce exact public asset contract and write checksums
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: python3 .github/packaging/preview-assets.py all-artifacts "$RELEASE_VERSION" "$SOURCE_SHA" release-notes.md
+      - name: Stage draft preview
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.prepare.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: Asan Studio ${{ needs.prepare.outputs.tag }}
-          generate_release_notes: true
-          files: all-artifacts/*
-          body: |
-            ### Official Asan Studio Builds (${{ needs.prepare.outputs.tag }})
-
-            Offline-first CMS with the embedded Hugo engine — editing, preview, `.zip` export, and publishing work 100% offline on every build below.
-
-            | Platform | Asset |
-            | --- | --- |
-            | Android (APK, sideload) | `asan-studio-android-${{ needs.prepare.outputs.version }}.apk` |
-            | Linux x64 (.deb, Ubuntu/Debian) | `asan-studio-linux-x64-${{ needs.prepare.outputs.version }}.deb` |
-            | Linux x64 (AppImage, portable) | `asan-studio-linux-x64-${{ needs.prepare.outputs.version }}.AppImage` |
-            | Windows x64 installer | `Asan-Studio-Setup-${{ needs.prepare.outputs.version }}-x64.exe` |
-            | macOS arm64 (.dmg, ad-hoc signed) | `asan-studio-macos-arm64-${{ needs.prepare.outputs.version }}.dmg` |
-            | Flutter Web bundle | `asan-studio-web-${{ needs.prepare.outputs.version }}.tar.gz` |
-            | Web host + bundle (Linux/macOS/Windows) | `asan-studio-web-host-*.tar.gz` |
-
-            **Install notes**
-
-            - **Android:** install the APK directly (sideload).
-            - **macOS:** open the `.dmg` and drag `asan_studio.app` to *Applications*. It is ad-hoc signed (not notarized) — right-click the app and choose *Open* on first launch, or run `xattr -dr com.apple.quarantine /Applications/asan_studio.app`.
-            - **Windows:** run `Asan-Studio-Setup-<version>-x64.exe` (per-user install with Start-menu shortcut and uninstaller). It is unsigned — SmartScreen may warn; choose *More info → Run anyway*.
-            - **Linux (.deb):** `sudo apt install ./asan-studio-linux-x64-<version>.deb` on Ubuntu/Debian, then launch *Asan Studio* from the app menu. **Linux (AppImage):** `chmod +x asan-studio-linux-x64-<version>.AppImage && ./asan-studio-linux-x64-<version>.AppImage` on any modern distro.
-            - **Web:** extract the Web bundle and serve it statically, or use a matching `web-host` package (extract → run `./asan-studio` → open `http://127.0.0.1:46219`) for the loopback OAuth/CORS relay (GitHub sign-in from Web).
-
-            Verify downloads against `SHA256SUMS.txt`.
+          name: Asan Studio — Preview
+          draft: true
+          prerelease: true
+          make_latest: false
+          fail_on_unmatched_files: true
+          body_path: release-notes.md
+          files: |
+            all-artifacts/Asan-Studio-Windows-x64-Setup.exe
+            all-artifacts/Asan-Studio-Linux-x64.deb
+            all-artifacts/Asan-Studio-Linux-x64.AppImage
+            all-artifacts/Asan-Studio-macOS-arm64.dmg
+            all-artifacts/Asan-Studio-Android-arm64.apk
+            all-artifacts/Asan-Studio-Web.zip

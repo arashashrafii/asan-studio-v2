@@ -1,5 +1,7 @@
 # Issue: Release artifacts per platform (Linux deb/AppImage, Windows exe, macOS dmg, Android APK only; no AAB/iOS)
 
+> Historical implementation record. The current rolling preview policy and asset set supersede this record: see [Release and Distribution](RELEASE_AND_DISTRIBUTION.md). Old Web archives and universal APK are no longer intended public downloads.
+
 **Status:** Implemented and lead-verified locally (2026-12-15, uncommitted):
 YAML parses, no `.aab`/`.ipa`/`.zip` artifact references remain in the
 workflow, packaging scripts pass shell syntax checks and the Linux
