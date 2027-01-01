@@ -150,3 +150,14 @@ checkout before opening the native project directly.
 Keep product behavior in shared Flutter code behind clean interfaces (`StudioLocalStorage`, `StudioApiGateway`, `HostSecretStore`). When updating platform integrations or architecture rules, update implementation, tests (`go test ./...`, `flutter analyze --no-fatal-infos`, `flutter test`), and documentation together.
 
 Repository Web media validation uses bounded asynchronous native browser decoding for valid PNG/JPEG/WebP, with structural CRC/length/end-marker checks before pixel decoding and progress between batches. Native builds retain the full Dart decoder. Animated APNG/WebP are decoded frame-by-frame using WebCodecs where available, with an existing bounded Dart full-frame fallback only for unavailable APIs or formats. The existing per-entry ZIP limit (64 MiB) and total pixel budget are retained; it is not an image forensic validator: crafted incomplete JPEG entropy with a fabricated EOI can be accepted by ordinary decoders, including the previous Dart decoder. Do not claim stronger forensic guarantees.
+
+### GitHub Device Flow transport handling
+
+Native authorization uses the platform DNS and normal TLS validation. A verified
+DNS lookup failure during token polling can be retried at the GitHub-provided
+interval (up to three retries per consecutive failure sequence, before expiry).
+An ambiguous timeout or other transport failure ends the attempt with a safe
+localized message and a manual sign-in retry. No token, device code, or raw
+transport exception is shown. Persistent device DNS issues still require checking
+the device network/VPN. The narrow Import Theme dialog stacks its source tabs
+vertically; the device verification content scrolls.

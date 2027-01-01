@@ -906,6 +906,7 @@ const Map<String, String> viStrings = {
       'Nếu bạn đã phê duyệt quyền truy cập GitHub trong trình duyệt nhưng không quay lại tự động, hãy dán liên kết gọi lại bên dưới:',
   'github.manualOAuthLabel': 'Liên kết gọi lại GitHub',
   'github.manualOAuthBtn': 'Hoàn thành đăng nhập',
+  'github.signInNetworkError': 'Không thể kết nối với GitHub. Kiểm tra kết nối Internet hoặc VPN rồi đăng nhập lại.',
   'github.deviceTitle': 'Kết nối GitHub',
   'github.deviceInstructions':
       'Mở GitHub và nhập mã một lần này để ủy quyền cho Asan Studio:',

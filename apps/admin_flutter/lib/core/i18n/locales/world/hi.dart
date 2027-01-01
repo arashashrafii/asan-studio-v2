@@ -895,6 +895,7 @@ const Map<String, String> hiStrings = {
       'यदि आपने अपने ब्राउज़र में GitHub पहुँच स्वीकृत की लेकिन स्वचालित रूप से वापस नहीं आए, तो नीचे कॉलबैक लिंक चिपकाएं:',
   'github.manualOAuthLabel': 'GitHub कॉलबैक लिंक',
   'github.manualOAuthBtn': 'साइन-इन पूर्ण करें',
+  'github.signInNetworkError': 'GitHub से संपर्क नहीं हो सका। इंटरनेट या VPN कनेक्शन जाँचें और फिर साइन इन करें।',
   'github.deviceTitle': 'GitHub कनेक्ट करें',
   'github.deviceInstructions':
       'GitHub खोलें और Asan Studio को अधिकृत करने के लिए यह एकबार कोड दर्ज करें:',

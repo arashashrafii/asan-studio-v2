@@ -951,6 +951,7 @@ const Map<String, String> ruStrings = {
       'Если вы одобрили доступ к GitHub в браузере, но не вернулись автоматически, вставьте обратную ссылку ниже:',
   'github.manualOAuthLabel': 'Обратная ссылка GitHub',
   'github.manualOAuthBtn': 'Завершить вход',
+  'github.signInNetworkError': 'Не удалось подключиться к GitHub. Проверьте интернет-соединение или VPN и войдите снова.',
   'github.deviceTitle': 'Подключить GitHub',
   'github.deviceInstructions':
       'Откройте GitHub и введите этот одноразовый код, чтобы авторизовать Asan Studio:',

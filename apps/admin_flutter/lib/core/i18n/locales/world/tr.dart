@@ -943,6 +943,7 @@ const Map<String, String> trStrings = {
       'GitHub erişimini tarayıcınızda onayladınız ancak otomatik dönülmediyse aşağıdaki geri çağrı bağlantısını yapıştırın:',
   'github.manualOAuthLabel': 'GitHub Geri Çağrı Bağlantısı',
   'github.manualOAuthBtn': 'Girişi Tamamla',
+  'github.signInNetworkError': 'GitHub’a ulaşılamadı. İnternet veya VPN bağlantısını kontrol edip tekrar giriş yapın.',
   'github.deviceTitle': 'GitHub’ı Bağla',
   'github.deviceInstructions':
       'GitHub’ı açın ve Asan Studio’yu yetkilendirmek için bu tek seferlik kodu girin:',

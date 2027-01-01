@@ -901,6 +901,7 @@ const Map<String, String> bnStrings = {
       'আপনি যদি ব্রাউজারে GitHub অ্যাক্সেস অনুমোদন করেন কিন্তু স্বয়ংক্রিয়ভাবে ফিরে না আসেন, তাহলে নিচে কলব্যাক লিংক পেস্ট করুন:',
   'github.manualOAuthLabel': 'GitHub কলব্যাক লিংক',
   'github.manualOAuthBtn': 'সাইন-ইন সম্পন্ন করুন',
+  'github.signInNetworkError': 'GitHub-এ সংযোগ করা যায়নি। ইন্টারনেট বা VPN পরীক্ষা করে আবার সাইন ইন করুন।',
   'github.deviceTitle': 'GitHub সংযোগ করুন',
   'github.deviceInstructions':
       'GitHub খুলে Asan Studio-কে অনুমোদন করতে এই একবারের কোডটি লিখুন:',

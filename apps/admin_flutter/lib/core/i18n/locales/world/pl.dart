@@ -920,6 +920,7 @@ const Map<String, String> plStrings = {
       'Jeśli zatwierdziłeś dostęp GitHub w przeglądarce, ale nie wróciłeś automatycznie, wklej poniżej link wywołania zwrotnego:',
   'github.manualOAuthLabel': 'Link wywołania zwrotnego GitHub',
   'github.manualOAuthBtn': 'Dokończ logowanie',
+  'github.signInNetworkError': 'Nie można połączyć się z GitHubem. Sprawdź połączenie internetowe lub VPN i zaloguj się ponownie.',
   'github.deviceTitle': 'Połącz z GitHub',
   'github.deviceInstructions':
       'Otwórz GitHub i wpisz ten jednorazowy kod, aby autoryzować Asan Studio:',

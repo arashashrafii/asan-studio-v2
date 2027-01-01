@@ -62,6 +62,100 @@ void main() {
   });
 
   group('native GitHub Device Flow', () {
+    test('DNS failure during polling retries the same device code', () async {
+      var codes = 0;
+      var polls = 0;
+      final waits = <Duration>[];
+      final service = GitHubOAuthService(
+        baseUri: Uri.parse('file:///app/'),
+        wait: (duration) async => waits.add(duration),
+        httpClient: MockClient((request) async {
+          if (request.url.path == '/login/device/code') {
+            codes++;
+            return _json({
+              'device_code': 'device',
+              'user_code': 'CODE',
+              'verification_uri': 'https://github.com/login/device',
+              'expires_in': 900,
+              'interval': 5,
+            });
+          }
+          if (request.url.path == '/login/oauth/access_token') {
+            expect(Uri.splitQueryString(request.body)['device_code'], 'device');
+            polls++;
+            if (polls <= 2) {
+              throw http.ClientException(
+                "SocketException: Failed host lookup: 'github.com'",
+                request.url,
+              );
+            }
+            return _json({'access_token': 'synthetic-token'});
+          }
+          if (request.url.path == '/user') return _json({'login': 'test-user'});
+          fail('Unexpected request');
+        }),
+      );
+      final result = await service.connect(
+        onDeviceAuthorization: (_) async => true,
+      );
+      expect(result.username, 'test-user');
+      expect(codes, 1);
+      expect(polls, 3);
+      expect(waits, List.filled(3, const Duration(seconds: 5)));
+    });
+
+    test(
+      'persistent DNS failure ends safely; next sign-in can succeed',
+      () async {
+        var polls = 0;
+        var available = false;
+        final service = GitHubOAuthService(
+          baseUri: Uri.parse('file:///app/'),
+          wait: (_) async {},
+          httpClient: MockClient((request) async {
+            if (request.url.path == '/login/device/code') {
+              return _json({
+                'device_code': 'device',
+                'user_code': 'CODE',
+                'verification_uri': 'https://github.com/login/device',
+                'expires_in': 900,
+                'interval': 5,
+              });
+            }
+            if (request.url.path == '/login/oauth/access_token') {
+              polls++;
+              if (!available) {
+                throw http.ClientException(
+                  'No address associated with hostname; sensitive-details',
+                  request.url,
+                );
+              }
+              return _json({'access_token': 'synthetic-token'});
+            }
+            return _json({'login': 'test-user'});
+          }),
+        );
+        await expectLater(
+          service.connect(onDeviceAuthorization: (_) async => true),
+          throwsA(
+            isA<ApiException>().having(
+              (error) => error.message,
+              'safe message',
+              githubSignInNetworkError,
+            ),
+          ),
+        );
+        expect(polls, 4);
+        available = true;
+        expect(
+          (await service.connect(onDeviceAuthorization: (_) async => true))
+              .username,
+          'test-user',
+        );
+        expect(polls, 5);
+      },
+    );
+
     test(
       'file-based native entry uses public client id and respects slow_down interval',
       () async {

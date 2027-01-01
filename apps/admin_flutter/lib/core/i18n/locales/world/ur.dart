@@ -891,6 +891,7 @@ const Map<String, String> urStrings = {
       'اگر آپ نے اپنے براؤزر میں GitHub رسائی منظور کی لیکن خودکار طور پر واپس نہیں آئے، تو نیچے کال بیک لنک چسپاں کریں:',
   'github.manualOAuthLabel': 'GitHub کال بیک لنک',
   'github.manualOAuthBtn': 'سائن ان مکمل کریں',
+  'github.signInNetworkError': 'GitHub سے رابطہ نہیں ہو سکا۔ انٹرنیٹ یا VPN کنکشن چیک کریں اور دوبارہ سائن ان کریں۔',
   'github.deviceTitle': 'GitHub منسلک کریں',
   'github.deviceInstructions':
       'GitHub کھولیں اور Asan Studio کو اختیار دینے کے لیے یہ ایک بار کا کوڈ درج کریں:',

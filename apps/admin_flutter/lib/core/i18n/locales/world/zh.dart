@@ -810,6 +810,7 @@ const Map<String, String> zhStrings = {
   'github.manualOAuthDesc': '如果您已在浏览器中批准 GitHub 访问但未自动返回，请在下方粘贴回调链接：',
   'github.manualOAuthLabel': 'GitHub 回调链接',
   'github.manualOAuthBtn': '完成登录',
+  'github.signInNetworkError': '无法连接 GitHub。请检查互联网或 VPN 连接，然后重新登录。',
   'github.deviceTitle': '连接 GitHub',
   'github.deviceInstructions': '打开 GitHub 并输入此一次性代码以授权 Asan Studio：',
   'github.copyDeviceCode': '复制代码',

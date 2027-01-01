@@ -84,6 +84,17 @@ abstract interface class GitHubOAuthBridge {
   Stream<String> get incomingCallbacks;
 }
 
+/// Stable, credential-free message for the localized GitHub sign-in UI.
+const githubSignInNetworkError =
+    'Could not reach GitHub. Check your connection or VPN and try again.';
+
+bool _isDnsLookupFailure(http.ClientException error) {
+  final message = error.message.toLowerCase();
+  return message.contains('failed host lookup') ||
+      message.contains('no address associated with hostname') ||
+      message.contains('temporary failure in name resolution');
+}
+
 const _ghPendingKey = 'github.oauth.pending';
 const _githubDeviceGrantType = 'urn:ietf:params:oauth:grant-type:device_code';
 // GitHub App Device Flow uses a public client identifier. Shipping the
@@ -105,8 +116,9 @@ class GitHubDeviceAuthorization {
   });
 }
 
-typedef GitHubDeviceAuthorizationPrompt =
-    Future<bool> Function(GitHubDeviceAuthorization authorization);
+typedef GitHubDeviceAuthorizationPrompt = Future<bool> Function(
+  GitHubDeviceAuthorization authorization,
+);
 
 class MethodChannelGitHubOAuthBridge implements GitHubOAuthBridge {
   static const _channel = MethodChannel('com.asanstudio/github_oauth');
@@ -547,25 +559,39 @@ class GitHubOAuthService {
         throw const ApiException('GitHub sign-in was cancelled.');
       }
 
+      var consecutiveDnsFailures = 0;
       while (_now().isBefore(expiresAt)) {
         await _waitForDeviceInterval(Duration(seconds: interval), cancellation);
-        if (_now().isAfter(expiresAt)) break;
-        final tokenResponse = await _http
-            .post(
-              _deviceEndpoint('/login/oauth/access_token'),
-              headers: const {
-                'Accept': 'application/json',
-                'Content-Type': 'application/x-www-form-urlencoded',
-              },
-              body: Uri(
-                queryParameters: {
-                  'client_id': _deviceClientId,
-                  'device_code': deviceCode,
-                  'grant_type': _githubDeviceGrantType,
+        if (!_now().isBefore(expiresAt)) break;
+        late final http.Response tokenResponse;
+        try {
+          tokenResponse = await _http
+              .post(
+                _deviceEndpoint('/login/oauth/access_token'),
+                headers: const {
+                  'Accept': 'application/json',
+                  'Content-Type': 'application/x-www-form-urlencoded',
                 },
-              ).query,
-            )
-            .timeout(const Duration(seconds: 15));
+                body: Uri(
+                  queryParameters: {
+                    'client_id': _deviceClientId,
+                    'device_code': deviceCode,
+                    'grant_type': _githubDeviceGrantType,
+                  },
+                ).query,
+              )
+              .timeout(const Duration(seconds: 15));
+          consecutiveDnsFailures = 0;
+        } on http.ClientException catch (error) {
+          _throwIfDeviceFlowCancelled(cancellation);
+          // DNS lookup failed before the token request was sent. Preserve the
+          // approved device code and poll again at the server's interval.
+          // Do not replay an ambiguous response timeout or TLS failure.
+          if (!_isDnsLookupFailure(error) || ++consecutiveDnsFailures >= 4) {
+            throw const ApiException(githubSignInNetworkError);
+          }
+          continue;
+        }
         _throwIfDeviceFlowCancelled(cancellation);
         final tokenBody = _decodeOAuthJson(tokenResponse);
         final accessToken = (tokenBody['access_token'] as String? ?? '').trim();
@@ -639,10 +665,12 @@ class GitHubOAuthService {
       throw const ApiException(
         'GitHub device code expired. Start sign-in again to get a new code.',
       );
+    } on http.ClientException {
+      _throwIfDeviceFlowCancelled(cancellation);
+      throw const ApiException(githubSignInNetworkError);
     } on TimeoutException {
-      throw const ApiException(
-        'GitHub sign-in timed out. Check your connection and try again.',
-      );
+      _throwIfDeviceFlowCancelled(cancellation);
+      throw const ApiException(githubSignInNetworkError);
     } finally {
       if (identical(_deviceFlowCancellation, cancellation)) {
         _deviceFlowCancellation = null;
