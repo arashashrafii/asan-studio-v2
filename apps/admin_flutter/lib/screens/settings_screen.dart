@@ -283,7 +283,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       );
       if (success) {
         controller.showMessage(l10n.t('settings.importThemeSampleSuccess'));
-      } else {
+      } else if (!controller.messageIsError) {
         controller.showMessage(
           l10n.t('settings.importThemeSampleFailed'),
           isError: true,

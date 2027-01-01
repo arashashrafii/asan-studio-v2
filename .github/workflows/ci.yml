@@ -79,8 +79,11 @@ jobs:
           flutter test --dart-define=ASAN_PUBLIC_CI=true
           mkdir -p build/storage-regression
           dart compile js -O2 tool/storage_regression_fixture.dart -o build/storage-regression/fixture.js
+          mkdir -p build/media-regression
+          dart compile js -O2 tool/repository_image_validation_fixture.dart -o build/media-regression/fixture.js
           flutter build web --release --no-web-resources-cdn
           cd ../..
           node scripts/test/large-storage-browser.mjs
+          node scripts/test/browser-repository-media-validation.mjs
           npm run test:web-offline
           node --test --test-concurrency=1 scripts/test/web-bilingual-import.test.mjs scripts/test/web-repository-import.test.mjs

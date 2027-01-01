@@ -60,6 +60,7 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
   bool _loadRepositoryContent = false;
   bool _busy = false;
   String? _error;
+  String? _mediaProgress;
   List<GitHubRepoSummary> _repos = const [];
 
   final _repoCtrl = TextEditingController();
@@ -131,13 +132,26 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
   /// case the irreversible site-content replacement is confirmed.
   Future<bool?> _confirmStarterDemoImport(String repo) async {
     final officialStarter = ThemeSampleService.isAsanStarterRepository(repo);
-    if (!_applyImmediately || (!officialStarter && !_loadRepositoryContent)) return false;
+    if (!_applyImmediately || (!officialStarter && !_loadRepositoryContent))
+      return false;
     final l10n = context.l10n;
     return showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(l10n.t(officialStarter ? 'themeImport.starterDemoTitle' : 'themeImport.repositoryContentTitle')),
-        content: Text(l10n.t(officialStarter ? 'themeImport.starterDemoDesc' : 'themeImport.repositoryContentDesc')),
+        title: Text(
+          l10n.t(
+            officialStarter
+                ? 'themeImport.starterDemoTitle'
+                : 'themeImport.repositoryContentTitle',
+          ),
+        ),
+        content: Text(
+          l10n.t(
+            officialStarter
+                ? 'themeImport.starterDemoDesc'
+                : 'themeImport.repositoryContentDesc',
+          ),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
@@ -164,6 +178,7 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
     setState(() {
       _busy = true;
       _error = null;
+      _mediaProgress = null;
     });
     try {
       final imported = await controller.importThemeFromGitHub(
@@ -176,6 +191,10 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
             : _subdirCtrl.text.trim(),
         applyImmediately: _applyImmediately,
         loadExampleData: loadDemo,
+        onMediaProgress: (done, total) {
+          if (mounted && total > 0)
+            setState(() => _mediaProgress = '$done/$total');
+        },
       );
       if (mounted) {
         Navigator.of(context).pop(imported);
@@ -247,9 +266,8 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
             children: [
               Text(
                 l10n.t('themeImport.dialogSubtitle'),
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: scheme.onSurfaceVariant),
               ),
               const SizedBox(height: StudioSpacing.md),
               SegmentedButton<int>(
@@ -373,12 +391,20 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),
-              if (_tab == 0 && _applyImmediately && !ThemeSampleService.isAsanStarterRepository(_repoCtrl.text.trim()))
+              if (_tab == 0 &&
+                  _applyImmediately &&
+                  !ThemeSampleService.isAsanStarterRepository(
+                    _repoCtrl.text.trim(),
+                  ))
                 CheckboxListTile(
                   key: const ValueKey('github_import_full_site_checkbox'),
                   contentPadding: EdgeInsets.zero,
                   value: _loadRepositoryContent,
-                  onChanged: _busy ? null : (value) => setState(() => _loadRepositoryContent = value ?? false),
+                  onChanged: _busy
+                      ? null
+                      : (value) => setState(
+                          () => _loadRepositoryContent = value ?? false,
+                        ),
                   title: Text(l10n.t('themeImport.repositoryContentOptIn')),
                 ),
               if (_busy) ...[
@@ -391,7 +417,13 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     ),
                     const SizedBox(width: StudioSpacing.sm),
-                    Expanded(child: Text(l10n.t('themeImport.importing'))),
+                    Expanded(
+                      child: Text(
+                        _mediaProgress == null
+                            ? l10n.t('themeImport.importing')
+                            : '${l10n.t('themeImport.importing')} ($_mediaProgress)',
+                      ),
+                    ),
                   ],
                 ),
               ],

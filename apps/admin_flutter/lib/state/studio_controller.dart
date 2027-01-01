@@ -626,6 +626,7 @@ class StudioController extends ChangeNotifier {
     String? subdirectory,
     bool applyImmediately = true,
     bool loadExampleData = false,
+    void Function(int completed, int total)? onMediaProgress,
   }) async {
     if (api is! StudioApiClient) {
       throw const ApiException('Custom theme import is unavailable.');
@@ -647,7 +648,10 @@ class StudioController extends ChangeNotifier {
     RepositoryNativeSample? native;
     ContentV2? sample;
     if (loadSite) {
-      native = RepositoryNativeSample.resolve(files);
+      native = await RepositoryNativeSample.resolveValidated(
+        files,
+        onProgress: onMediaProgress ?? _showSampleMediaProgress,
+      );
       sample = native == null
           ? ThemeSampleService.loadAllLanguageSamplesFromThemeFiles(
               files,
@@ -719,6 +723,13 @@ class StudioController extends ChangeNotifier {
     return imported;
   }
 
+  void _showSampleMediaProgress(int completed, int total) {
+    if (total > 0 &&
+        (completed == 0 || completed == total || completed % 20 == 0)) {
+      showMessage('${_l10n.t('themeImport.importing')} ($completed/$total)');
+    }
+  }
+
   /// Validate actual embedded Hugo output before a grouped full-site commit.
   /// The selected theme/working content remain unchanged for failures. The
   /// API importer restores the old registered theme bundle if this throws.
@@ -755,7 +766,7 @@ class StudioController extends ChangeNotifier {
       String? mime;
       if (src.startsWith('/media/') ||
           RegExp(r'\.(png|jpe?g|webp)$', caseSensitive: false).hasMatch(rel)) {
-        mime = RepositoryNativeSample.validateImage(bytes);
+        mime = await RepositoryNativeSample.validateImageAsync(bytes);
         if (mime == null)
           throw const ApiException(
             'The repository sample references a corrupt local image.',
@@ -1073,8 +1084,9 @@ class StudioController extends ChangeNotifier {
             : null;
         if (!isOfficialStarter) {
           final installedFiles = await readInstalledThemeFiles(theme.id);
-          final native = RepositoryNativeSample.resolve(
+          final native = await RepositoryNativeSample.resolveValidated(
             installedFiles,
+            onProgress: _showSampleMediaProgress,
             explicitSamplePath: theme.sampleUrl,
           );
           if (native != null) {
@@ -3614,7 +3626,10 @@ class StudioController extends ChangeNotifier {
                     : null,
                 onResolvedRef: (value) => resolvedRef = value,
               );
-              final native = RepositoryNativeSample.resolve(fetched);
+              final native = await RepositoryNativeSample.resolveValidated(
+                fetched,
+                onProgress: _showSampleMediaProgress,
+              );
               final sample = native == null
                   ? ThemeSampleService.loadAllLanguageSamplesFromThemeFiles(
                       fetched,
@@ -3685,8 +3700,9 @@ class StudioController extends ChangeNotifier {
       if (loadedSample == null && _selectedTheme.id.isNotEmpty) {
         final themeFiles = await readInstalledThemeFiles(_selectedTheme.id);
         if (_selectedTheme.id != bundledAsanStarterTheme.id) {
-          final native = RepositoryNativeSample.resolve(
+          final native = await RepositoryNativeSample.resolveValidated(
             themeFiles,
+            onProgress: _showSampleMediaProgress,
             explicitSamplePath: _selectedTheme.sampleUrl,
           );
           final sample = native == null

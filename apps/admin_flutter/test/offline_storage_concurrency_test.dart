@@ -100,4 +100,53 @@ void main() {
       );
     }
   });
+  test(
+    'async native resolver preserves bytes and rejects missing media',
+    () async {
+      final png = Uint8List.fromList(
+        img.encodePng(img.Image(width: 2, height: 2)),
+      );
+      const path = '/media/a.png';
+      final files = {
+        'data/site.json': Uint8List.fromList(
+          utf8.encode(
+            jsonEncode({
+              'site': {'name': 'Example'},
+              'pages': [
+                {
+                  'heroImage': {'src': path},
+                },
+              ],
+              'collections': [],
+              'items': [],
+            }),
+          ),
+        ),
+        'media/a.png': png,
+      };
+      final progress = <int>[];
+      final result = await RepositoryNativeSample.resolveValidated(
+        files,
+        onProgress: (done, total) {
+          expect(total, 1);
+          progress.add(done);
+        },
+      );
+      expect(progress, [0, 1]);
+      expect(result!.media[path], 'data:image/png;base64,${base64Encode(png)}');
+      await expectLater(
+        RepositoryNativeSample.resolveValidated(
+          {...files}..remove('media/a.png'),
+        ),
+        throwsFormatException,
+      );
+      await expectLater(
+        RepositoryNativeSample.resolveValidated({
+          ...files,
+          'media/a.png': Uint8List.fromList([137, 80, 78, 71, 13, 10, 26, 10]),
+        }),
+        throwsFormatException,
+      );
+    },
+  );
 }

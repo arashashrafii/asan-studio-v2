@@ -6,7 +6,7 @@ import { createServer } from 'node:http';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { deflateSync } from 'node:zlib';
+import { png } from './synthetic_repository_images.mjs';
 import { chromium } from 'playwright-core';
 import { readOfflineContent, readOfflineString } from './offline-storage-reader.mjs';
 
@@ -17,26 +17,6 @@ const exactRef = 'fixture-v1';
 const mime = { '.html':'text/html; charset=utf-8', '.js':'application/javascript', '.json':'application/json', '.wasm':'application/wasm' };
 const sha256 = data => createHash('sha256').update(data).digest('hex');
 
-// Synthetic deterministic PNGs only. No source material from private sites.
-function crc32(bytes) {
-  let crc = 0xffffffff;
-  for (const b of bytes) { crc ^= b; for (let bit=0;bit<8;bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0); }
-  return (crc ^ 0xffffffff) >>> 0;
-}
-function pngChunk(type, data) {
-  const name = Buffer.from(type); const out = Buffer.alloc(12 + data.length);
-  out.writeUInt32BE(data.length, 0); name.copy(out, 4); data.copy(out, 8);
-  out.writeUInt32BE(crc32(Buffer.concat([name, data])), 8 + data.length); return out;
-}
-function png(index) {
-  const w=96,h=96,raw=Buffer.alloc(h*(w*3+1));
-  let seed=(index+1)*1234567;
-  for(let row=0;row<h;row++) for(let col=1;col<=w*3;col++) {
-    seed=(Math.imul(seed,1664525)+1013904223)>>>0; raw[row*(w*3+1)+col]=seed>>>24;
-  }
-  const header=Buffer.alloc(13);header.writeUInt32BE(w);header.writeUInt32BE(h,4);header[8]=8;header[9]=2;
-  return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),pngChunk('IHDR',header),pngChunk('IDAT',deflateSync(raw)),pngChunk('IEND',Buffer.alloc(0))]);
-}
 function makeFixture() {
   const files=new Map(); const images=[];
   for(let i=0;i<236;i++) {
@@ -87,13 +67,17 @@ test('Flutter Web repository UI imports large site, edits, reloads, previews and
   const browser=await chromium.launch(process.env.CHROME_BIN?{executablePath:process.env.CHROME_BIN}:{channel:'chrome'});t.after(()=>browser.close());
   const context=await browser.newContext({viewport:{width:1440,height:1000},acceptDownloads:true});t.after(()=>context.close());
   await context.addInitScript(()=>{if(!localStorage.getItem('flutter.studio-locale-v1'))localStorage.setItem('flutter.studio-locale-v1',JSON.stringify('en'));});
+  await context.route('https://fonts.gstatic.com/**',r=>r.fulfill({status:404}));
   const requests=[];
   // The official starter requests below are also routed to staged public files. Avoid unrelated network access in CI.
 
   await context.route('https://api.github.com/**',async route=>{
-    const url=new URL(route.request().url());requests.push(url.pathname);
+    const url=new URL(route.request().url()), method=route.request().method();
+    const headers={'access-control-allow-origin':'*','access-control-allow-methods':'GET,OPTIONS','access-control-allow-headers':'accept,x-github-api-version,content-type'};
+    if(method==='OPTIONS')return route.fulfill({status:204,headers});
+    requests.push(url.pathname);
     assert.equal(route.request().headers().authorization,undefined,'synthetic public fixture must not send credentials');
-    const reply=(status,body)=>route.fulfill({status,json:body,headers:{'access-control-allow-origin':'*'}});
+    const reply=(status,body)=>route.fulfill({status,json:body,headers});
     if(url.pathname===mockRepo)return reply(200,{default_branch:'wrong-ref',private:false});
     if(url.pathname===`${mockRepo}/git/trees/${exactRef}`)return reply(200,{tree});
     if(url.pathname.startsWith(`${mockRepo}/git/blobs/`)){const bytes=blobs.get(url.pathname.split('/').at(-1));if(bytes)return reply(200,{encoding:'base64',content:bytes.toString('base64')});}
@@ -105,19 +89,52 @@ test('Flutter Web repository UI imports large site, edits, reloads, previews and
     if(!['studio.json','studio.fa.json'].includes(name))return route.fulfill({status:404});
     return route.fulfill({status:200,body:await readFile(path.join(starterRoot,name)),headers:{'access-control-allow-origin':'*','content-type':'application/json'}});
   });
+  const apiDiagnostics={failed:0,networkErrors:[],status:{}};
   const page=await context.newPage();page.setDefaultTimeout(60_000);
+  page.on('requestfailed',r=>{if(r.url().startsWith('https://api.github.com/')){apiDiagnostics.failed++;apiDiagnostics.networkErrors.push(r.failure()?.errorText);}});
+  page.on('response',r=>{if(r.url().startsWith('https://api.github.com/'))apiDiagnostics.status[r.status()]=(apiDiagnostics.status[r.status()]||0)+1;});
   const enableSemantics=async()=>{const placeholder=page.locator('flt-semantics-placeholder');await placeholder.waitFor({state:'attached'});await placeholder.evaluate(node=>node.click());};
   await page.goto(`http://127.0.0.1:${server.address().port}/`);await enableSemantics();
   await page.getByRole('button',{name:'Start with Theme'}).waitFor({state:'attached'});
   await page.getByRole('img',{name:/AsanStarter/i}).first().click();await page.getByRole('button',{name:'Start with Theme'}).click();
   await page.getByText('Settings',{exact:true}).first().click();
   await page.getByRole('button',{name:'Import Theme (ZIP / GitHub)'}).click();
-  await page.getByRole('textbox',{name:'GitHub Repository (owner/repo or URL)'}).fill('test-owner/synthetic-large-theme');
-  await page.getByRole('textbox',{name:'Branch (optional)'}).fill(exactRef);
-  await page.getByRole('checkbox',{name:'Import repository site content too (replace current site)'}).check();
+  const repositoryLabel='GitHub Repository (owner/repo or URL)', branchLabel='Branch (optional)';
+  const repoValue='test-owner/synthetic-large-theme';
+  async function typeFlutterField(label,value) {
+    const field=page.getByRole('textbox',{name:label});
+    await field.click();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type(value,{delay:15});
+    await page.waitForFunction(v=>Array.from(document.querySelectorAll('input,textarea,[contenteditable=true]')).some(n=>(n.value??n.textContent)===v),value,{timeout:10000});
+    await page.keyboard.press('Tab');
+    console.log('Keyboard field entered and blurred');
+  }
+  await typeFlutterField(repositoryLabel,repoValue);
+  await typeFlutterField(branchLabel,exactRef);
+  // Refocus fields to confirm real editor input survived blur/focus.
+  for(const [label,value] of [[repositoryLabel,repoValue],[branchLabel,exactRef]]) {
+    await page.getByRole('textbox',{name:label}).click();
+    await page.waitForFunction(v=>document.activeElement?.value===v || Array.from(document.querySelectorAll('input,textarea,[contenteditable=true]')).some(n=>(n.value??n.textContent)===v),value,{timeout:10000});
+    await page.keyboard.press('Tab');
+  }
+  console.log('Repository and ref keyboard values retained');
+  const fullSiteLabel='Import repository site content too (replace current site)';
+  const fullSite=page.getByRole('checkbox',{name:fullSiteLabel});
+  await fullSite.click();
+  // Flutter updates aria-checked on the next rendered semantics frame.
+  // Wait for the actual state instead of Playwright's immediate DOM check.
+  await page.waitForFunction(label=>Array.from(document.querySelectorAll('[role="checkbox"]')).some(node=>node.getAttribute('aria-label')===label&&node.getAttribute('aria-checked')==='true'),fullSiteLabel,{timeout:10000});
+  assert.equal(await fullSite.getAttribute('aria-checked'),'true');
   await page.getByRole('button',{name:'Import from GitHub'}).click();
   await page.getByRole('button',{name:'Import Theme + Demo Content'}).click();
-  await page.getByText('Custom theme "Synthetic large theme" imported and verified!',{exact:false}).first().waitFor({timeout:120_000});
+  try {
+    await page.getByText('Custom theme "Synthetic large theme" imported and verified!',{exact:false}).first().waitFor({timeout:120_000});
+  } catch(error) {
+    console.log('Synthetic API diagnostics',JSON.stringify({requestCount:requests.length,...apiDiagnostics}));
+    console.log('Synthetic app error labels',await page.locator('flt-semantics[aria-label]').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label')).filter(s=>s&&/error|failed|unavailable|invalid|not found|missing/i.test(s)).slice(0,12)));
+    throw error;
+  }
   const saved=await readOfflineContent(page);
   assert.equal(saved.site.name,fixture.native.site.name);assert.equal(saved.site.links[0].url,fixture.native.site.links[0].url);
   assert.equal(saved.pages.length,2);assert.equal(saved.collections.length,1);assert.equal(saved.items.length,20);
@@ -142,7 +159,12 @@ test('Flutter Web repository UI imports large site, edits, reloads, previews and
     await buttons.last().click();
   };
   await importSettings();
-  await page.getByText('No example data was found for this theme.',{exact:false}).first().waitFor({timeout:90_000});
+  await page.getByText(/corrupt local image/i).first().waitFor({timeout:90_000});
+  assert.deepEqual(await readOfflineContent(page),saved);
+  assert.equal(await readOfflineString(page,'theme-bundle-v1-corporate'),bundle);
+  updateFile(logoPath,null);
+  await importSettings();
+  await page.getByText(/missing local asset/i).first().waitFor({timeout:90_000});
   assert.deepEqual(await readOfflineContent(page),saved);
   assert.equal(await readOfflineString(page,'theme-bundle-v1-corporate'),bundle);
   // A valid refreshed snapshot must persist the replacement static asset.
