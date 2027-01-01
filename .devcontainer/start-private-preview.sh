@@ -18,7 +18,7 @@ with socket.socket(socket.AF_INET6,socket.SOCK_STREAM) as s:
     s.setsockopt(socket.IPPROTO_IPV6,socket.IPV6_V6ONLY,1)
     s.bind(('::',46219))
 PY
-nohup timeout --signal=TERM 600s env -i HOME="$CACHE/clean-home" PATH=/usr/bin:/bin PORT=46219 "$CACHE/studio" > "$CACHE/host.log" 2>&1 < /dev/null &
+nohup timeout --signal=TERM 3600s env -i HOME="$CACHE/clean-home" PATH=/usr/bin:/bin PORT=46219 "$CACHE/studio" > "$CACHE/host.log" 2>&1 < /dev/null &
 pid=$!
 # Every failure after launch stops only the process started above.
 trap 'kill "$pid" 2>/dev/null || true' EXIT
