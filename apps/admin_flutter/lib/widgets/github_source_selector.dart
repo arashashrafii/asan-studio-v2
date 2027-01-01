@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/i18n/studio_localizations.dart';
 import '../core/theme/design_tokens.dart';
+import '../services/github_oauth_service.dart';
 import '../services/github_pages_publisher.dart';
 import '../state/studio_controller.dart';
 import 'github_connection_controls.dart';
@@ -531,7 +532,12 @@ class _GitHubSourceSelectorState extends State<GitHubSourceSelector>
     );
   }
 
-  static String _friendlyError(String raw) {
+  String _friendlyError(String raw) {
+    if (raw == githubSignInNetworkError ||
+        raw.contains('ClientException') ||
+        raw.contains('SocketException')) {
+      return context.l10n.t('github.signInNetworkError');
+    }
     var text = raw.trim();
     while (text.startsWith('Exception:')) {
       text = text.substring('Exception:'.length).trim();
@@ -709,7 +715,7 @@ class _GitHubSourceSelectorState extends State<GitHubSourceSelector>
           if (controller.publishError case final error?)
             StudioAlertBanner(
               tone: StudioTone.danger,
-              message: error,
+              message: _friendlyError(error),
               onDismiss: controller.clearPublishError,
             ),
           GitHubSignInEmptyState(

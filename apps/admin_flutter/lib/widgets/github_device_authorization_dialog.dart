@@ -18,6 +18,7 @@ Future<bool> promptForGitHubDeviceAuthorization(
     builder: (dialogContext) => StatefulBuilder(
       builder: (context, setDialogState) => AlertDialog(
         title: Text(l10n.t('github.deviceTitle')),
+        scrollable: true,
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -26,10 +27,8 @@ Future<bool> promptForGitHubDeviceAuthorization(
             const SizedBox(height: StudioSpacing.md),
             SelectableText(
               authorization.userCode,
-              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.bold,
-                letterSpacing: 2,
-              ),
+              style: Theme.of(context).textTheme.headlineSmall
+                  ?.copyWith(fontWeight: FontWeight.bold, letterSpacing: 2),
             ),
             const SizedBox(height: StudioSpacing.sm),
             SelectableText(authorization.verificationUri),

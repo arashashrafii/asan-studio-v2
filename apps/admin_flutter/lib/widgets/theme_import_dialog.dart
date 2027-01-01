@@ -250,6 +250,7 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
 
     return AlertDialog(
       key: const ValueKey('custom_theme_import_dialog'),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       title: Row(
         children: [
           Icon(Icons.folder_zip_outlined, color: scheme.primary),
@@ -271,6 +272,11 @@ class _CustomThemeImportDialogState extends State<_CustomThemeImportDialog> {
               ),
               const SizedBox(height: StudioSpacing.md),
               SegmentedButton<int>(
+                direction:
+                    MediaQuery.sizeOf(context).width < 540 ||
+                        MediaQuery.textScalerOf(context).scale(14) > 18
+                    ? Axis.vertical
+                    : Axis.horizontal,
                 segments: [
                   ButtonSegment<int>(
                     value: 0,

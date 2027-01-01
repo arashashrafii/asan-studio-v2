@@ -850,6 +850,7 @@ const Map<String, String> faStrings = {
   'github.manualOAuthDesc': 'اگر مجوز گیت‌هاب را در مرورگر تأیید کرده‌اید اما به‌صورت خودکار به برنامه برنگشتید، نشانی بازگشت را اینجا وارد کنید:',
   'github.manualOAuthLabel': 'نشانی بازگشت گیت‌هاب',
   'github.manualOAuthBtn': 'تکمیل ورود',
+  'github.signInNetworkError': 'ارتباط با گیت‌هاب برقرار نشد. اتصال اینترنت یا وی‌پی‌ان را بررسی کنید و دوباره وارد شوید.',
   'github.deviceTitle': 'اتصال به گیت‌هاب',
   'github.deviceInstructions': 'گیت‌هاب را باز کنید و این کد یک‌بارمصرف را برای تأیید آسان استادیو وارد کنید:',
   'github.copyDeviceCode': 'کپی کد',

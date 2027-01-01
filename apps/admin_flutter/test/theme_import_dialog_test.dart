@@ -236,6 +236,33 @@ void main() {
   }
 
   testWidgets(
+    'narrow import dialog uses vertical tabs and safe network message',
+    (tester) async {
+      final controller = await createController(
+        oauthConfigured: true,
+        gitHubClient: MockClient((_) async => http.Response('{}', 404)),
+      );
+      await openImportDialog(tester, controller);
+      tester.view.physicalSize = const Size(320, 640);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.4;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      controller.publishing.lastError =
+          "ClientException: SocketException: Failed host lookup: 'github.com'";
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(
+        tester
+            .widget<SegmentedButton<int>>(find.byType(SegmentedButton<int>))
+            .direction,
+        Axis.vertical,
+      );
+      expect(find.textContaining('Could not reach GitHub.'), findsOneWidget);
+      expect(find.textContaining('SocketException'), findsNothing);
+      expect(find.byKey(const ValueKey('gh_oauth_signin_btn')), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'unconfigured OAuth status shows explanation, no sign-in button, public import stays enabled',
     (tester) async {
       final requests = <http.Request>[];

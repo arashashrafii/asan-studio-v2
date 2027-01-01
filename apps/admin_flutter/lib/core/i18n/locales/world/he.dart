@@ -866,6 +866,7 @@ const Map<String, String> heStrings = {
       'אם אישרת גישת GitHub בדפדפן אך לא חזרת אוטומטית, הדבק את קישור ה-callback למטה:',
   'github.manualOAuthLabel': 'קישור callback של GitHub',
   'github.manualOAuthBtn': 'השלם כניסה',
+  'github.signInNetworkError': 'לא ניתן להתחבר ל-GitHub. בדקו את החיבור לאינטרנט או ל-VPN ונסו להיכנס שוב.',
   'github.deviceTitle': 'חבר GitHub',
   'github.deviceInstructions':
       'פתח את GitHub והזן את הקוד החד-פעמי הזה כדי לאשר את Asan Studio:',

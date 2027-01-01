@@ -915,6 +915,7 @@ const Map<String, String> svStrings = {
       'Om du godkände GitHub-åtkomst i din webbläsare men inte återkom automatiskt, klistra in callback-länken nedan:',
   'github.manualOAuthLabel': 'GitHub-callbacklänk',
   'github.manualOAuthBtn': 'Slutför inloggning',
+  'github.signInNetworkError': 'Det gick inte att ansluta till GitHub. Kontrollera internet- eller VPN-anslutningen och logga in igen.',
   'github.deviceTitle': 'Anslut GitHub',
   'github.deviceInstructions':
       'Öppna GitHub och ange den här engångskoden för att auktorisera Asan Studio:',

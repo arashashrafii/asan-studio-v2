@@ -844,6 +844,7 @@ const Map<String, String> jaStrings = {
       'ブラウザで GitHub アクセスを承認したのに自動で戻らなかった場合は、下にコールバックリンクを貼り付けてください：',
   'github.manualOAuthLabel': 'GitHub コールバックリンク',
   'github.manualOAuthBtn': 'ログインを完了',
+  'github.signInNetworkError': 'GitHub に接続できませんでした。インターネットまたは VPN 接続を確認し、再度サインインしてください。',
   'github.deviceTitle': 'GitHub に接続',
   'github.deviceInstructions':
       'GitHub を開いて、このワンタイムコードを入力し Asan Studio を承認してください：',

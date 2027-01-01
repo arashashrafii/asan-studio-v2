@@ -955,6 +955,7 @@ const Map<String, String> ptStrings = {
       'Se você aprovou o acesso ao GitHub no navegador, mas não retornou automaticamente, cole o link de callback abaixo:',
   'github.manualOAuthLabel': 'Link de callback do GitHub',
   'github.manualOAuthBtn': 'Concluir login',
+  'github.signInNetworkError': 'Não foi possível acessar o GitHub. Verifique a conexão à Internet ou VPN e entre novamente.',
   'github.deviceTitle': 'Conectar GitHub',
   'github.deviceInstructions':
       'Abra o GitHub e digite este código único para autorizar o Asan Studio:',

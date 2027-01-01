@@ -857,6 +857,7 @@ const Map<String, String> enStrings = {
   'github.manualOAuthDesc': 'If you approved GitHub access in your browser but did not return automatically, paste the callback link below:',
   'github.manualOAuthLabel': 'GitHub Callback Link',
   'github.manualOAuthBtn': 'Complete Sign-In',
+  'github.signInNetworkError': 'Could not reach GitHub. Check your connection or VPN, then try signing in again.',
   'github.deviceTitle': 'Connect GitHub',
   'github.deviceInstructions':
       'Open GitHub and enter this one-time code to authorize Asan Studio:',

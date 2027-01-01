@@ -838,6 +838,7 @@ const Map<String, String> koStrings = {
       '브라우저에서 GitHub 액세스를 승인했지만 자동으로 돌아오지 않았다면 아래에 콜백 링크를 붙여 넣으세요:',
   'github.manualOAuthLabel': 'GitHub 콜백 링크',
   'github.manualOAuthBtn': '로그인 완료',
+  'github.signInNetworkError': 'GitHub에 연결할 수 없습니다. 인터넷 또는 VPN 연결을 확인한 후 다시 로그인하세요.',
   'github.deviceTitle': 'GitHub 연결',
   'github.deviceInstructions': 'GitHub를 열고 이 일회용 코드를 입력해 Asan Studio를 인가하세요:',
   'github.copyDeviceCode': '코드 복사',

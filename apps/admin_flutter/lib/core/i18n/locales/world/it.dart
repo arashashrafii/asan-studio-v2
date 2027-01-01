@@ -954,6 +954,7 @@ const Map<String, String> itStrings = {
       'Se hai approvato l’accesso GitHub nel browser ma non sei tornato automaticamente, incolla qui sotto il link di callback:',
   'github.manualOAuthLabel': 'Link di callback GitHub',
   'github.manualOAuthBtn': 'Completa accesso',
+  'github.signInNetworkError': 'Impossibile raggiungere GitHub. Controlla la connessione Internet o VPN e accedi di nuovo.',
   'github.deviceTitle': 'Connetti GitHub',
   'github.deviceInstructions':
       'Apri GitHub e inserisci questo codice monouso per autorizzare Asan Studio:',
