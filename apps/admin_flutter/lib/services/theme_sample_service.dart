@@ -725,6 +725,7 @@ class ThemeSampleService {
         'sample.json',
         'content.json',
         'data/sample.json',
+        if (!const bool.fromEnvironment('ASAN_PUBLIC_CI'))
         'assets/sample/sara_rahanjam.json',
       ]);
     } else {
@@ -737,6 +738,7 @@ class ThemeSampleService {
         'exampleSite/assets/studio.json',
         'assets/studio.fa.json',
         'studio.fa.json',
+        if (!const bool.fromEnvironment('ASAN_PUBLIC_CI'))
         'assets/sample/sara_rahanjam.json',
       ]);
     }
