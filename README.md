@@ -6,7 +6,7 @@
 
 An **offline-first static website CMS and standalone site builder** with the **Atelier v1.0.0** theme. Editing, local saves, media processing, embedded Hugo builds, interactive previews, and `.zip` exports work 100% offline on device, connecting to the internet only to publish incrementally to the user's chosen host (`Cloudflare Pages`, `GitHub Pages`, `ArvanCloud`, or `FTP / FTPS`).
 
-On first launch, start with an empty site or load Sara Rahanjam's canonical portfolio sample, then customize pages, collections, and images completely offline.
+Start with an empty site or load the available public theme sample, then customize pages, collections, and images completely offline. Authorized private builds can include their separately permitted sample assets.
 
 ## Stack
 
@@ -28,7 +28,7 @@ flutter test
 # Android APK with embedded libasan_hugo.so (requires ANDROID_NDK_HOME)
 dart run tool/configure_runners.dart android
 bash tool/build_hugo_engine.sh android
-flutter build apk --release
+flutter build apk --release --split-per-abi
 
 # Flutter Web bundle with embedded engine.wasm (run npm ci at repo root first)
 bash tool/build_hugo_engine.sh web
@@ -47,16 +47,22 @@ npm start
 
 See [Contributing](CONTRIBUTING.md) and [Publishing](docs/PUBLISHING.md) for architecture details and host setup.
 
-## Automated GitHub Releases
+## Downloads (rolling preview)
 
-`.github/workflows/release.yml` publishes these assets when the release build succeeds:
+Until the maintainer explicitly approves the first stable release, there is
+one current preview on [GitHub Releases](https://github.com/arashashrafii/asan-studio-v2/releases).
+The preview workflow prepares a draft; it never automatically publishes a
+stable release. Download only the file for your platform:
 
-- `asan-studio-android-<version>.apk` (Android APK with embedded Hugo)
-- `asan-studio-linux-x64-<version>.deb` and `.AppImage`
-- `Asan-Studio-Setup-<version>-x64.exe` (Windows installer)
-- `asan-studio-macos-arm64-<version>.dmg` (ad-hoc signed, not notarized)
-- `asan-studio-web-<version>.tar.gz` (standalone Flutter Web bundle with `engine.wasm`)
-- `asan-studio-web-host-*.tar.gz` (Web bundle and Go host for Linux, macOS, and Windows)
-- `SHA256SUMS.txt`
+- Windows x64: `Asan-Studio-Windows-x64-Setup.exe`
+- Ubuntu/Debian x64: `Asan-Studio-Linux-x64.deb`
+- Other compatible Linux x64 distributions: `Asan-Studio-Linux-x64.AppImage`
+- macOS Apple Silicon: `Asan-Studio-macOS-arm64.dmg`
+- Android ARM64: `Asan-Studio-Android-arm64.apk`
+- Web: `Asan-Studio-Web.zip` (extract, launch the included local host, open the browser)
 
-The workflow does not currently produce an iOS IPA. See [Release and Distribution](docs/RELEASE_AND_DISTRIBUTION.md) for packaging notes.
+These are intended preview outputs, not a claim that they have all already
+been published. GitHub automatically provides source archives. Checksum hashes
+are in the release notes. Windows and macOS previews are not production
+signed/notarized; iOS distribution is deferred. See
+[Release and Distribution](docs/RELEASE_AND_DISTRIBUTION.md).

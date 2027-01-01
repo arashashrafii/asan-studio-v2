@@ -15,10 +15,10 @@ flutter test
 # Build the Android release APK.
 bash tool/build_hugo_engine.sh android
 dart run tool/configure_runners.dart android
-flutter build apk --release
+flutter build apk --release --split-per-abi
 ```
 
-The APK is written to `apps/admin_flutter/build/app/outputs/flutter-apk/app-release.apk`. From the repository root, use `npm run build` to build the Web bundle and host, and `npm start` to serve them. The Web bundle lives in `apps/admin_flutter/build/web`.
+The ARM64 APK is written to `apps/admin_flutter/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk`. Split output avoids bundling unused CPU architectures. From the repository root, use `npm run build` to build the Web bundle and host, and `npm start` to serve them. The Web bundle lives in `apps/admin_flutter/build/web`.
 
 Desktop builds compile the same embedded engine as a shared library (`bash tool/build_hugo_engine.sh desktop`) and copy it next to the executable, where the FFI loader expects it (`lib/` on Linux, the executable folder on Windows, `Contents/Frameworks/` on macOS):
 
@@ -46,16 +46,23 @@ cp build/hugo/libasan_hugo.dylib \
   "build/macos/Build/Products/Release/asan_studio.app/Contents/Frameworks/"
 ```
 
-## Cloudflare OAuth callback
+## Host connections and Android signing
 
-The registered callback for Web, Android, and iOS is `https://asan-studio.raynab.ir/oauth/callback`. Deploy `oauth/callback/index.html` from the matching release bundle on that domain. In Web builds, the callback returns control to the tab that started sign-in. If communication with the popup is lost, the callback allows the user to copy its URL and finish in the original tab.
+Cloudflare uses a scoped API token; no fixed-domain OAuth callback is needed.
+See [Publishing](PUBLISHING.md) and [the Cloudflare connection decision](ISSUE_CLOUDFLARE_AUTH_NO_FIXED_DOMAIN.md).
+GitHub sign-in on Web requires the local Go relay at a loopback origin; native
+clients connect directly. Official preview builds use the project-owned public
+client ID bundled in source. For a deliberately custom app, provide a nonempty
+client ID with the documented Dart build define; do not override it with an
+empty value.
 
-For Android App Links and iOS Universal Links, configure the Go Web host to serve `/.well-known/assetlinks.json` and `/.well-known/apple-app-site-association`:
-
-- `ANDROID_SHA256_FINGERPRINTS` contains the SHA-256 fingerprints of the Android signing certificate. To inspect a keystore, use `keytool -list -v -keystore release-keystore.jks`.
-- `APPLE_APP_IDS` contains `<TEAM_ID>.com.asanstudio.asanStudio`. It is required for Universal Links and optional when using `ASWebAuthenticationSession` on iOS 17.4 or later.
-
-Android and Linux use `com.asanstudio.asan_studio`. iOS uses `com.asanstudio.asanStudio`. The Flutter version and build number are configured in `pubspec.yaml`, the Node wrapper version is in `package.json`, and Flutter emits the version and build number in `version.json`.
+Android and Linux use `com.asanstudio.asan_studio`; iOS uses
+`com.asanstudio.asanStudio`. The internal build version is in Flutter's
+`pubspec.yaml`; preview build identifiers are recorded in release notes.
+A new Android installation must use the same signing certificate for in-place
+updates. The workflow can use previously configured signing secrets; without
+them a debug-signed preview has no guaranteed upgrade compatibility across
+builds. Do not delete installed app data to bypass an update mismatch.
 
 ## Run or build the Go Web host
 
@@ -73,26 +80,72 @@ GOOS=darwin GOARCH=arm64 go build -o asan-studio-darwin-arm64 ./cmd/studio
 GOOS=windows GOARCH=amd64 go build -o asan-studio-windows-amd64.exe ./cmd/studio
 ```
 
-## Publish a GitHub release
+## Rolling preview release policy (owner decision, 2027-01-01)
 
-The CI and release workflows are in `.github/workflows/`. The release workflow (`.github/workflows/release.yml`) builds every platform in parallel and publishes one GitHub Release with all assets plus `SHA256SUMS.txt`:
+No release is stable until the owner explicitly approves stable versioning.
+Until then, the public Releases page should contain only the current preview,
+not an accumulation of test builds. Git history and source tags are preserved.
 
-| Platform | Asset |
+The manual workflow `.github/workflows/release.yml` builds the following
+**six** user-facing packages and stages a draft marked pre-release, with a
+unique traceable preview tag and exact source commit. A tag push cannot
+publish a release. There is no stable-publishing path in this workflow.
+The build version remains the internal Flutter/package version; it does not
+announce stable status. The pipeline rejects missing, empty or extra files.
+
+| Platform | Filename |
 | --- | --- |
-| Android | `asan-studio-android-<version>.apk` |
-| Linux x64 | `asan-studio-linux-x64-<version>.deb` (Ubuntu/Debian) and `asan-studio-linux-x64-<version>.AppImage` (portable) |
-| Windows x64 | `Asan-Studio-Setup-<version>-x64.exe` (Inno Setup installer) |
-| macOS arm64 | `asan-studio-macos-arm64-<version>.dmg` |
-| Web | `asan-studio-web-<version>.tar.gz` (bundle with `engine.wasm`) |
-| Web host + bundle | `asan-studio-web-host-<linux/darwin/windows>-<amd64/arm64>-<version>.tar.gz` |
+| Windows x64 | `Asan-Studio-Windows-x64-Setup.exe` |
+| Ubuntu/Debian x64 | `Asan-Studio-Linux-x64.deb` |
+| Portable Linux x64 | `Asan-Studio-Linux-x64.AppImage` |
+| macOS Apple Silicon | `Asan-Studio-macOS-arm64.dmg` |
+| Android ARM64 | `Asan-Studio-Android-arm64.apk` |
+| Web | `Asan-Studio-Web.zip` |
 
-Use a version tag (`v*`) to trigger a release, or select the release workflow under **Actions** and choose **Run workflow** (optionally passing a release tag). The workflow needs permission to write release assets. The project-owned public GitHub App Device Flow client ID is bundled with Flutter builds. Maintainers may override it with the optional `GITHUB_OAUTH_CLIENT_ID` repository variable. GitHub App permissions and account installation selection control repository access. The App needs Metadata read, Contents read/write, Repository creation write, and Pages plus Administration write for automatic Pages setup.
+GitHub adds source ZIP/tar archives separately; do not upload duplicates.
+Checksums are in the release notes, not a seventh download. Web ZIP includes
+one Flutter bundle with embedded Hugo WASM and hosts for Linux amd64/arm64,
+macOS amd64/arm64, and Windows amd64. Extract the entire ZIP, run the matching
+launcher and open `http://127.0.0.1:46219`. The packaged host binds loopback
+only; hosted deployments and their existing bind default are unchanged.
+No additional server, Go, Flutter or Node installation is needed for local use.
+A raw static bundle alone cannot provide the local GitHub Device Flow relay.
+Use the same origin to preserve browser storage.
 
-The Web host packages bundle the Flutter Web build with a standalone `asan-studio` binary; extract, run the binary from the package root, and open `http://127.0.0.1:46219`. The macOS app is arm64-only and ad-hoc signed. On Linux, install the `.deb` with `sudo apt install ./asan-studio-linux-x64-<version>.deb`, or run the portable `.AppImage` after `chmod +x`. On Windows, run the setup `.exe` (per-user install with Start-menu shortcut and uninstaller; it is unsigned, so SmartScreen may warn).
+Android builds split APKs but distribute only ARM64, explicitly identified.
+The old universal APK contained ARMv7, ARM64 and x64 native libraries and
+was roughly three times larger; other CPU targets require a different build.
+Android upgrades require compatible signing and version codes; never advise
+uninstalling an existing app without a backup. Production signing is not
+assumed. Windows is unsigned; the macOS DMG is Apple Silicon and ad-hoc signed,
+not notarized. Do not claim Intel support for that desktop package, or
+compatibility with all Linux distributions. iOS/TestFlight/App Store signing
+and eligibility are a later feasibility decision; no AAB or IPA is published now.
 
-Desktop packaging lives in `.github/packaging/`: `package-linux.sh` builds the `.deb` (with `dpkg-deb`) and the AppImage (linuxdeploy + appimagetool, without FUSE) from the Flutter bundle, preserving the `lib/libasan_hugo.so` layout next to `asan_studio`; `asan-studio-setup.iss` is the Inno Setup script compiled on the Windows runner; `package-macos.sh` builds the drag-to-Applications `.dmg` with `hdiutil`. No Android App Bundle (`.aab`) or iOS IPA is published by the release workflow.
+### Promote a verified candidate, then retire superseded previews
 
-For signed Android releases, configure `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` as GitHub Actions secrets.
-The Android release job installs the NDK version used by the pinned Flutter SDK
-and requires a successful embedded Hugo build. Before uploading the APK, it
-checks for `libasan_hugo.so` for `arm64-v8a`, `armeabi-v7a`, and `x86_64`.
+1. Run the manual workflow only from the intended reviewed commit. Check
+   source SHA, all platform job outcomes, download integrity, private-asset
+   exclusion and actual install/launch/embedded-engine smoke evidence.
+2. Review the draft and its six assets; confirm the target commit and
+   checksums. A failed build, missing asset, unverified signing or unresolved
+   functional blocker is not a reason to replace the available preview.
+3. With maintainer authorization, publish the draft as **pre-release** (never
+   Latest/stable); verify all six downloadable assets and their hashes from
+   the actual release page. Then retire only the explicitly superseded release
+   records, preserving source tags and commits. Verify the public list contains
+   one current preview and no release marked stable. Do not delete older
+   releases first, or blindly delete all releases/tags. A short overlap during
+   the verified replacement is intentional. Do not leave unused draft
+   candidates indefinitely.
+4. Once the owner approves the first stable version, explicitly update this
+   policy and publication workflow for stable versioned releases. Until then
+   keep the same single-preview convention.
+
+The existing packaging scripts create DEB/AppImage, Inno Setup EXE, and DMG.
+The Web ZIP packager verifies the extracted local host serves the HTML and
+embedded WASM on loopback, with the origin guard intact. The final asset
+validator checks the exact approved file set and records SHA-256 in notes.
+The actual platform builds, installer launch tests, real phone sign-in,
+notarization/signing status, and release availability must be verified before
+a candidate is declared usable.

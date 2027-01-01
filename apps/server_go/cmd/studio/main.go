@@ -2,12 +2,16 @@ package main
 
 import (
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 
 	"asan-studio/internal/httpapi"
 )
+
+// Portable Web packages override this at link time to bind only to loopback.
+var listenHost = "0.0.0.0"
 
 func resolveRepoRoot(cwd string) string {
 	for _, dir := range []string{cwd, filepath.Clean(filepath.Join(cwd, "..", ".."))} {
@@ -30,7 +34,7 @@ func main() {
 	if port == "" {
 		port = "46219"
 	}
-	addr := "0.0.0.0:" + port
+	addr := net.JoinHostPort(listenHost, port)
 	log.Printf("Asan Studio (Web Static Host + Stateless Relay) listening on http://%s", addr)
 	if err := http.ListenAndServe(addr, handler); err != nil {
 		log.Fatal(err)
