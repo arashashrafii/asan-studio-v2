@@ -1,0 +1,541 @@
+name: Native Android instrumented public API and widget import
+on:
+  push:
+    branches: ['agent/android-integration-public-20270102']
+    paths: ['.github/workflows/android-release-smoke.yml']
+permissions:
+  contents: read
+concurrency:
+  group: android-integration-public-20270102-single
+  cancel-in-progress: false
+jobs:
+  actual-apk:
+    if: github.repository == 'arashashrafii/asan-studio-v2' && github.event.repository.private == false && github.event.before == '7d1fa7302709bcf899d37f47344f026bcfa9cfd4' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      PKG: com.asanstudio.asan_studio
+      CANDIDATE_SRC_SHA: 7d1fa7302709bcf899d37f47344f026bcfa9cfd4
+      APK_SHA: 4e2a5666fb7a78c9953c0ddb70ac57009f6632a90dc52945db18f7af866d4a78
+      SIGNER_SHA: 6cd609f05c4d530ffeac10d5636ab428d731c1358c16c089504888034e85f311
+    steps:
+      - name: Verify previous public release APK as immutable asset source
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fLsS --max-time 180 https://github.com/arashashrafii/asan-studio-v2/releases/download/preview-53191795914-1/Asan-Studio-Android-arm64.apk -o exact-release.apk
+          printf '%s  exact-release.apk\n' "$APK_SHA" | sha256sum -c -
+          SDK=${ANDROID_HOME:?Android SDK missing}
+          tools=$(find "$SDK/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          test -x "$tools/apksigner" && test -x "$tools/aapt"
+          signer=$("$tools/apksigner" verify --print-certs exact-release.apk | awk '/certificate SHA-256 digest/{print $NF}')
+          test "$signer" = "$SIGNER_SHA"
+          "$tools/aapt" dump badging exact-release.apk | grep -E '^package:|^native-code:|^sdkVersion:|^uses-permission: name=.android.permission.INTERNET'
+          "$tools/aapt" dump badging exact-release.apk | grep -F "versionCode='2031' versionName='1.0.0'"
+          echo 'APK signature verified; source SHA 07da37b7fe544eb35d0a46e68b3dd25ea09d3192'
+      - name: Checkout exact merged public candidate source (read only, no persistent credentials)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 release run pin
+        with:
+          ref: '7d1fa7302709bcf899d37f47344f026bcfa9cfd4'
+          path: release-source
+          persist-credentials: false
+      - name: Setup Java 21 for the exact release configuration
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4 release run pin
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+      - name: Setup Go for exact public embedded Hugo
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5 release run pin
+        with:
+          go-version: '1.25.5'
+          cache: false
+      - name: Setup exact Flutter version
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2 release run pin
+        with:
+          flutter-version: '3.50.1'
+          channel: 'stable'
+          cache: false
+      - name: Prepare exact public source, dependencies and embedded native Hugo
+        working-directory: release-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SRC_SHA"
+          printf '%s  %s\n' 399242a1d5c34c0221126e5c07ad1a29fb370691795896574e1fcc8365295631 apps/admin_flutter/pubspec.lock | sha256sum -c -
+          # Exact immutable previously verified public starter asset only.
+          bundle=apps/admin_flutter/assets/themes/asan-starter-1.0.0.zip
+          test ! -e "$bundle"
+          mkdir -p "$(dirname "$bundle")"
+          unzip -p "$GITHUB_WORKSPACE/exact-release.apk" assets/flutter_assets/assets/themes/asan-starter-1.0.0.zip > "$bundle"
+          printf '%s  %s\n' 02bd875d8709c4cd8186094475771fe182562d332b7fdfc88bf8dc3163ba137d "$bundle" | sha256sum -c -
+          bash scripts/prepare-theme-assets.sh --public-ci
+          printf '%s  %s\n' 02bd875d8709c4cd8186094475771fe182562d332b7fdfc88bf8dc3163ba137d "$bundle" | sha256sum -c -
+          SDK=${ANDROID_HOME:?Android SDK missing}
+          manager="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$manager" ]; then manager=$(find -L "$SDK/cmdline-tools" -mindepth 3 -maxdepth 3 -type f -name sdkmanager | sort -V | tail -1); fi
+          case "$manager" in "$SDK"/cmdline-tools/*/bin/sdkmanager) ;; *) exit 17 ;; esac
+          test -x "$manager"
+          ndk_version=28.2.13676358
+          yes | "$manager" --sdk_root="$SDK" --licenses >/dev/null 2>&1 || true
+          "$manager" --sdk_root="$SDK" "platforms;android-36" "build-tools;36.0.0" "platform-tools" "ndk;$ndk_version" >/dev/null
+          (cd apps/admin_flutter && dart run tool/configure_runners.dart android)
+          ANDROID_NDK_HOME="$SDK/ndk/$ndk_version" bash apps/admin_flutter/tool/build_hugo_engine.sh android
+          (cd apps/admin_flutter && flutter pub get --enforce-lockfile)
+          git diff --exit-code -- apps/admin_flutter/pubspec.lock apps/server_go/engine/go.sum
+          # Pinned SDK integrity; integration_test and its transitive SDK
+          # dependencies are not product dependencies or committed changes.
+          FLUTTER_ROOT=$(dirname "$(dirname "$(realpath "$(command -v flutter)")")")
+          test "$(git -C "$FLUTTER_ROOT" rev-parse HEAD)" = ae9b586f34a8443573f82ef57c3bf914a908cbf7
+          printf '%s  %s\n' 9c61653df6b9cb6098b072a28d56ceefe586005a9b2dbd1bb764bb465fb98b15 "$FLUTTER_ROOT/pubspec.lock" | sha256sum -c -
+          printf '%s  %s\n' 842d3eb1d9da6e18903196a18af699b1422d7dfb6c10499659f479812eb64cba "$FLUTTER_ROOT/packages/integration_test/pubspec.yaml" | sha256sum -c -
+          printf '%s  %s\n' e2a943b2490a2c5d7288cde87cca56eaa1e68c646392367b50d0ed489bcdf676 "$FLUTTER_ROOT/packages/flutter_driver/pubspec.yaml" | sha256sum -c -
+          printf '%s  %s\n' aa4bd9aa4cca63e3f27514af515c4fdb2971bc9936f194c58d1ea5af26358d13 "$FLUTTER_ROOT/packages/fuchsia_remote_debug_protocol/pubspec.yaml" | sha256sum -c -
+          cp apps/admin_flutter/pubspec.lock "$RUNNER_TEMP/product-pubspec.lock"
+          cp apps/admin_flutter/pubspec.yaml "$RUNNER_TEMP/product-pubspec.yaml"
+          export FLUTTER_ROOT
+          python3 - <<'PY'
+          import pathlib,os,yaml
+          app=pathlib.Path('apps/admin_flutter')
+          old=yaml.safe_load((app/'pubspec.lock').read_text())
+          sdk=yaml.safe_load((pathlib.Path(os.environ['FLUTTER_ROOT'])/'pubspec.lock').read_text())
+          # Seed only extra hosted dependency versions/hashes from the exact SDK lock.
+          names=('webdriver','process','sync_http')
+          for name in names:
+              assert name not in old['packages']
+              item=dict(sdk['packages'][name]);assert item['source']=='hosted'
+              item['dependency']='transitive';old['packages'][name]=item
+          (app/'pubspec.lock').write_text(yaml.safe_dump(old,sort_keys=False))
+          p=app/'pubspec.yaml';src=p.read_text()
+          assert src.count('dev_dependencies:\n')==1 and 'integration_test:' not in src
+          p.write_text(src.replace('dev_dependencies:\n','dev_dependencies:\n  integration_test:\n    sdk: flutter\n'))
+          PY
+          (cd apps/admin_flutter && flutter pub get)
+          python3 - <<'PY'
+          import pathlib,os,yaml
+          old=yaml.safe_load((pathlib.Path(os.environ['RUNNER_TEMP'])/'product-pubspec.lock').read_text())['packages']
+          new=yaml.safe_load(pathlib.Path('apps/admin_flutter/pubspec.lock').read_text())['packages']
+          sdk=yaml.safe_load((pathlib.Path(os.environ['FLUTTER_ROOT'])/'pubspec.lock').read_text())['packages']
+          assert all(new.get(k)==v for k,v in old.items()),'Product dependency resolution changed'
+          extra=set(new)-set(old)
+          assert extra=={'integration_test','flutter_driver','fuchsia_remote_debug_protocol','webdriver','process','sync_http'},'Unexpected test dependency set'
+          for k in ('integration_test','flutter_driver','fuchsia_remote_debug_protocol'):
+              v=new[k];assert v['source']=='sdk' and v['description']=='flutter' and v['version']=='0.0.0'
+          for k in ('webdriver','process','sync_http'):
+              v=new[k];p=sdk[k]
+              assert all(v[x]==p[x] for x in ('source','description','version')) and v['dependency']=='transitive'
+          print('Exact original product package lock entries unchanged; six test-only dependencies verified')
+          PY
+          (cd apps/admin_flutter && flutter pub get --enforce-lockfile)
+          git diff --exit-code -- apps/admin_flutter/lib apps/server_go/engine/go.sum
+          # No product source edits, no release or external artifact.
+      - name: Launch bounded official native x86_64 KVM emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          sudo chown "$(id -u):$(id -g)" /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/asan-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          sdkmanager_bin="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$sdkmanager_bin" ]; then
+            sdkmanager_bin=$(find -L "$ANDROID_HOME/cmdline-tools" -mindepth 3 -maxdepth 3 -type f -name sdkmanager | sort -V | tail -1)
+          fi
+          case "$sdkmanager_bin" in "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager) ;; *) exit 17 ;; esac
+          avdmanager_bin="${sdkmanager_bin%/*}/avdmanager"
+          test -x "$sdkmanager_bin" && test -x "$avdmanager_bin"
+          "$sdkmanager_bin" --version
+          printf 'Using installed SDK manager: %s\n' "$sdkmanager_bin"
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          printf '%s\n' "$ANDROID_HOME/platform-tools" "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          yes | "$sdkmanager_bin" --sdk_root="$ANDROID_HOME" --licenses >/dev/null 2>&1 || true
+          packages=('system-images;android-30;google_apis;x86_64')
+          if [ ! -x "$ANDROID_HOME/emulator/emulator" ]; then packages+=('emulator'); fi
+          "$sdkmanager_bin" --sdk_root="$ANDROID_HOME" --install "${packages[@]}" >/dev/null
+          test -x "$ANDROID_HOME/emulator/emulator" && test -x "$ANDROID_HOME/platform-tools/adb"
+          for f in "$ANDROID_HOME/emulator/source.properties" "$ANDROID_HOME/platform-tools/source.properties" "$ANDROID_HOME/system-images/android-30/google_apis/x86_64/source.properties"; do
+            test -f "$f"; printf "SDK component %s\n" "$f"; grep -E "^(Pkg.Revision|AndroidVersion.ApiLevel|SystemImage.Abi)=" "$f";
+          done
+          echo no | "$avdmanager_bin" create avd -n asan-smoke -k 'system-images;android-30;google_apis;x86_64' -d pixel_2 --force
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          "$ANDROID_HOME/emulator/emulator" -avd asan-smoke -port 5554 -accel on -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -cores 2 -memory 2048 -no-metrics > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 300 adb wait-for-device
+          for i in $(seq 1 100); do
+            [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break
+            sleep 3
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell getprop ro.product.cpu.abilist | grep -F x86_64
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+      - name: Install and execute test-only native Android integration APK
+        working-directory: release-source/apps/admin_flutter
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(adb devices | awk '$2=="device"{print $1}')" = emulator-5554
+          adb -s emulator-5554 shell wm size reset
+          adb -s emulator-5554 shell wm density reset
+          adb -s emulator-5554 shell settings put system font_scale 1.0
+          test ! -e integration_test/native_public_test.dart
+          mkdir -p integration_test
+          cat > integration_test/native_public_test.dart <<'DART'
+          // Test-only Android integration entry point. Not application/release code.
+          import 'dart:async';
+          import 'dart:convert';
+          import 'dart:io';
+          
+          import 'package:asan_studio/main.dart';
+          import 'package:asan_studio/services/api_client.dart';
+          import 'package:asan_studio/services/offline_media_service.dart';
+          import 'package:asan_studio/services/offline_store.dart';
+          import 'package:asan_studio/state/studio_controller.dart';
+          import 'package:crypto/crypto.dart';
+          // Same Material API as the production app on pinned Flutter 3.50.1.
+          // ignore: deprecated_member_use
+          import 'package:flutter/material.dart';
+          import 'package:flutter/services.dart';
+          import 'package:flutter_test/flutter_test.dart';
+          import 'package:http/http.dart' as http;
+          import 'package:integration_test/integration_test.dart';
+          import 'package:shared_preferences/shared_preferences.dart';
+          
+          const _repo = 'arashashrafii/asan-starter-theme';
+          const _ref = 'v1.0.0';
+          const _bundleSha =
+              '02bd875d8709c4cd8186094475771fe182562d332b7fdfc88bf8dc3163ba137d';
+          const _positive = 'Custom theme "Atelier" imported and verified!';
+          
+          void _require(bool value, String code) {
+            if (!value) throw TestFailure('ASAN_CHECK_FAILED:$code');
+          }
+          
+          void _note(String code) => debugPrint('ASAN_ANDROID_INTEGRATION:$code');
+          
+          Future<void> _until(
+            WidgetTester tester,
+            bool Function() predicate,
+            String code, {
+            Duration max = const Duration(seconds: 45),
+          }) async {
+            final watch = Stopwatch()..start();
+            while (!predicate()) {
+              _require(watch.elapsed < max, code);
+              await tester.pump(const Duration(milliseconds: 250));
+            }
+          }
+          
+          Future<void> _tap(WidgetTester tester, Finder finder, String code) async {
+            await _until(tester, () => finder.evaluate().length == 1, '${code}_unique');
+            await tester.ensureVisible(finder);
+            await tester.pump(const Duration(milliseconds: 300));
+            _require(finder.hitTestable().evaluate().length == 1, '${code}_visible');
+            await tester.tap(finder);
+            await tester.pump(const Duration(milliseconds: 300));
+          }
+          
+          Future<void> _fill(WidgetTester tester, String key, String value) async {
+            final finder = find.byKey(ValueKey(key));
+            await _tap(tester, finder, key);
+            _require(finder.evaluate().single.widget is TextField, '${key}_textfield');
+            await tester.enterText(finder, value);
+            await tester.pump(const Duration(milliseconds: 200));
+            _require(
+              tester.widget<TextField>(finder).controller?.text == value,
+              '${key}_readback',
+            );
+          }
+          
+          StudioController _controller(OfflineStore store) => StudioController(
+            store: store,
+            mediaService: OfflineMediaService(store),
+            api: StudioApiClient(store: store),
+          );
+          
+          Future<void> _mount(WidgetTester tester, StudioController controller) async {
+            // Same real application composition as main.dart (no mock client/storage).
+            final init = controller.init();
+            await tester.pumpWidget(StudioAdminApp(controller: controller));
+            await init.timeout(const Duration(seconds: 60));
+            await _until(
+              tester,
+              () => !controller.loading && controller.themesLoaded,
+              'startup',
+            );
+            _require(controller.localeCode == 'en', 'fresh_english_locale');
+            _require(!controller.isGitHubConnected, 'unexpected_github_connection');
+            _require(!controller.publishing.hasGitHubToken, 'unexpected_github_token');
+            _require(
+              controller.accountEmail == null || controller.accountEmail!.isEmpty,
+              'unexpected_account',
+            );
+          }
+          
+          Future<void> _httpsPublicIdentity() async {
+            final client = http.Client();
+            try {
+              final response = await client
+                  .get(
+                    Uri.https('api.github.com', '/repos/$_repo'),
+                    headers: const {
+                      'Accept': 'application/vnd.github+json',
+                      'User-Agent': 'AsanStudio-Android-Synthetic-Integration',
+                    },
+                  )
+                  .timeout(const Duration(seconds: 25));
+              _require(
+                response.statusCode == 200,
+                'native_https_status_${response.statusCode}',
+              );
+              final dynamic decoded = jsonDecode(response.body);
+              _require(decoded is Map<String, dynamic>, 'native_https_json');
+              final identity = decoded as Map<String, dynamic>;
+              _require(
+                identity['full_name'] == _repo && identity['private'] == false,
+                'native_https_public_identity',
+              );
+              _note('NATIVE_HTTPS_PUBLIC_JSON_PASS');
+            } on TimeoutException {
+              throw TestFailure('ASAN_CHECK_FAILED:native_https_timeout');
+            } on SocketException {
+              throw TestFailure('ASAN_CHECK_FAILED:native_https_socket');
+            } on HandshakeException {
+              throw TestFailure('ASAN_CHECK_FAILED:native_https_tls');
+            } on http.ClientException {
+              throw TestFailure('ASAN_CHECK_FAILED:native_https_client_transport');
+            } on FormatException {
+              throw TestFailure('ASAN_CHECK_FAILED:native_https_invalid_json');
+            } finally {
+              client.close();
+            }
+          }
+          
+          String _digestFiles(Map<String, Uint8List> files) {
+            final keys = files.keys.toList()..sort();
+            final canonical = [
+              for (final key in keys) [key, sha256.convert(files[key]!).toString()],
+            ];
+            return sha256.convert(utf8.encode(jsonEncode(canonical))).toString();
+          }
+          
+          void main() {
+            final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+            testWidgets('native Android public GitHub theme import and storage reload', (
+              tester,
+            ) async {
+              _require(Platform.isAndroid, 'android_device_required');
+              _require(!binding.overrideHttpClient, 'real_http_required');
+              _note('TEST_APK_ANDROID_RUNTIME_ENTERED');
+              final prefs = await SharedPreferences.getInstance();
+              await prefs.reload();
+              _require(prefs.getKeys().isEmpty, 'fresh_synthetic_preferences_required');
+          
+              // Separate native HTTPS proof is not a substitute for the actual app flow;
+              // fails closed rather than use network mocks or a host-side request.
+              await _httpsPublicIdentity();
+              final store = OfflineStore();
+              final controller = _controller(store);
+              await _mount(tester, controller);
+              _require(
+                controller.needsSetup && controller.content == null,
+                'fresh_setup_required',
+              );
+              final open = find.byKey(const ValueKey('setup_import_theme_btn'));
+              await _tap(tester, open, 'setup_import');
+              final dialog = find.byKey(const ValueKey('custom_theme_import_dialog'));
+              await _until(tester, () => dialog.evaluate().length == 1, 'dialog');
+          
+              await _fill(tester, 'github_import_repo_input', _repo);
+              await _fill(tester, 'github_import_branch_input', _ref);
+              final repoFinder = find.byKey(const ValueKey('github_import_repo_input'));
+              final refFinder = find.byKey(const ValueKey('github_import_branch_input'));
+              _require(
+                tester.widget<TextField>(repoFinder).controller?.text == _repo,
+                'repo_exact_pre_submit',
+              );
+              _require(
+                tester.widget<TextField>(refFinder).controller?.text == _ref,
+                'ref_exact_pre_submit',
+              );
+              final submit = find.byKey(const ValueKey('github_import_submit_btn'));
+              _require(
+                !controller.isGitHubConnected && !controller.publishing.hasGitHubToken,
+                'must_stay_anonymous',
+              );
+              _note('EXACT_PUBLIC_REPO_REF_READBACK');
+              await _tap(tester, submit, 'submit_public_import');
+              _note('PUBLIC_IMPORT_WIDGET_TAPPED');
+              await _until(
+                tester,
+                () {
+                  const known = {
+                    'GitHub name lookup failed. Check your DNS or VPN, then retry.':
+                        'github_dns',
+                    'Could not connect to GitHub. Check your connection or VPN, then retry.':
+                        'github_transport',
+                    'The GitHub request timed out. Check your connection, then retry.':
+                        'github_timeout',
+                    'GitHub rate limit reached. Wait before retrying.':
+                        'github_rate_limit',
+                    'Could not access that repository. It may be private, or the owner/repo name may be wrong. Sign in, add a GitHub token in Settings, or check the name and try again.':
+                        'github_repo_access',
+                  };
+                  for (final entry in known.entries) {
+                    if (find.text(entry.key).evaluate().isNotEmpty) {
+                      throw TestFailure('ASAN_CHECK_FAILED:${entry.value}');
+                    }
+                  }
+                  return controller.message == _positive && dialog.evaluate().isEmpty;
+                },
+                'positive_banner_or_dialog_dismissal',
+                max: const Duration(seconds: 165),
+              );
+              _require(
+                !controller.messageIsError && find.text(_positive).evaluate().isNotEmpty,
+                'actual_positive_banner',
+              );
+              final themes = controller.installedThemes
+                  .where(
+                    (theme) =>
+                        theme.name == 'Atelier' &&
+                        theme.repository == _repo &&
+                        theme.bundleUrl == 'github://$_repo@$_ref',
+                  )
+                  .toList();
+              _require(themes.length == 1, 'imported_identity_and_ref');
+              final theme = themes.single;
+              final files = await controller.readInstalledThemeFiles(theme.id);
+              _require(
+                files.containsKey('theme.json') &&
+                    files.keys.any((path) => path.startsWith('layouts/')),
+                'bundle_files',
+              );
+              final digest = _digestFiles(files);
+              _require(
+                (await store.readInstalledThemeBundle(theme.id))?.isNotEmpty == true,
+                'persisted_bundle',
+              );
+              _note('PUBLIC_IMPORT_POSITIVE_BANNER_AND_BUNDLE_PASS');
+          
+              // New controller and native preferences reload; this is not an OS
+              // process restart. Compare the installed file digests after reload.
+              await tester.pumpWidget(const SizedBox.shrink());
+              await tester.pump();
+              await prefs.reload();
+              final freshStore = OfflineStore();
+              final fresh = _controller(freshStore);
+              await _mount(tester, fresh);
+              final restored = fresh.installedThemes
+                  .where(
+                    (item) =>
+                        item.id == theme.id &&
+                        item.repository == _repo &&
+                        item.bundleUrl == 'github://$_repo@$_ref',
+                  )
+                  .toList();
+              _require(restored.length == 1, 'native_reload_theme_identity');
+              final reloaded = await fresh.readInstalledThemeFiles(theme.id);
+              _require(_digestFiles(reloaded) == digest, 'native_reload_bundle_bytes');
+              _require(find.text('Atelier').evaluate().isNotEmpty, 'native_reload_ui');
+              _note('NATIVE_PREFERENCES_RELOAD_AND_THEME_UI_PASS');
+          
+              // Independent local ZIP importer path using exact embedded public bytes.
+              // This validates real native import/storage/Hugo, not Android file picker.
+              final data = await rootBundle.load('assets/themes/asan-starter-1.0.0.zip');
+              final bytes = data.buffer.asUint8List(
+                data.offsetInBytes,
+                data.lengthInBytes,
+              );
+              _require(sha256.convert(bytes).toString() == _bundleSha, 'local_zip_sha');
+              final local = await fresh
+                  .importThemeFromZipBytes(bytes, applyImmediately: false)
+                  .timeout(const Duration(seconds: 75));
+              _require(
+                local.name == 'AsanStarter' && local.id == 'asan-starter',
+                'local_zip_identity',
+              );
+              _require(
+                (await freshStore.readInstalledThemeBundle(local.id))?.isNotEmpty == true,
+                'local_zip_persisted',
+              );
+              _note('EXACT_PUBLIC_LOCAL_ZIP_IMPORT_PASS');
+            }, timeout: const Timeout(Duration(minutes: 7)));
+          }
+          DART
+          printf '%s  %s\n' 48fe12e8921840f4075ac62c9292cb66c4e8945f597ee75dd1b00d8955751cb9 integration_test/native_public_test.dart | sha256sum -c -
+          dart analyze integration_test/native_public_test.dart
+          # Integration test drives real Android Flutter widgets in a debug test
+          # APK. Keep raw runner output ephemeral; print allowlisted results only.
+          set +e
+          timeout --signal=TERM --kill-after=15s 900s flutter test integration_test/native_public_test.dart -d emulator-5554 --no-pub --no-uninstall --reporter expanded > "$RUNNER_TEMP/native-integration-raw.log" 2>&1
+          test_rc=$?
+          set -e
+          test ! -e "$RUNNER_TEMP/integration-markers-pass"
+          python3 - "$RUNNER_TEMP/native-integration-raw.log" "$test_rc" "$RUNNER_TEMP/integration-markers-pass" <<'PY'
+          import collections,pathlib,re,sys
+          s=pathlib.Path(sys.argv[1]).read_text(errors='replace')
+          allowed={'TEST_APK_ANDROID_RUNTIME_ENTERED','NATIVE_HTTPS_PUBLIC_JSON_PASS','EXACT_PUBLIC_REPO_REF_READBACK','PUBLIC_IMPORT_WIDGET_TAPPED',
+                   'PUBLIC_IMPORT_POSITIVE_BANNER_AND_BUNDLE_PASS','NATIVE_PREFERENCES_RELOAD_AND_THEME_UI_PASS','EXACT_PUBLIC_LOCAL_ZIP_IMPORT_PASS'}
+          seen=collections.Counter()
+          for line in s.splitlines():
+              for marker in allowed:
+                  if re.search(r'ASAN_ANDROID_INTEGRATION:'+re.escape(marker)+r'\s*$',line):
+                      seen[marker]+=1;print('ACTUAL_ANDROID_TEST',marker)
+          errors=set(re.findall(r'ASAN_CHECK_FAILED:([a-zA-Z0-9_]+)',s))
+          for code in sorted(errors):print('ACTUAL_ANDROID_CHECK_FAILED',code)
+          complete=(seen==collections.Counter({marker:1 for marker in allowed}) and not errors and sys.argv[2]=='0')
+          print('SUCCESS_MARKERS_ALL_EXACTLY_ONCE',complete)
+          if complete:pathlib.Path(sys.argv[3]).touch(exist_ok=False)
+          print('TEST_RETURN_CODE',sys.argv[2])
+          print('TEST_APK_INSTALL_LOG_PRESENT',bool(re.search(r'Installing .*app-debug\.apk',s)))
+          print('COMPILATION_FAILURE_INDICATOR',bool(re.search(r'Compilation failed|Target kernel_snapshot_program failed|Error: Could not',s)))
+          PY
+          # Actual installed package/ABI and byte identity where tools leave the
+          # test APK installed after the test. Never confuse it with release APK.
+          apk=build/app/outputs/flutter-apk/app-debug.apk
+          install_verified=0
+          if [ -f "$apk" ]; then
+            aapt="$ANDROID_HOME/build-tools/36.0.0/aapt"
+            signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+            "$signer" verify "$apk"
+            "$aapt" dump badging "$apk" > "$RUNNER_TEMP/integration-apk-badging.txt"
+            grep -F "package: name='com.asanstudio.asan_studio'" "$RUNNER_TEMP/integration-apk-badging.txt" >/dev/null
+            python3 - "$apk" <<'PY'
+          import zipfile,sys
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              names=set(z.namelist())
+              assert {'lib/x86_64/libflutter.so','lib/x86_64/libasan_hugo.so'}<=names
+          print('TEST_ONLY_DEBUG_APK_X86_64_LIBRARIES_VERIFIED')
+          PY
+            path=$(adb -s emulator-5554 shell pm path "$PKG" | tr -d '\r' | sed -n 's/^package:\(.*\/base\.apk\)$/\1/p')
+            if [ -n "$path" ]; then
+              adb -s emulator-5554 shell dumpsys package "$PKG" > "$RUNNER_TEMP/integration-installed-package.txt"
+              grep -F 'primaryCpuAbi=x86_64' "$RUNNER_TEMP/integration-installed-package.txt"
+              adb -s emulator-5554 pull "$path" "$RUNNER_TEMP/integration-installed-debug.apk" >/dev/null
+              test "$(sha256sum "$apk" | cut -d' ' -f1)" = "$(sha256sum "$RUNNER_TEMP/integration-installed-debug.apk" | cut -d' ' -f1)"
+              install_verified=1
+              echo 'TEST_ONLY_DEBUG_APK_INSTALLED_BYTES_PASS (not released ARM64)'
+            fi
+          fi
+          echo "TEST_ONLY_DEBUG_APK_INSTALL_VERIFIED=$install_verified"
+          test "$test_rc" -eq 0
+          test "$install_verified" -eq 1
+          test -f "$RUNNER_TEMP/integration-markers-pass"
+      - name: Dispose native test and temporary test dependency changes
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          adb -s emulator-5554 emu kill >/dev/null 2>&1 || true
+          if [ -f "$RUNNER_TEMP/product-pubspec.yaml" ]; then
+            cp "$RUNNER_TEMP/product-pubspec.yaml" release-source/apps/admin_flutter/pubspec.yaml
+          fi
+          if [ -f "$RUNNER_TEMP/product-pubspec.lock" ]; then
+            cp "$RUNNER_TEMP/product-pubspec.lock" release-source/apps/admin_flutter/pubspec.lock
+          fi
+          rm -f release-source/apps/admin_flutter/integration_test/native_public_test.dart exact-release.apk
+          rm -f "$RUNNER_TEMP/native-integration-raw.log" "$RUNNER_TEMP/integration-markers-pass" "$RUNNER_TEMP/integration-installed-debug.apk" "$RUNNER_TEMP/integration-apk-badging.txt" "$RUNNER_TEMP/integration-installed-package.txt"
+          if [ -d release-source/.git ]; then
+            git -C release-source diff --exit-code -- apps/admin_flutter/lib apps/admin_flutter/pubspec.yaml apps/admin_flutter/pubspec.lock apps/server_go/engine/go.sum
+          fi
