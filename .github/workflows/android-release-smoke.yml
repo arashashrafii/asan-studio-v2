@@ -1,0 +1,510 @@
+name: Online-first native Android positive public import
+on:
+  push:
+    branches: ['agent/android-online-positive-20270102']
+    paths: ['.github/workflows/android-release-smoke.yml']
+permissions:
+  contents: read
+concurrency:
+  group: android-online-positive-20270102-single
+  cancel-in-progress: false
+jobs:
+  actual-apk:
+    if: github.repository == 'arashashrafii/asan-studio-v2' && github.event.repository.private == false && github.event.before == '7d1fa7302709bcf899d37f47344f026bcfa9cfd4' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      PKG: com.asanstudio.asan_studio
+      CANDIDATE_SRC_SHA: 7d1fa7302709bcf899d37f47344f026bcfa9cfd4
+      APK_SHA: 4e2a5666fb7a78c9953c0ddb70ac57009f6632a90dc52945db18f7af866d4a78
+      SIGNER_SHA: 6cd609f05c4d530ffeac10d5636ab428d731c1358c16c089504888034e85f311
+    steps:
+      - name: Verify previous public release APK as immutable asset source
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fLsS --max-time 180 https://github.com/arashashrafii/asan-studio-v2/releases/download/preview-53191795914-1/Asan-Studio-Android-arm64.apk -o exact-release.apk
+          printf '%s  exact-release.apk\n' "$APK_SHA" | sha256sum -c -
+          SDK=${ANDROID_HOME:?Android SDK missing}
+          tools=$(find "$SDK/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          test -x "$tools/apksigner" && test -x "$tools/aapt"
+          signer=$("$tools/apksigner" verify --print-certs exact-release.apk | awk '/certificate SHA-256 digest/{print $NF}')
+          test "$signer" = "$SIGNER_SHA"
+          "$tools/aapt" dump badging exact-release.apk | grep -E '^package:|^native-code:|^sdkVersion:|^uses-permission: name=.android.permission.INTERNET'
+          "$tools/aapt" dump badging exact-release.apk | grep -F "versionCode='2031' versionName='1.0.0'"
+          echo 'APK signature verified; source SHA 07da37b7fe544eb35d0a46e68b3dd25ea09d3192'
+      - name: Checkout exact merged public candidate source (read only, no persistent credentials)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 release run pin
+        with:
+          ref: '7d1fa7302709bcf899d37f47344f026bcfa9cfd4'
+          path: release-source
+          persist-credentials: false
+      - name: Setup Java 21 for the exact release configuration
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4 release run pin
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+      - name: Setup Go for exact public embedded Hugo
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5 release run pin
+        with:
+          go-version: '1.25.5'
+          cache: false
+      - name: Setup exact Flutter version
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2 release run pin
+        with:
+          flutter-version: '3.50.1'
+          channel: 'stable'
+          cache: false
+      - name: Build native x86_64 fixed-source APK with exact public asset and OAuth client ID
+        working-directory: release-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SRC_SHA"
+          printf '%s  %s\n' 399242a1d5c34c0221126e5c07ad1a29fb370691795896574e1fcc8365295631 apps/admin_flutter/pubspec.lock | sha256sum -c -
+          # Use exact publicly released starter bytes, not a mutable remote
+          # theme archive or public-ci fallback reconstruction. Release APK was
+          # already signature + SHA256 verified and never contains private inputs.
+          bundle=apps/admin_flutter/assets/themes/asan-starter-1.0.0.zip
+          test ! -e "$bundle"
+          mkdir -p "$(dirname "$bundle")"
+          unzip -p "$GITHUB_WORKSPACE/exact-release.apk" assets/flutter_assets/assets/themes/asan-starter-1.0.0.zip > "$bundle"
+          printf '%s  %s\n' 02bd875d8709c4cd8186094475771fe182562d332b7fdfc88bf8dc3163ba137d "$bundle" | sha256sum -c -
+          # Existing public-ci path now extracts the already present exact bundle,
+          # and still fails closed on any staged Artist/nonpublic assets.
+          bash scripts/prepare-theme-assets.sh --public-ci
+          printf '%s  %s\n' 02bd875d8709c4cd8186094475771fe182562d332b7fdfc88bf8dc3163ba137d "$bundle" | sha256sum -c -
+          SDK=${ANDROID_HOME:?Android SDK missing}
+          manager="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$manager" ]; then manager=$(find -L "$SDK/cmdline-tools" -mindepth 3 -maxdepth 3 -type f -name sdkmanager | sort -V | tail -1); fi
+          case "$manager" in "$SDK"/cmdline-tools/*/bin/sdkmanager) ;; *) exit 17 ;; esac
+          test -x "$manager"
+          ndk_version=28.2.13676358
+          yes | "$manager" --sdk_root="$SDK" --licenses >/dev/null 2>&1 || true
+          "$manager" --sdk_root="$SDK" "platforms;android-36" "build-tools;36.0.0" "platform-tools" "ndk;$ndk_version" >/dev/null
+          (cd apps/admin_flutter && dart run tool/configure_runners.dart android)
+          ANDROID_NDK_HOME="$SDK/ndk/$ndk_version" bash apps/admin_flutter/tool/build_hugo_engine.sh android
+          # This diagnostic is never distributed; reuse generated repository launcher icon.
+          (cd apps/admin_flutter && flutter pub get --enforce-lockfile && flutter build apk --release --target-platform android-x64 --split-per-abi --build-name=1.0.0 --build-number=31)
+          git diff --exit-code -- apps/admin_flutter/pubspec.lock apps/server_go/engine/go.sum
+          apk=apps/admin_flutter/build/app/outputs/flutter-apk/app-x86_64-release.apk
+          python3 - "$apk" <<'PY'
+          import sys,zipfile,re,hashlib,pathlib
+          source=pathlib.Path('apps/admin_flutter/lib/services/github_oauth_service.dart').read_text()
+          match=re.search(r"const _githubDeviceClientId\s*=\s*String\.fromEnvironment\(\s*'GITHUB_OAUTH_CLIENT_ID',\s*defaultValue:\s*'([^']+)'",source)
+          assert match and match.group(1), 'Source public OAuth identifier missing'
+          public_id=match.group(1).encode()
+          assert hashlib.sha256(public_id).hexdigest()=='71e5f1a38896a25c4ce8b134c2fc21750260c77e468b14055a0d49808a1f1c7d', 'Public OAuth identifier differs from original release'
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              files={f.filename for f in z.infolist() if f.file_size>0}
+              assert {f.split('/')[1] for f in files if f.startswith('lib/')}=={'x86_64'}
+              assert {'lib/x86_64/libapp.so','lib/x86_64/libflutter.so','lib/x86_64/libasan_hugo.so'}<=files
+              assert public_id in z.read('lib/x86_64/libapp.so'), 'Built native AOT public OAuth identifier missing'
+          print('Native x86_64 ABI, embedded Hugo and matching original public OAuth identifier verified (no identifier output)')
+          PY
+          "$SDK/build-tools/36.0.0/apksigner" verify "$apk"
+          "$SDK/build-tools/36.0.0/aapt" dump badging "$apk" | grep -E '^package:|^native-code:'
+          cp "$apk" "$GITHUB_WORKSPACE/native-diagnostic.apk"
+      - name: Launch bounded official native x86_64 KVM emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          sudo chown "$(id -u):$(id -g)" /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/asan-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          sdkmanager_bin="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$sdkmanager_bin" ]; then
+            sdkmanager_bin=$(find -L "$ANDROID_HOME/cmdline-tools" -mindepth 3 -maxdepth 3 -type f -name sdkmanager | sort -V | tail -1)
+          fi
+          case "$sdkmanager_bin" in "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager) ;; *) exit 17 ;; esac
+          avdmanager_bin="${sdkmanager_bin%/*}/avdmanager"
+          test -x "$sdkmanager_bin" && test -x "$avdmanager_bin"
+          "$sdkmanager_bin" --version
+          printf 'Using installed SDK manager: %s\n' "$sdkmanager_bin"
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          printf '%s\n' "$ANDROID_HOME/platform-tools" "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          yes | "$sdkmanager_bin" --sdk_root="$ANDROID_HOME" --licenses >/dev/null 2>&1 || true
+          packages=('system-images;android-30;google_apis;x86_64')
+          if [ ! -x "$ANDROID_HOME/emulator/emulator" ]; then packages+=('emulator'); fi
+          "$sdkmanager_bin" --sdk_root="$ANDROID_HOME" --install "${packages[@]}" >/dev/null
+          test -x "$ANDROID_HOME/emulator/emulator" && test -x "$ANDROID_HOME/platform-tools/adb"
+          for f in "$ANDROID_HOME/emulator/source.properties" "$ANDROID_HOME/platform-tools/source.properties" "$ANDROID_HOME/system-images/android-30/google_apis/x86_64/source.properties"; do
+            test -f "$f"; printf "SDK component %s\n" "$f"; grep -E "^(Pkg.Revision|AndroidVersion.ApiLevel|SystemImage.Abi)=" "$f";
+          done
+          echo no | "$avdmanager_bin" create avd -n asan-smoke -k 'system-images;android-30;google_apis;x86_64' -d pixel_2 --force
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          "$ANDROID_HOME/emulator/emulator" -avd asan-smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -cores 2 -memory 2048 -no-metrics > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 300 adb wait-for-device
+          for i in $(seq 1 100); do
+            [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break
+            sleep 3
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell getprop ro.product.cpu.abilist | grep -F x86_64
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+      - name: Install native x86_64 diagnostic (not the released ARM64)
+        shell: bash
+        run: |
+          set -euo pipefail
+          adb install native-diagnostic.apk | grep -F Success
+          adb shell dumpsys package "$PKG" > "$RUNNER_TEMP/native-package.txt"
+          grep -F 'primaryCpuAbi=x86_64' "$RUNNER_TEMP/native-package.txt"
+          path=$(adb shell pm path "$PKG" | tr -d '\r' | sed -n 's/^package://p')
+          test -n "$path"
+          adb pull "$path" installed-native.apk >/dev/null
+          test "$(sha256sum native-diagnostic.apk | cut -d' ' -f1)" = "$(sha256sum installed-native.apk | cut -d' ' -f1)"
+          echo 'Native x86_64 test build installed and exact local bytes verified; this is NOT Android ARM64 release acceptance.'
+          adb logcat -c
+      - name: Online-first public Android import, local ZIP fallback and sample
+        shell: bash
+        run: |
+          set -euo pipefail
+          # No radio, DNS, font enlargement or offline/auth test before positive import.
+          adb shell wm size reset
+          adb shell wm density reset
+          adb shell settings put system font_scale 1.0
+          bundle=release-source/apps/admin_flutter/assets/themes/asan-starter-1.0.0.zip
+          printf '%s  %s\n' 02bd875d8709c4cd8186094475771fe182562d332b7fdfc88bf8dc3163ba137d "$bundle" | sha256sum -c -
+          adb shell mkdir -p /sdcard/Download
+          adb push "$bundle" /sdcard/Download/asan-public-smoke.zip >/dev/null
+          python3 - <<'PY'
+          import collections,itertools,os,re,shutil,subprocess as S,tempfile,time,xml.etree.ElementTree as E
+          PKG='com.asanstudio.asan_studio'
+          REPO='arashashrafii/asan-starter-theme'; REF='v1.0.0'
+          URL='https://api.github.com/repos/'+REPO
+          TITLE='Import Theme'; OPEN='Import Theme (ZIP / GitHub)'
+          GH='GitHub Repository'; ZIP='Local .zip File'
+          IMPORT='Import from GitHub'; PICK='Choose .zip Archive & Import'
+          REPO_LABEL='GitHub Repository (owner/repo or URL)'; REF_LABEL='Branch (optional)'
+          SUBDIR='Subdirectory (optional)'
+          FIELDS={REPO_LABEL:('owner/my-asan-theme',REPO),REF_LABEL:('main',REF),SUBDIR:('','')}
+          SITE='AndroidSmoke20270102'; EDITED='AndroidSmokeEdited20270102'
+          BLOCK=('sign in','connect github','authorize','device code','one-time code')
+          AUTH_CODE=('one-time code','device code','authorize device','authentication code')
+          KNOWN=(TITLE,OPEN,GH,ZIP,IMPORT,PICK,REPO_LABEL,REF_LABEL,SUBDIR,
+             'Set Up Asan Studio','AsanStarter','Atelier','Website Name','Start with Theme',
+             'Welcome to Asan Studio','Site Name','Save Changes','Changes saved to this device.',
+             'Custom theme "Atelier" imported and verified!','Custom theme "AsanStarter" imported and verified!',
+             'GitHub name lookup failed.','Could not connect to GitHub.','The GitHub request timed out.',
+             'Could not reach GitHub.','asan-public-smoke.zip','Downloads','Show roots',
+             'Pages','Customizable block-based pages','Collections','items recorded',
+             'Open live site preview','Export Static ZIP','Static site ZIP archive is ready.')
+          # Conservative overall UI stage cap; runner 35m remains authoritative.
+          DEADLINE=time.monotonic()+600
+          class Gate(AssertionError):pass
+          def require(v,msg):
+              if not v:raise Gate(msg)
+          def adb(*args,cap=30,check=True):
+              remaining=DEADLINE-time.monotonic()
+              require(remaining>0,'UI stage deadline')
+              try:
+                  r=S.run(['adb',*args],capture_output=True,text=True,timeout=min(cap,remaining))
+                  if check:require(r.returncode==0,'ADB operation failed')
+                  return r.stdout
+              except S.SubprocessError:raise Gate('ADB operation failed or timed out') from None
+          def wait_sleep(s=1):
+              require(time.monotonic()+s<DEADLINE,'UI stage deadline')
+              time.sleep(s)
+          def resumed():
+              act=adb('shell','dumpsys','activity','activities',cap=8)
+              return '\n'.join(r for r in act.splitlines() if 'mResumedActivity:' in r or 'topResumedActivity=' in r)
+          def app_foreground():
+              return PKG+'/' in resumed() and any(x.isdigit() for x in adb('shell','pidof',PKG,cap=5,check=False).split())
+          def label(n):
+              vals=[' '.join(n.get(k,'').split()) for k in ('text','content-desc','hint','hint-text')]
+              return ' '.join(dict.fromkeys(x for x in vals if x))
+          def observe():
+              adb('shell','uiautomator','dump','/sdcard/asan-public-ui.xml',cap=12)
+              raw=adb('exec-out','cat','/sdcard/asan-public-ui.xml',cap=8)
+              adb('shell','rm','-f','/sdcard/asan-public-ui.xml',cap=5)
+              try:ns=list(E.fromstring(raw).iter('node'))
+              except E.ParseError:raise Gate('Invalid accessibility snapshot') from None
+              require(not any(x in ' '.join(label(n) for n in ns).lower() for x in AUTH_CODE),'Unexpected authorization code screen')
+              return ns
+          dims=adb('shell','wm','size')
+          SCREEN=tuple(map(int,re.findall(r'(\d+)x(\d+)',dims)[-1]))
+          def bounds(n):
+              b=tuple(map(int,re.findall(r'\d+',n.get('bounds',''))))
+              w,h=SCREEN
+              if len(b)==4 and 0<=b[0]<b[2]<=w and 0<=b[1]<b[3]<=h:return b
+          def overlap(a,b):
+              return max(a[0],b[0])<min(a[2],b[2]) and max(a[1],b[1])<min(a[3],b[3])
+          def center(b):return ((b[0]+b[2])//2,(b[1]+b[3])//2)
+          def editable(n):return n.get('class')=='android.widget.EditText' or n.get('editable')=='true'
+          def find(ns,text,exact=True,click=False):
+              found=[n for n in ns if bounds(n) and (label(n)==text if exact else text.casefold() in label(n).casefold())]
+              if click:found=[n for n in found if n.get('enabled')=='true' and (n.get('clickable')=='true' or editable(n))]
+              if not found:return None
+              found.sort(key=lambda n:(label(n)!=text,n.get('clickable')!='true',(bounds(n)[2]-bounds(n)[0])*(bounds(n)[3]-bounds(n)[1])))
+              if click and len(found)>1 and label(found[0])==label(found[1]) and bounds(found[0])!=bounds(found[1]):
+                  return None
+              return found[0]
+          def diag(stage,ns=None):
+              try:ns=observe() if ns is None else ns
+              except (Gate,S.SubprocessError):ns=[]
+              text=' '.join(label(n) for n in ns).casefold()
+              fields=[(bounds(n),[k for k,v in FIELDS.items() if any(x and x.casefold() in label(n).casefold() for x in (k,*v))])
+                  for n in ns if bounds(n) and editable(n)]
+              print('DIAGNOSTIC',stage,'known',{k:int(k.casefold() in text) for k in KNOWN},
+                    'edit_fields',fields,'scrolls',[bounds(n) for n in ns if bounds(n) and n.get('scrollable')=='true'][:6],
+                    'nodes',len(ns),flush=True)
+          def tap_node(ns,n,provider_safe=True):
+              b=bounds(n);require(b and n.get('enabled')=='true','Invalid or disabled tap target')
+              if provider_safe:
+                  require(app_foreground(),'Expected public Asan foreground')
+                  bad=[bounds(x) for x in ns if bounds(x) and any(z in label(x).lower() for z in BLOCK)]
+                  require(not any(overlap(b,v) for v in bad),'Known provider control overlap; no tap')
+              x,y=center(b);adb('shell','input','tap',str(x),str(y),cap=8)
+          def swipe(ns,modal,direction):
+              w,h=SCREEN
+              title=find(ns,TITLE); footer=find(ns,IMPORT)
+              lo=bounds(title)[3]+8 if modal and title is not None else int(h*.18)
+              hi=bounds(footer)[1]-8 if modal and footer is not None else int(h*.84)
+              boxes=[]
+              for n in ns:
+                  b=bounds(n)
+                  if n.get('scrollable')!='true' or not b:continue
+                  x1,y1,x2,y2=b;y1=max(y1,lo);y2=min(y2,hi)
+                  if x2-x1>=100 and y2-y1>=120:boxes.append((x1,y1,x2,y2))
+              # If no accessibility scroll region, only use known modal body bounded
+              # by observed title/footer. No arbitrary action coordinates.
+              if not boxes:
+                  require(modal and title is not None and footer is not None and hi-lo>=120,'Known scroll region unavailable')
+                  boxes=[(int(w*.20),lo,int(w*.80),hi)]
+              b=max(boxes,key=lambda z:(z[2]-z[0])*(z[3]-z[1])); x=(b[0]+b[2])//2
+              y1=b[1]+(b[3]-b[1])//5;y2=b[3]-(b[3]-b[1])//5
+              a,c=(y2,y1) if direction=='down' else (y1,y2)
+              adb('shell','input','swipe',str(x),str(a),str(x),str(c),'500',cap=8)
+              wait_sleep(.6)
+          def reach(text,modal=False,exact=True,click=False):
+              for direction in ('up',)*2+('down',)*6+('up',)*2:
+                  ns=observe();n=find(ns,text,exact,click)
+                  if n is not None:return ns,n
+                  swipe(ns,modal,direction)
+              diag('missing-known-control',ns);raise Gate('Known control not accessible')
+          def wait(text,seconds=60,exact=False):
+              end=min(DEADLINE,time.monotonic()+seconds)
+              while time.monotonic()<end:
+                  try:
+                      ns=observe();n=find(ns,text,exact)
+                      if n is not None:return ns,n
+                  except Gate:pass
+                  wait_sleep(1.5)
+              raise Gate('Expected known public UI state absent')
+          def tap(text,modal=False,exact=True):
+              ns,n=reach(text,modal,exact,True);tap_node(ns,n)
+          def ocr_anchors():
+              # Optional local OCR of exact synthetic screen only; no artifacts/logs.
+              program=shutil.which('tesseract')
+              if not program:return {}
+              try:
+                  with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as d:
+                      png=os.path.join(d,'screen.png')
+                      with open(png,'wb') as f:
+                          S.run(['adb','exec-out','screencap','-p'],stdout=f,stderr=S.DEVNULL,check=True,timeout=min(10,DEADLINE-time.monotonic()))
+                      r=S.run([program,png,'stdout','--psm','11','tsv'],capture_output=True,text=True,check=True,timeout=min(10,DEADLINE-time.monotonic()))
+                      lines=collections.defaultdict(list)
+                      for line in r.stdout.splitlines()[1:]:
+                          p=line.split('\t')
+                          if len(p)!=12 or not p[11] or p[0]!='5':continue
+                          try:vals=tuple(map(int,p[6:10]));confidence=float(p[10])
+                          except ValueError:continue
+                          if confidence>=60:lines[tuple(p[1:6][:4])].append((p[11],vals))
+                      anchors={}
+                      for row in lines.values():
+                          text=' '.join(x[0] for x in row).casefold()
+                          for name,hints in FIELDS.items():
+                              if not any(z and z.casefold() in text for z in (name,hints[0])):continue
+                              b=[x[1] for x in row];x=min(v[0] for v in b);y=min(v[1] for v in b)
+                              rect=(x,y,max(v[0]+v[2] for v in b),max(v[1]+v[3] for v in b))
+                              anchors.setdefault(name,[]).append(rect)
+                      return anchors
+              except (OSError,S.SubprocessError,ValueError):return {}
+          def field_parts(name):
+              if name in FIELDS:return tuple(x for x in (name,*FIELDS[name]) if x)
+              if name=='Website Name':return (name,SITE)
+              if name=='Site Name':return (name,SITE,EDITED)
+              return (name,)
+          def exact_forms(parts,required=None,case_sensitive=False):
+              parts=tuple(dict.fromkeys(x for x in parts if x))
+              return {(' '.join(p) if case_sensitive else ' '.join(p).casefold()) for size in range(1,len(parts)+1)
+                      for p in itertools.permutations(parts,size) if required is None or required in p}
+          def exact_value(n,name,value):
+              parts=field_parts(name)
+              if value not in parts:return False
+              # A value must be present as a complete known field form, not
+              # substring. Text/value attribute preferred; semantics fallback
+              # accepts only exact known label/hint/value permutations.
+              forms=exact_forms(parts,value,case_sensitive=True)
+              vals=[' '.join(n.get(k,'').split()) for k in ('text','value') if n.get(k,'')]
+              if any(v not in forms and v!=name for v in vals):return False
+              return any(v in forms for v in vals) or label(n) in forms
+          def find_field(ns,name,ocr=False):
+              edits=[n for n in ns if bounds(n) and editable(n) and n.get('enabled')=='true']
+              keys=field_parts(name); forms=exact_forms(keys)
+              direct=[n for n in edits if label(n).casefold() in forms]
+              if len(direct)==1:return direct[0]
+              if len(direct)>1:return None
+              # Label may be a sibling semantic node; OCR may additionally supply
+              # text anchors. Always require a unique actual EditText rectangle.
+              anchors=[bounds(n) for n in ns if bounds(n) and not editable(n)
+                       and label(n).casefold() in forms]
+              if ocr:anchors+=ocr_anchors().get(name,[])
+              candidates=[]
+              for n in edits:
+                  b=bounds(n)
+                  for a in anchors:
+                      x,y=center(a)
+                      if (b[0]<=x<=b[2] and b[1]-max(24,(b[3]-b[1])//2)<=y<=b[3]) or overlap(a,b):
+                          candidates.append(n);break
+              return candidates[0] if len(candidates)==1 else None
+          def reach_field(name,modal=False):
+              for direction in ('up',)*2+('down',)*6+('up',)*2:
+                  ns=observe();n=find_field(ns,name,ocr=modal)
+                  if n is not None:return ns,n
+                  swipe(ns,modal,direction)
+              diag('field-unavailable',ns);raise Gate('Known public EditText not accessible')
+          def read_field(name,value,modal=False):
+              ns,n=reach_field(name,modal)
+              require(exact_value(n,name,value),'Exact field-specific value readback failed')
+              return ns,n
+          def fill(name,value,modal=False):
+              ns,n=reach_field(name,modal)
+              tap_node(ns,n)
+              ns=observe()
+              focus=[f for f in ns if bounds(f) and editable(f) and f.get('enabled')=='true' and f.get('focused')=='true']
+              require(len(focus)==1,'Focused EditText not established')
+              # Verify focus is still specific field via known labels/hints or
+              # fresh visible geometry; no other edit field is typed into.
+              match=find_field(ns,name,ocr=modal)
+              require(match is not None and bounds(match)==bounds(focus[0]),'Focused public field identity unavailable')
+              adb('shell','input','keyevent','KEYCODE_MOVE_END',cap=8)
+              adb('shell','input','keyevent',*(['KEYCODE_DEL']*85),cap=8)
+              adb('shell','input','text',value,cap=8)
+              ns=observe()
+              focused=[f for f in ns if editable(f) and f.get('focused')=='true' and f.get('enabled')=='true']
+              require(len(focused)==1 and exact_value(focused[0],name,value),'Exact focused public value readback failed')
+              ime=adb('shell','dumpsys','input_method',cap=8)
+              if 'mInputShown=true' in ime or 'mShowRequested=true' in ime:adb('shell','input','keyevent','KEYCODE_BACK',cap=8)
+              read_field(name,value,modal)
+              print('FIELD_READBACK',name,True,flush=True)
+          def launch():
+              out=adb('shell','am','start','-W','-n',PKG+'/.MainActivity',cap=30)
+              require('Status: ok' in out,'App launch failed')
+              wait('Set Up Asan Studio',90);require(app_foreground(),'Foreground app missing')
+          def restart():
+              adb('shell','am','force-stop',PKG,cap=8);launch()
+          def network():
+              conn=adb('shell','dumpsys','connectivity',cap=8)
+              m=re.search(r'^\s*Active default network:\s*(\S+)',conn,re.M|re.I)
+              require(m and m.group(1).lower() not in ('none','null','-1'),'No active Android default network')
+              ping=adb('shell','ping','-c','1','-W','1','github.com',cap=15,check=False)
+              print('ANDROID_DNS_RESOLVED',bool(re.search(r'PING github\.com \([0-9a-f:.]+\)',ping,re.I)),flush=True)
+          def https_probe():
+              adb('shell','am','start','-W','-a','android.intent.action.VIEW','-d',URL,cap=12,check=False)
+              for _ in range(3):
+                  try:
+                      ns=observe();v=' '.join(label(n) for n in ns).casefold()
+                      identity=bool(re.search(r'"full_name"\s*:\s*"arashashrafii/asan-starter-theme"',v))
+                      public=bool(re.search(r'"private"\s*:\s*false|"visibility"\s*:\s*"public"',v))
+                      err=any(x in v for x in ('err_cert','err_name','err_connection','ssl error','connection is not private','certificate error','network error'))
+                      if URL.replace('https://','') in v and identity and public and not err:
+                          print('ANDROID_HTTPS_PUBLIC_JSON_PROVEN',True,flush=True);return
+                  except Gate:pass
+                  wait_sleep(2)
+              print('ANDROID_HTTPS_PUBLIC_JSON_PROVEN',False,'no browser setup or authorizations attempted',flush=True)
+          def open_import():
+              tap(OPEN);wait(TITLE,45,True)
+          def imported(name):
+              end=min(DEADLINE,time.monotonic()+145)
+              message='Custom theme "'+name+'" imported and verified!'
+              while time.monotonic()<end:
+                  ns=observe()
+                  if find(ns,message,False) is not None and find(ns,TITLE) is None:
+                      require(find(ns,'Set Up Asan Studio',False) is not None,'Setup readback absent')
+                      restart()
+                      reach(name,exact=False);require(app_foreground(),'Reopened theme UI absent')
+                      return
+                  wait_sleep(2)
+              diag('import-positive-banner-absent',ns);raise Gate('Positive import banner/modal dismissal not confirmed')
+          def public_import():
+              require(app_foreground(),'Expected Asan foreground')
+              open_import()
+              fill(REPO_LABEL,REPO,True);fill(REF_LABEL,REF,True)
+              # Re-identify both fields after the second write. Scroll freshly
+              # to each if needed; ambiguity is a failure, never a hidden pass.
+              read_field(REPO_LABEL,REPO,True);read_field(REF_LABEL,REF,True)
+              print('EXACT_REPOSITORY_AND_REF_PRE_SUBMIT_READBACK',True,flush=True)
+              ns,n=reach(IMPORT,True,True,True)
+              network();tap_node(ns,n);print('PUBLIC_REPOSITORY_SUBMIT_OCCURRED',True,flush=True)
+              imported('Atelier')
+          def zip_import():
+              restart();open_import();tap(ZIP,True);tap(PICK,True)
+              end=min(DEADLINE,time.monotonic()+40)
+              while time.monotonic()<end:
+                  r=resumed()
+                  if any(x in r for x in ('com.google.android.documentsui/','com.android.documentsui/')):break
+                  wait_sleep(1)
+              else:raise Gate('Android document picker not observed')
+              ns=observe()
+              file=find(ns,'asan-public-smoke.zip',True,True)
+              if file is None:
+                  roots=find(ns,'Show roots',True,True)
+                  require(roots is not None,'Public ZIP picker roots unavailable')
+                  tap_node(ns,roots,False);ns=observe()
+                  d=find(ns,'Downloads',True,True);require(d is not None,'Downloads absent')
+                  tap_node(ns,d,False);ns=observe()
+                  file=find(ns,'asan-public-smoke.zip',True,True)
+              require(file is not None,'Exact synthetic ZIP not selectable')
+              require(any(x in resumed() for x in ('com.google.android.documentsui/','com.android.documentsui/')),'Not in document picker')
+              tap_node(ns,file,False)
+              imported('AsanStarter')
+          def sample_metrics():
+              ns=observe();v=' '.join(label(n) for n in ns)
+              require(re.search(r'Pages\s+6\s+Customizable block-based pages',v,re.I) and
+                 re.search(r'Collections\s+2\s+6 items recorded',v,re.I),'Exact synthetic sample counts not shown')
+              print('PUBLIC_SAMPLE_KPIS',6,2,6,flush=True)
+          def sample():
+              # Fresh app data in this disposable synthetic native emulator only.
+              require('Success' in adb('shell','pm','clear',PKG,cap=20),'Synthetic app reset failed')
+              launch();tap('AsanStarter',exact=False);fill('Website Name',SITE)
+              tap('Start with Theme');wait('Welcome to Asan Studio ('+SITE+')',75)
+              sample_metrics()
+              tap('Menu');tap('Settings');fill('Site Name',EDITED);tap('Save Changes')
+              wait('Changes saved to this device.',45)
+              adb('shell','am','force-stop',PKG,cap=8)
+              require('Status: ok' in adb('shell','am','start','-W','-n',PKG+'/.MainActivity',cap=30),'App reopen failed')
+              wait('Welcome to Asan Studio ('+EDITED+')',75);require(app_foreground(),'Reopened app not foreground')
+              sample_metrics()
+          def run_test(name,f):
+              try:f();print('PASS',name,flush=True);return True
+              except (Gate,S.SubprocessError,E.ParseError) as e:
+                  if isinstance(e,Gate):print('FAIL',name,str(e),flush=True)
+                  else:print('FAIL',name,'bounded operation',flush=True)
+                  diag(name);return False
+          network()
+          # Actual Android HTTPS is a separate diagnostic, not a prerequisite for
+          # positive import if the browser is unavailable. Never touch onboarding.
+          https_probe()
+          launch()
+          positive=run_test('public anonymous GitHub tag import + theme reopen',public_import)
+          local=None
+          if not positive and DEADLINE-time.monotonic()>100:
+              local=run_test('exact public local ZIP import + theme reopen',zip_import)
+          sample_result=None
+          if DEADLINE-time.monotonic()>120:
+              sample_result=run_test('public sample exact KPIs, edit, save, restart',sample)
+          print('ONLINE_ONLY_RESULTS',{'public_import':positive,'local_zip_fallback':local,'sample_durability':sample_result},flush=True)
+          require(positive,'Actual positive public GitHub import remains unresolved')
+          require(sample_result is True,'Public bundled sample durability remains unresolved')
+          PY
+      - name: Dispose emulator and public test scratch
+        if: always()
+        shell: bash
+        run: |
+          adb emu kill >/dev/null 2>&1 || true
+          rm -f exact-release.apk native-diagnostic.apk installed-native.apk
