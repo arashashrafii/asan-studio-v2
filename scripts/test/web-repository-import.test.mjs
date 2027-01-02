@@ -280,7 +280,20 @@ test('Flutter Web repository UI imports large site, edits, reloads, previews and
   assert.equal((await readOfflineContent(page)).site.name,refresh.site.name);
 
   await dismissAlert();
-  await page.getByRole('textbox',{name:'Site Name',exact:true}).fill('Edited synthetic site');
+  // Flutter's semantics textbox may accept fill without delivering the retained
+  // value to the actual editor. Use the same real keyboard path as repo input.
+  await typeFlutterField('Site Name','Edited synthetic site');
+  // The helper verifies the actual editable value; also verify the debounced
+  // draft before Save, rather than treating a semantics-wrapper fill as an edit.
+  const draftDeadline=Date.now()+10000;
+  let editedDraftName=null;
+  do {
+    const draft=await readOfflineString(page,'studio-draft-v2');
+    editedDraftName=draft===null?null:JSON.parse(draft).site?.name;
+    if(editedDraftName==='Edited synthetic site')break;
+    await page.waitForTimeout(100);
+  }while(Date.now()<draftDeadline);
+  assert.equal(editedDraftName,'Edited synthetic site','Keyboard edit must persist the exact draft before Save');
   await page.getByRole('button',{name:'Save Changes',exact:true}).click();
   await waitForDurableSiteName('Edited synthetic site');
   await assertFreshAlertTone('info');
